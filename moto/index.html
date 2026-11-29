@@ -32,40 +32,50 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #bCam .lbl,#bInspect .lbl{display:none}
 #bReset{right:calc(12px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center;font-size:20px}
 #msg{position:fixed;left:0;right:0;top:28%;text-align:center;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .4s;pointer-events:none}
-#menu{position:fixed;inset:0;background:rgba(5,6,10,.45);z-index:20;display:none;align-items:flex-start;justify-content:flex-start;color:#F0EEE8}
+#menu{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:20;display:none;align-items:flex-start;justify-content:flex-start;color:#F2F2F7}
 #menu.show{display:flex}
-#menu .card{box-sizing:border-box;width:min(340px,calc(100vw - 28px));max-height:min(76dvh,640px);overflow-y:auto;background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.09);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.035);padding:20px;margin:calc(12px + env(safe-area-inset-top)) 0 0 calc(12px + env(safe-area-inset-left))}
-#menuTitle{font-size:20px;font-weight:700;color:#F0EEE8;position:sticky;top:-20px;background:rgba(23,28,33,.96);padding:2px 0 10px;z-index:1}
-#mapLine{font-size:13px;color:#A5ADB4;margin:0 0 2px}
-#mapLine span{color:#F0EEE8;font-weight:600}
-#menu h3,.gtitle{margin:18px 0 8px;font-size:11px;color:#8E989F;font-weight:700;letter-spacing:.08em}
-#menu h3:first-of-type{margin-top:14px}
-#menu .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
-#menu .opt{flex:1 1 140px;min-height:46px;padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:#222930;color:#F0EEE8;font-size:15px;font-weight:500;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
-#menu .opt small{display:block;font-weight:400;font-size:12px;color:#A5ADB4;margin-top:2px}
-#menu .opt.sel{border-color:rgba(46,125,91,.9);background:rgba(46,125,91,.35);color:#fff}
-#menu .opt.primary{background:#2E7D5B;border-color:rgba(46,125,91,.9);color:#fff;font-weight:600}
-#menu .opt.primary small{color:rgba(255,255,255,.75)}
-#menu .opt:active{transform:scale(.97);opacity:.92}
-#menu .opt.tgrow{flex-direction:row;align-items:center;gap:12px}
+#menu .card{box-sizing:border-box;width:min(420px,94vw);max-height:min(82dvh,720px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:0.5px solid rgba(255,255,255,.14);border-radius:20px;box-shadow:0 16px 48px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);padding:16px 16px calc(20px + env(safe-area-inset-bottom));margin:calc(12px + env(safe-area-inset-top)) 0 0 calc(12px + env(safe-area-inset-left));font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;will-change:backdrop-filter;isolation:isolate;contain:layout paint;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+#menu .card::-webkit-scrollbar{width:4px}
+#menu .card::-webkit-scrollbar-track{background:transparent}
+#menu .card::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:10px}
+#menu button{font-family:inherit}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){#menu .card{background:rgba(23,24,26,.97)}}
+#menuTitle{font-size:28px;font-weight:700;letter-spacing:.2px;color:#fff;position:sticky;top:-16px;background:rgba(28,28,30,.88);padding:14px 4px 12px;margin:-16px -16px 6px;z-index:2}
+#mapLine{font-size:14px;color:#98989D;padding:2px 4px 10px}
+#mapLine span{color:#EBEBF0;font-weight:600}
+#menu h3,.gtitle{margin:20px 6px 8px;font-size:12px;color:#98989D;font-weight:600;letter-spacing:.06em}
+#menu h3:first-of-type{margin-top:6px}
+#menu .row{display:flex;flex-wrap:wrap;gap:0.5px;margin-bottom:10px;border-radius:14px;overflow:hidden;background:rgba(118,118,128,.13)}
+#menu .opt{flex:1 1 140px;min-height:48px;padding:10px 14px;border-radius:0;border:0;background:rgba(44,44,46,.55);color:#F2F2F7;font-size:17px;font-weight:400;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;-webkit-tap-highlight-color:transparent}
+#menu .opt small{display:block;font-weight:400;font-size:13px;color:#98989D;margin-top:2px}
+#menu .opt.sel{background:rgba(10,132,255,.22);color:#fff}
+#menu .opt.sel small{color:rgba(235,235,245,.65)}
+#menu .opt.primary{background:#0A84FF;color:#fff;font-weight:600}
+#menu .opt.primary small{color:rgba(255,255,255,.8)}
+#menu .opt:active{background:rgba(118,118,128,.24);transform:scale(.98)}
+#menu .opt.sel:active{background:rgba(10,132,255,.32)}
+#menu .opt.primary:active{background:#0974e6}
+#menu .opt.tgrow{flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-height:52px;flex:1 1 100%;width:100%}
 .opt .tx{flex:1;text-align:left}
-.opt .tx b{display:block;font-size:15px;font-weight:500;color:#F0EEE8}
-.opt .tx small{display:block;font-size:12px;color:#A5ADB4;font-weight:400;margin-top:2px}
-.tg{position:relative;flex:0 0 auto;width:52px;height:32px;border-radius:16px;background:#48515A;transition:background .2s ease}
-.tg i{position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s ease}
-.tg.on{background:#2E7D5B}.tg.on i{left:23px}
-.tg.on i::after{content:'✓';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-style:normal;color:#2E7D5B}
-.seg{display:flex;background:#222930;border-radius:10px;padding:3px;gap:2px}
-.seg button{flex:1;height:36px;border:0;border-radius:8px;background:transparent;color:#A5ADB4;font-size:14px;font-weight:500}
-.seg button.sel{background:#2E7D5B;color:#fff;font-weight:600}
-.mrow{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 2px;cursor:pointer}
+.opt .tx b{display:block;font-size:17px;font-weight:400;color:#F2F2F7}
+.opt .tx small{display:block;font-size:13px;color:#98989D;font-weight:400;margin-top:2px}
+.tg{position:relative;flex:0 0 auto;width:51px;height:31px;border-radius:16px;background:rgba(120,120,128,.32);transition:background-color .25s ease;box-shadow:inset 0 0 0 1px rgba(0,0,0,.04)}
+.tg i{position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 3px 8px rgba(0,0,0,.28),0 1px 2px rgba(0,0,0,.18);transition:left .25s cubic-bezier(.3,1.1,.6,1)}
+.tg.on{background:#0A84FF}
+.tg.on i{left:22px}
+.seg{display:flex;background:rgba(120,120,128,.18);border-radius:9px;padding:2px;gap:0}
+.seg button{flex:1;height:32px;border:0;border-radius:7px;background:transparent;color:#F2F2F7;font-size:14px;font-weight:500;transition:background-color .2s ease,box-shadow .2s ease,color .2s ease}
+.seg button.sel{background:#fff;color:#000;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.25),0 0 0 0.5px rgba(0,0,0,.04)}
+.mrow{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:10px 14px;margin-bottom:10px;border-radius:14px;background:rgba(44,44,46,.55);color:#F2F2F7;font-size:17px;cursor:pointer}
 .mrow .tx{flex:1}
-.mrow .tx b{display:block;font-size:15px;font-weight:500;color:#F0EEE8}
-.mrow .tx small{display:block;font-size:12px;color:#A5ADB4;margin-top:2px}
-#mClose{width:100%;height:46px;padding:0 12px;border-radius:10px;border:0;background:#2E7D5B;color:#fff;font-weight:600;font-size:15px;margin-top:16px}
-#mClose:active{transform:scale(.97);opacity:.92}
-#credit{font-size:10px;color:#727C85;margin-top:10px;line-height:1.5}
-#help{font-size:13px;color:#A5ADB4;margin:2px 0 12px;line-height:1.6}
+.mrow .tx b{display:block;font-size:17px;font-weight:400;color:#F2F2F7}
+.mrow .tx small{display:block;font-size:13px;color:#98989D;margin-top:2px}
+#mClose{width:100%;min-height:50px;padding:0 12px;border:0;border-radius:14px;background:#0A84FF;color:#fff;font-size:17px;font-weight:600;margin-top:16px}
+#mClose:active{background:#0974e6;transform:scale(.98)}
+#credit{font-size:11px;color:#636366;margin:8px 4px 0;line-height:1.5}
+#help{font-size:13px;color:#98989D;margin:14px 4px 10px;line-height:1.65;background:rgba(255,255,255,.045);border:0.5px solid rgba(255,255,255,.09);border-radius:15px;padding:16px}
+#gxEgg{border-radius:14px!important;background:rgba(44,44,46,.55)!important;border:0!important}
+#gxEgg:active{background:rgba(118,118,128,.24)!important}
 body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear #bTraffic,body.ui-clear #gxMini,body.ui-clear #gxMis,body.ui-clear #gxHudR,body.ui-clear #dash,body.ui-clear #fHud,body.ui-clear .btn,body.ui-clear .fb,body.ui-clear #fJoy,body.ui-clear #clubLoad,body.ui-clear #pcLoad,body.ui-clear #clubVeil,body.ui-clear #msg,body.ui-clear #driftHud,body.ui-clear .top:not(#bMenu){display:none!important}
 @media (max-width:640px) and (orientation:portrait){.top .lbl{display:none}.top{padding:0 12px;font-size:14px}#bTraffic{display:none!important}#dash{left:50%;top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:translateX(-50%)}/* R30 layout correction (user 2026-11-29 08:15): the drawn rings ARE the new layout -- every driving button is centre-anchored on the ring measured in the user's annotated screenshot (PIL segmentation, INTEG_R30): bottom row L/R/brake/boost in one line, drift/gear/super above, throttle (#bF) moved DOWN into the old brake spot, brake (#bB) moved INTO the bottom row. Positions: left = centreX% - radius, bottom = (100-centreY)% - radius. */#bL{width:23.1vw;height:23.1vw;left:calc(13.2% - 11.55vw);bottom:calc(15.6% - 11.55vw - 22px);font-size:34px}#bR{width:22.5vw;height:22.5vw;left:calc(37.3% - 11.25vw);bottom:calc(15.6% - 11.25vw - 22px);font-size:34px}#bB{width:21.3vw;height:21.3vw;left:calc(60.8% - 10.65vw);right:auto;bottom:calc(14.3% - 10.65vw - 22px);font-size:28px}#bX{width:24.7vw;height:24.7vw;left:calc(85.7% - 12.35vw);right:auto;bottom:calc(15.8% - 12.35vw - 36px);font-size:20px}/* R33: boost down 14px so it no longer covers the 油门 label under #bF, plus the -22px whole-cluster shift below = -36px total */#bF{width:20.5vw;height:20.5vw;left:calc(88% - 10.25vw);right:auto;bottom:calc(28.9% - 10.25vw - 22px);font-size:26px}#bG{width:18vw;height:18vw;left:calc(50.5% - 9vw);right:auto;bottom:calc(24% - 9vw - 2px);font-size:16px}#bS{width:18.1vw;height:18.1vw;left:calc(69.9% - 9.05vw);right:auto;bottom:calc(23.5% - 9.05vw - 2px);font-size:13px}/* R33: upper row (drift/gear/super) +20px vs the bottom row, then the WHOLE driving cluster -22px (user 2026-11-29 11:04) = net -2px here; bottom row/throttle/boost carry the full -22px in their own calcs */}
 @media (max-height:430px){#bS{right:calc(132px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:11px}}
@@ -4943,14 +4953,14 @@ body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCa
     F.on = true; F.mode = 'foot'; const sx = Math.cos(st.yaw), sz = -Math.sin(st.yaw); F.x = st.pos.x - sx * 0.85; F.z = st.pos.z - sz * 0.85; F.y = groundY(F.x, F.z, st.pos.y + 1); F.head = st.yaw; F.camYaw = st.yaw; F.vy = 0; F.air = false;
     rider.visible = false; PL.g.visible = true; PL.anim('idle', 0); setUI(); bEnter.textContent = '上车'; }
   function placeFoot(x, z, y, yaw) { F.on = true; F.mode = 'foot'; F.x = x; F.z = z; F.y = groundY(x, z, y + 1); F.head = F.camYaw = yaw; F.vy = 0; F.air = false; rider.visible = false; if (PL) { PL.g.visible = true; PL.anim('idle', 0); } setUI(); }
-  function remount() { st.pos.set(park.x, park.y, park.z); st.yaw = park.yaw; st.hint = park.hint; st.v = 0; F.on = false; F.mode = 'ride'; park.ok = false; rider.visible = true; PL.g.visible = false; setUI(); bEnter.textContent = '🚶 下车'; }
-  function forceRide() { if (!F.on) return; if (F.mode === 'car') exitCar(true); if (F.mode === 'veh' && F.vo) { const vo = F.vo; F.vo = null; vo.exit(true); } F.on = false; F.mode = 'ride'; park.ok = false; rider.visible = true; if (PL) PL.g.visible = false; setUI(); bEnter.textContent = '🚶 下车'; }
-  function enterVeh(v) { F.vo = v; F.mode = 'veh'; PL.g.visible = false; v.enter(); setUI(); bEnter.textContent = '🚶 下来'; }
+  function remount() { st.pos.set(park.x, park.y, park.z); st.yaw = park.yaw; st.hint = park.hint; st.v = 0; F.on = false; F.mode = 'ride'; park.ok = false; rider.visible = true; PL.g.visible = false; setUI(); bEnter.textContent = '下车'; }
+  function forceRide() { if (!F.on) return; if (F.mode === 'car') exitCar(true); if (F.mode === 'veh' && F.vo) { const vo = F.vo; F.vo = null; vo.exit(true); } F.on = false; F.mode = 'ride'; park.ok = false; rider.visible = true; if (PL) PL.g.visible = false; setUI(); bEnter.textContent = '下车'; }
+  function enterVeh(v) { F.vo = v; F.mode = 'veh'; PL.g.visible = false; v.enter(); setUI(); bEnter.textContent = '下车'; }
   function exitVeh(force) { const v = F.vo; if (!v) return; const r = v.exit(force); if (!r) return; F.vo = null; placeFoot(r[0], r[1], r[2], r[3]); bEnter.textContent = '上车'; }
   function enterCar(c) { const isCop = G.cops.indexOf(c) >= 0; if (isCop) { G.cops.splice(G.cops.indexOf(c), 1); G.addCopCar(); c.mode = 'stolen'; G.addHeat(150, '抢警车！'); if (W0.stars < 2) G.setStars(2, '抢警车！'); }
     else if (G.civ.indexOf(c) >= 0 && STOLEN.indexOf(c) < 0 || c.parked && !c.taken && c.alarm) { G.addHeat(70, '抢车了！'); if (W0.lastSeen < 2.5 && W0.stars === 0) G.setStars(1, '当着警察抢车！'); const p = PEDS.find(p => !p.on); if (p) { Object.assign(p, { on: true, x: c.x - Math.cos(c.yaw) * 1.4, z: c.z + Math.sin(c.yaw) * 1.4, y: c.y, hp: 100, st: 'flee', flee: 6, deadT: 0, fall: 0, C: null }); p.g.visible = true; p.g.rotation.set(0, 0, 0); p.anim('run', 0); F.alarm = 2; F.alarmX = c.x; F.alarmZ = c.z; } G.popup('抢车！', '#ffd54a'); }
     c.player = true; c.v = 0; c.taken = true; if (c.onEnter) c.onEnter(c); if (STOLEN.indexOf(c) < 0) STOLEN.push(c); if (c.setStrobe) c.setStrobe(0, 0);
-    F.veh = c; F.mode = 'car'; F.carE = carEng(carSndProfile(c)); F.carE.start(); AU.vehCur = F.carE.profile; PL.g.visible = false; c.g.visible = true; st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = 0; setUI(); bEnter.textContent = '🚶 下车'; F.camYaw = c.yaw; }
+    F.veh = c; F.mode = 'car'; F.carE = carEng(carSndProfile(c)); F.carE.start(); AU.vehCur = F.carE.profile; PL.g.visible = false; c.g.visible = true; st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = 0; setUI(); bEnter.textContent = '下车'; F.camYaw = c.yaw; }
   function exitCar(force) { const c = F.veh; if (!c) return; if (!force && Math.abs(c.v) > 6) { hudMsg.textContent = '先减速再下车'; hudMsg.style.opacity = 1; setTimeout(() => hudMsg.style.opacity = 0, 1200); return; }
     if (F.carE) { F.carE.set(0, false); F.carE = null; AU.vehCur = null; } c.v = 0; c.abandon = tGlobal; F.veh = null; const sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw); placeFoot(c.x - (c.doorSide ? -1 : 1) * sx * (c.HW + 0.6), c.z - (c.doorSide ? -1 : 1) * sz * (c.HW + 0.6), c.y, c.yaw); bEnter.textContent = '上车'; }
   // GTA-style car handling: weight transfer (body pitch/roll from accel / lateral g, done in poseCar), grip-limited steering, handbrake-less but tail steps out at speed
@@ -6828,7 +6838,10 @@ if (GXW && GX && FOOT) PCX = (function () {
     if (!buckets.size) return null;
     const restGeo = g.clone(); restGeo.setIndex(rest); mesh.geometry = restGeo;
     const out = {};
-    for (const [key, arr] of buckets) { const sg = g.clone(); sg.setIndex(arr); const sm = mesh.material.clone(); const nm = new THREE.Mesh(sg, sm); nm.name = (mesh.name || 'lamp') + '_seg' + key; nm.castShadow = mesh.castShadow; nm.receiveShadow = mesh.receiveShadow; mesh.parent.add(nm); out[key] = sm; }
+    // R35: the segment mesh must inherit the source mesh's local transform --
+    // a segment created at identity would render displaced wherever the
+    // source mesh carries a transform (no-op for today's identity cases).
+    for (const [key, arr] of buckets) { const sg = g.clone(); sg.setIndex(arr); const sm = mesh.material.clone(); const nm = new THREE.Mesh(sg, sm); nm.name = (mesh.name || 'lamp') + '_seg' + key; nm.position.copy(mesh.position); nm.quaternion.copy(mesh.quaternion); nm.scale.copy(mesh.scale); nm.castShadow = mesh.castShadow; nm.receiveShadow = mesh.receiveShadow; mesh.parent.add(nm); out[key] = sm; }
     return out;
   }
   function findLampMeshes(inner, nodeName, matRe) { const out = []; const o = nodeName ? inner.getObjectByName(nodeName) : inner; if (!o) return out; o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material) && matRe.test(m.material.name || '')) out.push(m); }); return out; }
@@ -7005,20 +7018,25 @@ if (GXW && GX && FOOT) PCX = (function () {
       // rear: dedicated amber-glass segment prim (glass.021) -- it LEAVES the
       // red tail set (on the real car that patch is amber-only).
       LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.021/).forEach(mesh => { const m = mesh.material; const ti = tailMats.indexOf(m); if (ti >= 0) tailMats.splice(ti, 1); regSeg(car, side, 'R', m, 0x000000, 0); }); });
-      // rear enlargement (R26, user: indicators not noticeable): the WHOLE
-      // same-side red tail lens (glass.005) also joins the indicator as a
-      // switchback segment -- it stays in tailMats (run/brake red drive
-      // unchanged, lampTick's seqMap max() preserves the amber override),
-      // same bookkeeping as Silvia's R25 whole-side rear. The amber prim
-      // above stays as the dedicated amber patch on top of it.
-      LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.005/).forEach(mesh => { const m = mesh.material; if (m && car._ind[side].R.indexOf(m) < 0) regSeg(car, side, 'R', m, 0xff1a08, LC.tailRun); }); });
-      // front (R26, user: 'the front seems to have no indicator at all'):
-      // R24's sliver outside the |x| 0.638-0.654 gap read as nothing. Now the
-      // WHOLE same-side glass.005 DRL lens is the segment -- switchback:
-      // ice-blue base at rest, amber @3.6 while indicating, exact base
-      // restored when off. The full lamp face changes colour; it cannot be
-      // missed, and the embossed skin (zeroed above) is not part of it.
-      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; (headSides[si] || []).forEach(m => { if (/glass\.005/.test(m.name || '') && car._ind[side].F.indexOf(m) < 0) regSeg(car, side, 'F', m, iceHex, iceInt); }); });
+      // rear enlargement (R26) registered the glass.005 mesh under the
+      // tail nodes as a whole-lens switchback -- R35 bench audit found
+      // that mesh is a 0.01 m fragment, not a lens (the R31 lesson
+      // again: the visible surface is a BODY prim). The Wraith's real
+      // tail-lens face is the glass.018 cover (body prim, both corners,
+      // proven by paint probe probe_r35_micro: painting mesh_0_73 lit
+      // exactly the tail lamp). R35: this registration is removed; the
+      // glass.018 cover corners are partitioned as the rear segments
+      // in the R35 block below. The fragment stays a plain tailMats
+      // member (red run/brake drive unchanged). The glass.021 amber
+      // prim above stays as-is.
+      // front: R26 registered the WHOLE same-side glass.005 DRL lens here
+      // as a switchback segment -- but that lens is only a 0.067 m disc +
+      // 0.129 m strip per side sitting INSIDE the shell, and on the phone
+      // it read as NO indicator at all (user 2026-11-29 11:07). R35: the
+      // registration is removed; the front segments are now the outer
+      // corners of the glass.008 shell band itself (the visible lamp
+      // face), partitioned in the R35 block after the R31 fixes below.
+      // The glass.005 guide stays a plain ice-blue DRL in headMats.
     } else if (def.id === 'dawn') {
       // switchback segments: R24 cut only the outer ~35% of each emitter
       // strip (front |x| >= 0.589 of the 0.504-0.634 strip, rear |x| >= 0.71
@@ -7029,7 +7047,22 @@ if (GXW && GX && FOOT) PCX = (function () {
       // the full light guide flashes amber while indicating and restores
       // ice/red exactly when off. Rear segment stays in tailMats so
       // run/brake drive it.
-      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.003/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.495 : c.x <= -0.495) ? 'i' : null); if (segs && segs.i) regSeg(car, side, 'F', segs.i, iceHex, iceInt); }); });
+      // R35 (user 2026-11-29 11:08: Dawn front indicators missing on the
+      // phone, rear confirmed visible): the strip segment below was
+      // registered correctly all along -- it never RENDERED. Bench
+      // raycast/paint probes (probe_r35_ray/micro) proved the front
+      // light-guide prims' triangle winding is flipped in the prep
+      // export, so FrontSide culls them from the front (the rear lens
+      // prims wind correctly, which is why only the rear ever worked).
+      // Painting the segment DoubleSide makes it appear; FrontSide
+      // paint stayed invisible. Fix = the segment material renders
+      // DoubleSide. Its rest state is unchanged bookkeeping (ice DRL
+      // base restored exactly by regSeg); the strip simply becomes
+      // visible from the front as the DRL it always was. (An R35
+      // attempt to also segment the glass.005 lens band was dropped:
+      // that band ships at opacity 0.02, so its emissive can never
+      // show -- dead weight.)
+      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.003/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.495 : c.x <= -0.495) ? 'i' : null); if (segs && segs.i) { segs.i.side = THREE.DoubleSide; regSeg(car, side, 'F', segs.i, iceHex, iceInt); } }); });
       LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.007/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.605 : c.x <= -0.605) ? 'i' : null); if (segs && segs.i) { tailMats.push(segs.i); regSeg(car, side, 'R', segs.i, 0xff1a08, LC.tailRun); } }); });
     } else if (def.id === 'silvia') {
       // front: the Type-X bumper combination lamps (material signals_typex_L,
@@ -7098,6 +7131,37 @@ if (GXW && GX && FOOT) PCX = (function () {
     // both Rolls' doors are DELETED (creation here and the driver in the
     // PCX tick) -- "a shaft of light on each side of the doors, looks
     // cheap". Inspect hazards/showcase are unaffected.
+    // ---- R35 Wraith front indicators (user 2026-11-29 11:07, phone
+    // verdict on fix1130: the Wraith's indicators 'were never installed')
+    // The R26 front segment was the glass.005 guide INSIDE the shell --
+    // a 0.067 m disc + 0.129 m strip per side; even behind the R31
+    // transparent shell it reads as nothing. The visible lamp face IS
+    // the glass.008 shell band (1.54 m across both lamps): partition
+    // its outer corners (|x| >= 0.50, ~0.27 m wide per side -- the same
+    // visible magnitude as Dawn's proven rear segment) into true
+    // segments, Dawn-rear construction (splitMeshSegs + regSeg, shared
+    // hazard driver, amber 0xff9a1f @3.6). Base = the R31 shell clone's
+    // own emissive (black @ its intensity), so at rest the band is
+    // pixel-identical to R31. Runs after the R31 block so the segment
+    // materials inherit the transparent shell clone.
+    if (def.id === 'wraith') {
+      let shellDone = false;
+      inner.traverse(o => { if (shellDone || !o.isMesh || Array.isArray(o.material) || !o.material || !/glass\.008/.test(o.material.name || '') || (o.name || '').indexOf('_seg') >= 0) return; const segs = splitMeshSegs(o, inner, c => c.x >= 0.50 ? 'L' : (c.x <= -0.50 ? 'R' : null)); if (segs) { shellDone = true; if (segs.L) { segs.L.side = THREE.DoubleSide; regSeg(car, 'L', 'F', segs.L, segs.L.emissive.getHex(), segs.L.emissiveIntensity); } if (segs.R) { segs.R.side = THREE.DoubleSide; regSeg(car, 'R', 'F', segs.R, segs.R.emissive.getHex(), segs.R.emissiveIntensity); } if (diag[def.id]) diag[def.id].indShell = { L: !!segs.L, R: !!segs.R }; } });
+      // R35 rear: the visible tail-lens face is the glass.018 cover
+      // (body prim mesh_0_73: red glass, alpha 0.25, 1,166 tris ALL in
+      // the two rear corners |x| 0.45-0.80, z -2.61..-2.45 -- offline
+      // census; paint probe lit exactly the tail lamp). Partition it
+      // by side sign into the rear segments, Dawn-rear construction.
+      // Base = the cover's own emissive (black), NOT in tailMats: the
+      // cover is a transparent shell over the inner lens, whose red
+      // run/brake drive is untouched; at rest the cover is pixel-
+      // identical, while indicating its corner glows amber over the
+      // lens. (The shell segment above gets DoubleSide for the same
+      // flipped-winding reason as Dawn's front strip -- bench paint
+      // probes: FrontSide paint invisible, DoubleSide paint visible.)
+      let tailDone = false;
+      inner.traverse(o => { if (tailDone || !o.isMesh || Array.isArray(o.material) || !o.material || !/glass\.018/.test(o.material.name || '') || (o.name || '').indexOf('_seg') >= 0) return; const segs = splitMeshSegs(o, inner, c => c.x >= 0.45 ? 'L' : (c.x <= -0.45 ? 'R' : null)); if (segs) { tailDone = true; if (segs.L) regSeg(car, 'L', 'R', segs.L, segs.L.emissive.getHex(), segs.L.emissiveIntensity); if (segs.R) regSeg(car, 'R', 'R', segs.R, segs.R.emissive.getHex(), segs.R.emissiveIntensity); if (diag[def.id]) diag[def.id].indTail = { L: !!segs.L, R: !!segs.R }; } });
+    }
     if (diag[def.id]) diag[def.id].ind = { LF: car._ind.L.F.length, LR: car._ind.L.R.length, RF: car._ind.R.F.length, RR: car._ind.R.R.length, headMats: headMats.map(m => m.name), tailMats: tailMats.map(m => m.name) };
     car.lampTick = brk => { if (car === F.veh || car._insp) tailPtRecentre(car); car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const hz = car._seqActive ? 0 : (car._haz ? (car._hazLevel || 0) * 3.4 : 0); const v = Math.max(base, hz); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); tailCMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); }; // tailC at full value: the centre bar is part of one uniform full-width tail band
     car.lampTick(0);
