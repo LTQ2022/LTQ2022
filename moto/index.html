@@ -5,14 +5,14 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #loading{position:fixed;inset:0;background:#0b0d10;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#cfd6e0;z-index:30;transition:opacity .8s}
 #loading b{font-size:46px;letter-spacing:8px;font-weight:800;margin-bottom:2px}#loading span{font-size:12px;opacity:.6;margin-bottom:18px}
 #lb{width:200px;height:3px;background:#222;border-radius:3px;overflow:hidden}#lbar{height:100%;width:0;background:linear-gradient(90deg,#ff2bd6,#29e8ff);transition:width .3s}#lpct{font-size:56px;font-weight:800;color:#fff;line-height:1.15;letter-spacing:1px}#lerr{display:none;margin-top:18px;text-align:center}#lerrm{color:#ff7070;font-size:14px;margin-bottom:12px}#lretry{padding:10px 36px;border-radius:22px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff;font-size:15px;font-weight:700}
-#dash{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:190px;height:118px;border-radius:18px;background:rgba(8,10,14,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);color:#fff;text-align:center;pointer-events:none}
-#dash svg{position:absolute;left:15px;top:6px}
-#spd{position:absolute;left:0;right:0;top:30px;font-size:44px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px}
-#unit{position:absolute;left:0;right:0;top:80px;font-size:11px;color:#9fb3d9}
+#dash{position:fixed;left:50%;top:calc(60px + env(safe-area-inset-top));transform:translateX(-50%);width:37.6vw;max-width:420px;height:28vw;max-height:313px;border-radius:18px;background:rgba(8,10,14,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);color:#fff;text-align:center;pointer-events:none}
+#dash svg{position:absolute;left:7.9%;top:5.1%;width:84.2%;height:auto}
+#spd{position:absolute;left:0;right:0;top:24px;font-size:42px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#unit{position:absolute;left:0;right:0;top:76px;font-size:11px;line-height:1.3;color:#9fb3d9}
 #mode{position:absolute;left:14px;top:10px;font-size:16px;font-weight:800;color:#4fd1ff}#mode.boost{color:#ffb02e}#mode.super{color:#29e8ff;font-size:13px;top:12px;text-shadow:0 0 8px #29e8ff}
 #spd{transform-origin:50% 60%;will-change:transform}#dash.super{border-color:rgba(41,232,255,.8);box-shadow:0 0 18px rgba(41,232,255,.55),inset 0 0 14px rgba(41,232,255,.25)}
 #bat{position:absolute;right:14px;top:11px;font-size:12px;color:#7dff9a}
-#lean{position:absolute;left:0;right:0;bottom:6px;font-size:11px;color:#c9d3e3}
+#lean{position:absolute;left:0;right:0;bottom:8px;font-size:11px;line-height:1.3;color:#c9d3e3}
 .btn{position:fixed;border-radius:50%;background:rgba(15,18,24,.42);border:2px solid rgba(255,255,255,.3);color:#fff;display:flex;align-items:center;justify-content:center;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);touch-action:none;font-weight:800;box-sizing:border-box}
 .btn.on{background:rgba(79,209,255,.5);border-color:#4fd1ff;transform:scale(.95)}
 /* left thumb: steering */
@@ -24,7 +24,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #bB{width:80px;height:80px;right:calc(132px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));font-size:26px}
 #bG{width:62px;height:62px;right:calc(132px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));font-size:15px;border-color:rgba(41,232,255,.8)}#bG.g2{background:rgba(255,40,80,.55);border-color:#ff3b6b}#bG.g3{background:rgba(160,40,255,.65);border-color:#d08bff;box-shadow:0 0 14px #b44dff}#bS{width:60px;height:60px;right:calc(38px + env(safe-area-inset-right));bottom:calc(236px + env(safe-area-inset-bottom));font-size:13px;line-height:1.1;text-align:center;border-color:rgba(41,232,255,.85);background:rgba(10,60,90,.35)}#bS.on3{background:linear-gradient(135deg,rgba(41,232,255,.75),rgba(160,60,255,.75));border-color:#fff;box-shadow:0 0 18px #29e8ff,0 0 6px #fff}#bTraffic{left:50%;transform:translateX(-50%)}#bTraffic.on2{background:rgba(255,170,30,.55)}
 .lbl{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
-.top{position:fixed;top:calc(12px + env(safe-area-inset-top));height:40px;border-radius:12px;background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.035);color:#F0EEE8;font-size:14px;padding:0 14px;display:flex;align-items:center;gap:6px}
+.top{position:fixed;top:calc(12px + env(safe-area-inset-top));height:40px;border-radius:20px;background:rgba(15,18,24,.5);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:14px;padding:0 14px;display:flex;align-items:center;gap:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .top:active{transform:scale(.97)}
 #bMenu{left:calc(12px + env(safe-area-inset-left));width:76px;padding:0;justify-content:center;font-weight:600}
 #bCam{right:calc(60px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center}
@@ -67,16 +67,16 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #credit{font-size:10px;color:#727C85;margin-top:10px;line-height:1.5}
 #help{font-size:13px;color:#A5ADB4;margin:2px 0 12px;line-height:1.6}
 body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear #bTraffic,body.ui-clear #gxMini,body.ui-clear #gxMis,body.ui-clear #gxHudR,body.ui-clear #dash,body.ui-clear #fHud,body.ui-clear .btn,body.ui-clear .fb,body.ui-clear #fJoy,body.ui-clear #clubLoad,body.ui-clear #pcLoad,body.ui-clear #clubVeil,body.ui-clear #msg,body.ui-clear #driftHud,body.ui-clear .top:not(#bMenu){display:none!important}
-@media (max-width:640px) and (orientation:portrait){.top .lbl{display:none}.top{padding:0 12px;font-size:14px}#bTraffic{display:none!important}#dash{left:calc(8px + env(safe-area-inset-left));top:calc(148px + env(safe-area-inset-top));bottom:auto;transform:scale(.78);transform-origin:top left}#bL,#bR{width:23vw;height:23vw;font-size:34px;bottom:calc(14px + env(safe-area-inset-bottom))}#bL{left:calc(8px + env(safe-area-inset-left))}#bR{left:calc(16px + 23vw + env(safe-area-inset-left))}#bX{width:26vw;height:26vw;right:calc(8px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));font-size:20px}#bB{width:23vw;height:23vw;right:calc(8px + env(safe-area-inset-right));bottom:calc(24px + 26vw + env(safe-area-inset-bottom));font-size:30px}#bF{width:19vw;height:19vw;right:calc(10px + 2vw + env(safe-area-inset-right));bottom:calc(36px + 49vw + env(safe-area-inset-bottom));font-size:28px}#bG{width:18vw;height:18vw;left:calc(37vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:16px}#bS{width:18vw;height:18vw;left:calc(56vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:13px}}
+@media (max-width:640px) and (orientation:portrait){.top .lbl{display:none}.top{padding:0 12px;font-size:14px}#bTraffic{display:none!important}#dash{left:50%;top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:translateX(-50%)}/* R30 layout correction (user 2026-11-29 08:15): the drawn rings ARE the new layout -- every driving button is centre-anchored on the ring measured in the user's annotated screenshot (PIL segmentation, INTEG_R30): bottom row L/R/brake/boost in one line, drift/gear/super above, throttle (#bF) moved DOWN into the old brake spot, brake (#bB) moved INTO the bottom row. Positions: left = centreX% - radius, bottom = (100-centreY)% - radius. */#bL{width:23.1vw;height:23.1vw;left:calc(13.2% - 11.55vw);bottom:calc(15.6% - 11.55vw);font-size:34px}#bR{width:22.5vw;height:22.5vw;left:calc(37.3% - 11.25vw);bottom:calc(15.6% - 11.25vw);font-size:34px}#bB{width:21.3vw;height:21.3vw;left:calc(60.8% - 10.65vw);right:auto;bottom:calc(14.3% - 10.65vw);font-size:28px}#bX{width:24.7vw;height:24.7vw;left:calc(85.7% - 12.35vw);right:auto;bottom:calc(15.8% - 12.35vw);font-size:20px}#bF{width:20.5vw;height:20.5vw;left:calc(88% - 10.25vw);right:auto;bottom:calc(28.9% - 10.25vw);font-size:26px}#bG{width:18vw;height:18vw;left:calc(50.5% - 9vw);right:auto;bottom:calc(24% - 9vw);font-size:16px}#bS{width:18.1vw;height:18.1vw;left:calc(69.9% - 9.05vw);right:auto;bottom:calc(23.5% - 9.05vw);font-size:13px}}
 @media (max-height:430px){#bS{right:calc(132px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:11px}}
-@media (max-height:430px){#dash{transform:translateX(-50%) scale(.8);bottom:calc(2px + env(safe-area-inset-bottom))}}
+@media (max-height:430px){#dash{left:50%;top:auto;transform:translateX(-50%) scale(.8);width:190px;height:118px;bottom:calc(2px + env(safe-area-inset-bottom))}}
 #bD{width:70px;height:70px;left:calc(66px + env(safe-area-inset-left));bottom:calc(132px + env(safe-area-inset-bottom));font-size:16px;border-color:rgba(255,80,200,.85);background:rgba(120,20,90,.3)}#bD.on{background:rgba(255,60,190,.65)}#driftHud{position:fixed;left:0;right:0;top:20%;text-align:center;color:#ff5ad9;font-size:30px;font-weight:900;letter-spacing:2px;text-shadow:0 0 12px rgba(255,60,200,.8),0 2px 6px #000;opacity:0;transition:opacity .25s;pointer-events:none}
-@media (max-width:640px) and (orientation:portrait){#driftHud{top:30%;font-size:24px}#bD{width:20vw;height:20vw;left:calc(15vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:17px}}
+@media (max-width:640px) and (orientation:portrait){#driftHud{top:30%;font-size:24px}#bD{width:20.6vw;height:20.6vw;left:calc(25.2% - 10.3vw);bottom:calc(24.9% - 10.3vw);font-size:17px}}
 #bTraffic{display:none!important}
 </style></head><body>
 <div id="app"></div><canvas id="fx" style="position:fixed;inset:0;pointer-events:none;z-index:0"></canvas>
 <div id="loading"><b>GTA7</b><div id="lpct">0%</div><span id="lcnt">第 0 / 共 306 个文件</span><div id="lb"><div id="lbar"></div></div><div id="lerr"><div id="lerrm"></div><button id="lretry">重试</button></div></div>
-<div id="dash"><svg width="160" height="100"><path d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-linecap="round"/><path id="arc" d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="#1f6fff" stroke-width="6" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283"/></svg>
+<div id="dash"><svg width="160" height="100" viewBox="0 0 160 100"><path d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-linecap="round"/><path id="arc" d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="#1f6fff" stroke-width="6" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283"/></svg>
 <div id="mode">1D</div><div id="bat">100%</div><div id="spd">0</div><div id="unit">km/h</div><div id="lean">倾角 0°</div></div>
 <div class="btn" id="bL" data-k="left">◀</div><div class="btn" id="bR" data-k="right">▶</div>
 <div class="btn" id="bF" data-k="fwd">▲<span class="lbl">油门</span></div><div class="btn" id="bB" data-k="back">▼<span class="lbl">刹车/倒</span></div>
@@ -3766,12 +3766,12 @@ const orbT = new Map(); let pinch0 = 0, pinchD0 = 0;
 // swipe measured +1.65 rad on foot vs +0.9 rad riding) nor flip camMode
 // (which swaps the camera onto the orbit branch mid-drag and strands it there).
 function footOwnsDrag() { const FX = window.FOOTX; if (!FX || !FX.F || !FX.F.on) return false; const F = FX.F; return F.mode === 'foot' || (F.mode === 'veh' && !!(F.vo && F.vo.drag)); }
-function orbDrag(dx, dy) { if (footOwnsDrag()) return; if (camMode !== 'free') setCamMode('free'); orb.theta -= dx * 0.009; orb.phi = THREE.MathUtils.clamp(orb.phi + dy * 0.006, -0.5, 1.52); orb.lastDrag = tGlobal; } // R25 (user 2026-11-28 14:00): free-view PITCH travel widened both ways (was -0.05..1.35; distance limits untouched per the same ruling). -0.5 rad looks up from below -- safe: the camera floor guard (camPos.y >= surface+0.6) keeps it out of the ground; 1.52 rad is near-top-down but stays under PI/2 so the orbit never flips.
+function orbDrag(dx, dy) { if (footOwnsDrag()) return; if (camMode !== 'free') setCamMode('free'); orb.theta -= dx * 0.009; orb.phi = THREE.MathUtils.clamp(orb.phi + dy * 0.006, -1.0, 1.85); orb.lastDrag = tGlobal; } // R25 (user 2026-11-28 14:00): free-view PITCH travel widened both ways (was -0.05..1.35). R30 (user 2026-11-29 08:28+08:33: R25 was not enough -- the whole airliner + the car row + the city behind must fit one frame, and the vertical travel must be much wider too): phi is now -1.0..1.85 rad -- -57 deg is a strong low-angle look-up (the camera floor guard camPos.y >= surface+0.6 flattens it against the ground instead of tunnelling), 1.85 rad passes the zenith by ~16 deg for a true top-down-and-over view; three r160 lookAt guards the exact pole, and the floor guard still applies. Default phi (0.25), the chase camera and F.camDist (on-foot close-ups) are untouched.
 renderer.domElement.addEventListener('touchstart', e => { for (const t of e.changedTouches) orbT.set(t.identifier, { x: t.clientX, y: t.clientY }); if (orbT.size === 2) { const a = [...orbT.values()]; pinch0 = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); pinchD0 = orb.dist; } }, { passive: true });
-renderer.domElement.addEventListener('touchmove', e => { for (const t of e.changedTouches) { const p = orbT.get(t.identifier); if (!p) continue; if (orbT.size === 1) orbDrag(t.clientX - p.x, t.clientY - p.y); p.x = t.clientX; p.y = t.clientY; } if (orbT.size === 2) { const a = [...orbT.values()]; const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); if (pinch0 > 0 && !footOwnsDrag()) { if (camMode !== 'free') setCamMode('free'); orb.dist = THREE.MathUtils.clamp(pinchD0 * pinch0 / d, 1.4, 14); orb.lastDrag = tGlobal; } } e.preventDefault(); }, { passive: false });
+renderer.domElement.addEventListener('touchmove', e => { for (const t of e.changedTouches) { const p = orbT.get(t.identifier); if (!p) continue; if (orbT.size === 1) orbDrag(t.clientX - p.x, t.clientY - p.y); p.x = t.clientX; p.y = t.clientY; } if (orbT.size === 2) { const a = [...orbT.values()]; const d = Math.hypot(a[0].x - a[1].x, a[0].y - a[1].y); if (pinch0 > 0 && !footOwnsDrag()) { if (camMode !== 'free') setCamMode('free'); orb.dist = THREE.MathUtils.clamp(pinchD0 * pinch0 / d, 1.4, 100); orb.lastDrag = tGlobal; } } e.preventDefault(); }, { passive: false });
 ['touchend', 'touchcancel'].forEach(ev => renderer.domElement.addEventListener(ev, e => { for (const t of e.changedTouches) orbT.delete(t.identifier); pinch0 = 0; }));
 { let md = null; renderer.domElement.addEventListener('mousedown', e => { md = { x: e.clientX, y: e.clientY }; }); addEventListener('mouseup', () => md = null); addEventListener('mousemove', e => { if (!md) return; orbDrag(e.clientX - md.x, e.clientY - md.y); md = { x: e.clientX, y: e.clientY }; });
-  renderer.domElement.addEventListener('wheel', e => { if (footOwnsDrag()) return; if (camMode !== 'free') setCamMode('free'); orb.dist = THREE.MathUtils.clamp(orb.dist * (1 + e.deltaY * 0.001), 1.4, 14); orb.lastDrag = tGlobal; }, { passive: true }); }
+  renderer.domElement.addEventListener('wheel', e => { if (footOwnsDrag()) return; if (camMode !== 'free') setCamMode('free'); orb.dist = THREE.MathUtils.clamp(orb.dist * (1 + e.deltaY * 0.001), 1.4, 100); orb.lastDrag = tGlobal; }, { passive: true }); }
 addEventListener('keydown', e => { if (e.code === 'KeyC') setCamMode(camMode === 'free' ? 'chase' : 'free'); });
 const fxC = document.getElementById('fx'); const fxG = fxC ? fxC.getContext('2d') : null; const streaks = [];
 function drawSpeedLines(k, dt, sk = 0) {
@@ -4142,7 +4142,7 @@ var GX = null;
   const save = () => lsSet('moto_gx', JSON.stringify(SAVE));
   // ---------- HUD (DOM) ----------
   const css = `
-#gxMini{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(60px + env(safe-area-inset-top));width:104px;height:104px;border-radius:50%;overflow:hidden;border:2px solid rgba(255,255,255,.45);box-shadow:0 4px 16px rgba(0,0,0,.5),inset 0 0 0 3px rgba(0,0,0,.35);pointer-events:none;z-index:3;background:#1a1d22}
+#gxMini{position:fixed;left:16.1%;top:calc(60px + env(safe-area-inset-top));transform:translateX(-50%);box-sizing:border-box;width:27.3vw;height:27.3vw;max-width:300px;max-height:300px;border-radius:50%;overflow:hidden;border:2px solid rgba(255,255,255,.45);box-shadow:0 4px 16px rgba(0,0,0,.5),inset 0 0 0 3px rgba(0,0,0,.35);pointer-events:none;z-index:3;background:#1a1d22}
 #gxMini canvas{width:100%;height:100%;display:block}
 #gxN{position:absolute;left:50%;top:3px;transform:translateX(-50%);font:800 11px sans-serif;color:#fff;text-shadow:0 1px 2px #000}
 #gxHudR{position:fixed;right:calc(12px + env(safe-area-inset-right));top:calc(60px + env(safe-area-inset-top));text-align:right;pointer-events:none;z-index:3}
@@ -4165,7 +4165,7 @@ var GX = null;
 .gxRow{display:flex;gap:10px}.gxB{flex:1;padding:14px 8px;border-radius:14px;border:0;font-weight:900;font-size:16px}.gxB.go{background:linear-gradient(135deg,#ffcf5a,#ff8a1a);color:#1a1000}.gxB.no{background:rgba(255,255,255,.12);color:#fff}
 #gxList h3{margin:2px 0 10px;color:#9fb3d9;font-size:15px;letter-spacing:2px}.gxM{display:block;width:100%;text-align:left;margin-bottom:10px;padding:12px 14px;border-radius:14px;border:1.5px solid rgba(255,255,255,.16);background:rgba(255,255,255,.05);color:#fff;font-size:16px;font-weight:800}
 .gxM small{display:block;font-size:12px;font-weight:400;opacity:.7;margin-top:3px;line-height:1.5}.gxM .rw{float:right;color:#7dff8a;font-size:13px}
-@media (max-width:640px) and (orientation:portrait){#gxMis{top:calc(268px + env(safe-area-inset-top))}#gxMini{width:80px;height:80px;left:calc(8px + env(safe-area-inset-left))}#bTask{top:calc(166px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}#gxHudR{top:calc(60px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right))}#gxStars{font-size:19px}#gxBan .a{font-size:36px}#dash{left:calc(8px + env(safe-area-inset-left));top:calc(148px + env(safe-area-inset-top));bottom:auto;transform:scale(.78);transform-origin:top left}body #fHud{left:calc(8px + env(safe-area-inset-left));top:calc(248px + env(safe-area-inset-top))}}
+@media (max-width:640px) and (orientation:portrait){#gxMis{top:calc(268px + env(safe-area-inset-top))}#bTask{top:calc(166px + env(safe-area-inset-top));left:calc(8px + env(safe-area-inset-left))}#gxHudR{top:calc(60px + env(safe-area-inset-top));right:calc(8px + env(safe-area-inset-right))}#gxStars{font-size:19px}#gxBan .a{font-size:36px}#dash{left:50%;top:calc(60px + env(safe-area-inset-top));bottom:auto;transform:translateX(-50%)}body #fHud{left:calc(8px + env(safe-area-inset-left));top:calc(66px + 27.3vw + env(safe-area-inset-top))}}
 @media (max-height:430px){#gxMini{width:100px;height:100px}#bTask{top:calc(166px + env(safe-area-inset-top));height:34px}#gxMis{top:calc(8px + env(safe-area-inset-top));padding:4px 12px}#gxBan .a{font-size:34px}}`;
   const stl = document.createElement('style'); stl.textContent = css; document.head.appendChild(stl);
   const el = (h) => { const d = document.createElement('div'); d.innerHTML = h.trim(); const n = d.firstChild; document.body.appendChild(n); return n; };
@@ -4790,14 +4790,14 @@ if (GXW && GX && GX.open) FOOT = (function () {
     Promise.all(PEDS_SLUGS.map(s => GXA.get(s, 1).then(g2 => { prepSk(g2.scene, !mob); PEDT.push({ scene: g2.scene, clips: tevyClips(g2), slug: s }); }).catch(() => null))).then(initPeds);
   }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); });
   // ---------- HUD + touch controls ----------
-  const css = `#fHud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(198px + env(safe-area-inset-top));width:132px;pointer-events:none;z-index:3}
+  const css = `#fHud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(66px + 27.3vw + env(safe-area-inset-top));width:132px;pointer-events:none;z-index:3}
 #fHud .bar{height:6px;border-radius:3px;background:rgba(0,0,0,.55);margin-top:4px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.6)}#fHud .bar i{display:block;height:100%;width:100%;transition:width .2s}
 #fHp i{background:linear-gradient(90deg,#3bd16f,#7dff8a)}#fHp.low i{background:#ff3b3b}
 .fb{position:fixed;border-radius:50%;background:rgba(15,18,24,.45);border:2px solid rgba(255,255,255,.35);color:#fff;display:none;align-items:center;justify-content:center;font:800 15px "PingFang SC",sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;z-index:4}
 .fb.on{background:rgba(255,255,255,.35)}
 #fJump{width:78px;height:78px;right:calc(28px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));font-size:17px}
 #fRun{width:66px;height:66px;right:calc(120px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}#fRun.lock{background:rgba(255,200,60,.5)}
-#fEnter{box-sizing:border-box;width:19vw;max-width:120px;height:40px;padding:0 10px;border-radius:12px;left:calc(96px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.035);color:#F0EEE8;font-size:14px;font-weight:600}body.dead .fb,body.dead #fJoy{display:none!important}
+#fEnter{box-sizing:border-box;width:19vw;max-width:120px;height:40px;padding:0 10px;border-radius:20px;left:auto;right:calc(156px + env(safe-area-inset-right));top:calc(12px + env(safe-area-inset-top));background:rgba(15,18,24,.5);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:14px;font-weight:600;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}body.dead .fb,body.dead #fJoy{display:none!important}
 #fJoy{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(15,18,24,.3);border:2px solid rgba(255,255,255,.25);display:none;touch-action:none;z-index:4}
 #fJoy i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(255,255,255,.4);border:2px solid rgba(255,255,255,.7)}
 #fZoom{width:60px;height:60px;right:calc(30px + env(safe-area-inset-right));bottom:calc(122px + env(safe-area-inset-bottom));font-size:21px}
@@ -4806,7 +4806,7 @@ if (GXW && GX && GX.open) FOOT = (function () {
 #fDead b{font:900 64px/1 "Pricedown","Arial Black",sans-serif;color:#d01818;letter-spacing:6px;text-shadow:0 0 0 #000,3px 3px 0 #000,0 0 26px rgba(0,0,0,.9)}#fDead span{font:700 18px "PingFang SC",sans-serif;color:#fff;margin-top:8px;text-shadow:0 2px 6px #000}
 #fHurt{position:fixed;inset:0;pointer-events:none;z-index:2;opacity:0;background:radial-gradient(ellipse at center,rgba(255,0,0,0) 45%,rgba(200,0,0,.55) 100%)}
 body.foot .btn,body.foot #dash{display:none!important}body.car #bD,body.car #bG,body.car #bS,body.car #bX{display:none!important}body.veh #bD,body.veh #bG,body.veh #bS,body.veh #bX{display:none!important}
-body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCarI{display:none;position:absolute}body.car #gxCarG,body.car #gxCarI{display:block}#gxCarG{left:14px;top:10px;font-size:16px;font-weight:800;color:#4fd1ff}#gxCarG.r{color:#ffb02e}#gxCarI{left:0;right:0;bottom:6px;font-size:11px;color:#c9d3e3}`; // in a car / bus: car gauges (gear D/R + vehicle name) instead of the bike's lean angle + battery
+body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCarI{display:none;position:absolute}body.car #gxCarG,body.car #gxCarI{display:block}#gxCarG{left:14px;top:10px;font-size:16px;font-weight:800;color:#4fd1ff}#gxCarG.r{color:#ffb02e}#gxCarI{left:0;right:0;bottom:8px;font-size:11px;line-height:1.3;color:#c9d3e3}`; // in a car / bus: car gauges (gear D/R + vehicle name) instead of the bike's lean angle + battery
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
   const el = h => { const d = document.createElement('div'); d.innerHTML = h; const e = d.firstElementChild; document.body.appendChild(e); return e; };
   const hud = el('<div id="fHud"><div class="bar" id="fHp"><i></i></div></div>');
@@ -6949,15 +6949,9 @@ if (GXW && GX && FOOT) PCX = (function () {
   // node (headlight_L/R, taillight_L/R, taillight_C) but the lens glass shares materials
   // with the body, so we clone ONLY the glass materials found under the lamp nodes and
   // drive those. Anchors come from the nodes' own geometry, same as setupRealLamps.
-  // ---- R27 underglow helpers (Quick C+D plan): ONE shared radial-gradient
-  // texture for every ground pool (alpha eases to 0 at the rim -- no visible
-  // edge), plus a wedge fan texture for the inspect sweep layer.
-  let _ugPoolTex = null, _ugWedgeTex = null;
-  function ugPoolTexture() { if (_ugPoolTex) return _ugPoolTex; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); _ugPoolTex = new THREE.CanvasTexture(cv); return _ugPoolTex; }
-  function ugWedgeTexture() { if (_ugWedgeTex) return _ugWedgeTex; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); const N = 180;
-    for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, d = Math.min(a0, Math.PI * 2 - a0), al = Math.max(0, 1 - d / 1.05); if (al < 0.02) continue; g.fillStyle = 'rgba(255,255,255,' + (al * 0.85).toFixed(3) + ')'; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 128, a0, (i + 1.5) / N * Math.PI * 2); g.closePath(); g.fill(); }
-    g.globalCompositeOperation = 'destination-in'; const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'source-over';
-    _ugWedgeTex = new THREE.CanvasTexture(cv); return _ugWedgeTex; }
+  // R30 (user 2026-11-29 08:26): the R27 underglow helper textures are
+  // deleted together with the Silvia underglow system they served --
+  // see the silvia branch of setupGroupLamps and INTEG_R30.
   function setupGroupLamps(car, def, inner, wrap) {
     const LC = def.groupLamps;
     const anchor = nm => { const o = inner.getObjectByName(nm); if (!o) return null; const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); return wrap.worldToLocal(c); };
@@ -7051,31 +7045,59 @@ if (GXW && GX && FOOT) PCX = (function () {
       // so run/brake red drive is unchanged and amber overrides it while
       // indicating (same switchback bookkeeping as Dawn's rear segment).
       findLampMeshes(inner, null, /kouki/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => c.z <= -1.9 ? (c.x >= 0 ? 'L' : 'R') : null); if (segs) { if (segs.L) { tailMats.push(segs.L); regSeg(car, 'L', 'R', segs.L, 0xff1a08, LC.tailRun); } if (segs.R) { tailMats.push(segs.R); regSeg(car, 'R', 'R', segs.R, 0xff1a08, LC.tailRun); } } });
-      // R27 underglow (Quick C+D plan, adjudicated): the R25 emissive sill
-      // RING is deleted outright -- any visible emissive geometry hugging
-      // the body reads as an outline, never as light (user: "这光效还不如
-      // 电摩"). The pool is a GROUND quad (shared radial-gradient texture,
-      // additive, alpha -> 0 at the rim, 1.5x car length x 2.0x car width)
-      // + ONE weak real PointLight (distance 0.8x car length, decay 2)
-      // kissing the body's lower edges. Colours HSL-synced; the hue rate
-      // is the bike's own underglow cycle (0.12/s -- see bikeTick glowMat).
-      // A second quad with a wedge fan texture is the inspect-only sweep
-      // layer, rotating INSIDE the pool. On while driving/inspected only.
-      const ug = new THREE.PointLight(0x7a4dff, 0, def.L * 0.8, 2); ug.position.set(0, 0.10, 0); wrap.add(ug); car._underglow = ug;
-      try { const pg = new THREE.PlaneGeometry(def.W * 2.0, def.L * 1.5); pg.rotateX(-Math.PI / 2);
-        const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: ugPoolTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7a4dff, opacity: 0 }));
-        pool.position.y = 0.015; pool.renderOrder = 2; pool.visible = false; wrap.add(pool); car._ugPool = pool;
-        const wg = new THREE.PlaneGeometry(def.W * 1.9, def.L * 1.45); wg.rotateX(-Math.PI / 2);
-        const swp = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ map: ugWedgeTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7a4dff, opacity: 0 }));
-        swp.position.y = 0.021; swp.renderOrder = 3; swp.visible = false; wrap.add(swp); car._ugSweep = swp;
-      } catch (e) {}
+      // R30 (user 2026-11-29 08:26: "日产车那个灯光也太假了，做不来，
+      // 你还是删了吧"): the whole R27 underglow system is DELETED --
+      // ground gradient pool quad, its weak PointLight and the inspect
+      // sweep quad are all gone, with their per-frame tick (PCX tick
+      // below) and the shared pool/wedge texture helpers above. What
+      // stays is the car's real lamps: headlight beams (the R27 cone/
+      // tilt grounding is part of the beam, not the pool), tail lights
+      // and the indicators incl. the R25 whole-group rear split.
     }
-    if (def.id === 'wraith' || def.id === 'dawn') {
-      // restrained welcome ground pools for inspect (real spotlights landing
-      // beside the car, warm and soft -- no sweeps, no flashes on a Rolls).
-      car._welcome = [];
-      [-1, 1].forEach(s => { const sp = new THREE.SpotLight(0xffd9a0, 0, 7, 0.62, 1, 2); sp.position.set(s * (def.W / 2 + 0.12), 1.05, 0.15); const tg = new THREE.Object3D(); tg.position.set(s * (def.W / 2 + 1.5), 0, 0.15); wrap.add(tg); sp.target = tg; wrap.add(sp); car._welcome.push(sp); });
+    // ---- R31 Wraith fixes (user 2026-11-29 09:02/09:04, phone verdicts on
+    // the R26 build; offline GLB diagnosis in INTEG_R31) ----
+    if (def.id === 'wraith') {
+      // (a) Headlight outer shell = ONE material, glass.008 (body_skin
+      // prim68: a 1.54 m band across both lamps at z ~2.39). The GLB ships
+      // it with no alphaMode and no baseColorFactor, so it renders as an
+      // OPAQUE default-white slab hiding the lamp cores -- the one root
+      // cause of BOTH "headlights read all-white" AND "no indicators":
+      // the flashing glass.005 fragments sit INSIDE the shell. Dawn's
+      // shells ship ~98% transparent, which is why Dawn was fine. Make
+      // the shell transparent at runtime (no GLB re-cut): clone the slot
+      // material, keep its reflections, drop the write of depth.
+      inner.traverse(o => { if (!o.isMesh) return; const ms = Array.isArray(o.material) ? o.material : [o.material]; ms.forEach((m, i) => { if (m && /glass\.008/.test(m.name || '') && !m.userData._r31shell) { const cl = m.clone(); cl.transparent = true; cl.opacity = 0.25; cl.depthWrite = false; cl.userData._r31shell = 1; if (Array.isArray(o.material)) o.material[i] = cl; else o.material = cl; if (diag[def.id]) diag[def.id].shell = { mat: cl.name, opacity: cl.opacity }; } }); });
+      // (b) Spirit of Ecstasy: the figurine is NOT a separate mesh -- the
+      // prep merged it into the body_skin prims of plastic_embossed_alpha
+      // .005/.003. Its triangles are the one tight cluster at |x| <= .027,
+      // y .78-.89, z 2.28-2.34 (~1,350 tris, verified offline); the green
+      // cast is those materials' embossed texture. Partition exactly those
+      // triangles into a new geometry group with an independent dark-
+      // chrome material (Dawn's figurine reads dark grey). The little
+      // base under it (carpaint/chrome prims) is untouched, and the
+      // shared materials are never mutated -- only index/groups move.
+      const chrome = new THREE.MeshStandardMaterial({ color: 0x565d63, metalness: 0.9, roughness: 0.25, envMapIntensity: 1.2 });
+      let ornTris = 0;
+      inner.traverse(o => { if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return; const mats = Array.isArray(o.material) ? o.material : [o.material]; const tgt = mats.map(m => m && /plastic_embossed_alpha\.00[35]/.test(m.name || '')); if (tgt.indexOf(true) < 0) return;
+        const geo = o.geometry, pos = geo.attributes.position; if (!geo.index) return; const idx = geo.index.array;
+        const vgroups = geo.groups && geo.groups.length ? geo.groups : [{ start: 0, count: idx.length, materialIndex: 0 }];
+        const inBox = n => { const a = idx[n], b = idx[n + 1], c = idx[n + 2]; const x = (pos.getX(a) + pos.getX(b) + pos.getX(c)) / 3, y = (pos.getY(a) + pos.getY(b) + pos.getY(c)) / 3, z = (pos.getZ(a) + pos.getZ(b) + pos.getZ(c)) / 3; return Math.abs(x) <= 0.05 && y >= 0.77 && y <= 0.90 && z >= 2.27 && z <= 2.35; };
+        const newIdx = [], newGroups = [], orn = [];
+        vgroups.forEach(gr => { const isT = !!tgt[gr.materialIndex]; let runStart = newIdx.length, runCount = 0; const flush = () => { if (runCount) { newGroups.push({ start: runStart, count: runCount, materialIndex: gr.materialIndex }); runCount = 0; } };
+          for (let n = gr.start; n + 2 < gr.start + gr.count; n += 3) { if (isT && inBox(n)) { flush(); orn.push(idx[n], idx[n + 1], idx[n + 2]); } else { if (!runCount) runStart = newIdx.length; newIdx.push(idx[n], idx[n + 1], idx[n + 2]); runCount += 3; } }
+          flush(); });
+        if (!orn.length) return;
+        ornTris += orn.length / 3;
+        const start = newIdx.length; orn.forEach(v => newIdx.push(v)); newGroups.push({ start, count: orn.length, materialIndex: mats.length });
+        geo.setIndex(newIdx); geo.clearGroups(); newGroups.forEach(gr => geo.addGroup(gr.start, gr.count, gr.materialIndex));
+        o.material = mats.concat([chrome]);
+      });
+      if (diag[def.id]) diag[def.id].ornament = { tris: ornTris };
     }
+    // R31 (user 2026-11-29 09:02): the inspect welcome spot pools beside
+    // both Rolls' doors are DELETED (creation here and the driver in the
+    // PCX tick) -- "a shaft of light on each side of the doors, looks
+    // cheap". Inspect hazards/showcase are unaffected.
     if (diag[def.id]) diag[def.id].ind = { LF: car._ind.L.F.length, LR: car._ind.L.R.length, RF: car._ind.R.F.length, RR: car._ind.R.R.length, headMats: headMats.map(m => m.name), tailMats: tailMats.map(m => m.name) };
     car.lampTick = brk => { if (car === F.veh || car._insp) tailPtRecentre(car); car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const hz = car._seqActive ? 0 : (car._haz ? (car._hazLevel || 0) * 3.4 : 0); const v = Math.max(base, hz); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); tailCMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); }; // tailC at full value: the centre bar is part of one uniform full-width tail band
     car.lampTick(0);
@@ -7231,17 +7253,10 @@ if (GXW && GX && FOOT) PCX = (function () {
         }
         if (c._haz) { c._hazT = (c._hazT || 0) + dt; c._hazLevel = (c._hazT % 0.625) < 0.34 ? 1 : 0; }
         else if (c._hazLevel) { c._hazLevel = 0; if (c.lampTick) c.lampTick(c._brk || 0); }
-        // Silvia underglow (R27 Quick C+D) / Rolls welcome pools / light-show beam finale
-        if (c._underglow || c._ugPool) { const act = F.veh === c || (INSP.on && INSP.cars.indexOf(c) >= 0); const insp = INSP.on && INSP.cars.indexOf(c) >= 0;
-          // hue rate = the bike's own underglow cycle (0.12/s, ~8.3 s/rev --
-          // bikeTick glowMat/glowLight), one shared wheel for pool + light.
-          c._ugHue = ((c._ugHue || 0.78) + dt * 0.12) % 1;
-          if (c._ugPool) { c._ugPool.visible = act; if (act) { c._ugPool.material.color.setHSL(c._ugHue, 0.9, 0.55); c._ugPool.material.opacity = M.night ? 0.8 : 0.45; } }
-          if (c._underglow) { c._underglow.intensity = act ? (M.night ? 3.4 : 2.2) : 0; if (act) c._underglow.color.setHSL(c._ugHue, 0.9, 0.6); }
-          // inspect-only sweep: a wedge fan rotating INSIDE the ground pool
-          // (~2.5 s/rev) -- the flow lives in the light pool, never on the body.
-          if (c._ugSweep) { c._ugSweep.visible = insp; if (insp) { c._ugSweep.rotation.y -= dt * (Math.PI * 2 / 2.5); c._ugSweep.material.color.setHSL(c._ugHue, 0.9, 0.6); c._ugSweep.material.opacity = 0.5; } } }
-        if (c._welcome) { const won = INSP.on && INSP.cars.indexOf(c) >= 0; c._welcome.forEach(s => { s.intensity = won ? 55 : 0; }); }
+        // R30: the Silvia underglow tick that stood here is deleted with
+        // the system itself (user 2026-11-29 08:26) -- no per-frame remnant.
+        // R31: the _welcome spot driver that stood here is deleted with
+        // the welcome lights themselves (user 2026-11-29 09:02).
         if (c._showFinale && c._spots) c._spots.forEach(s => { s.intensity = M.night ? 1250 : 1900; });
         // M4 beam show (R25 timeline: write "M" -> hold -> sweep open):
         // full loop while inspected; one welcome run when the player gets
@@ -7375,8 +7390,9 @@ if (GXW && GX && FOOT) PCX = (function () {
   const INSP = { on: false, car: null, cars: [], t: 0 };
   const inspBtn = document.createElement('button'); inspBtn.className = 'top'; inspBtn.id = 'bInspect'; inspBtn.innerHTML = '🔍<span class="lbl"> 检视</span>';
   document.body.appendChild(inspBtn);
-  // R27 (user 2026-11-28 20:07): #fEnter is FIXED in the top row between the
-  // 设置 button and the right cluster (pure CSS in the FOOT stylesheet) --
+  // R27 (user 2026-11-28 20:07): #fEnter is FIXED in the top row (pure CSS in
+  // the FOOT stylesheet); R32 (user 2026-11-29 10:30): moved to just LEFT of
+  // the #bInspect button (right-anchored, ~8px gap) --
   // the 2026-11-28 hotfix's dynamic anchor + row-2 fallback (placeFE) is
   // deleted; nothing moves it at runtime any more.
   const inspCss = document.createElement('style'); inspCss.textContent = '#bInspect.on{background:rgba(46,125,91,.55);border-color:rgba(46,125,91,.9)}';
