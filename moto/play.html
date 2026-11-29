@@ -24,25 +24,54 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #bB{width:80px;height:80px;right:calc(132px + env(safe-area-inset-right));bottom:calc(22px + env(safe-area-inset-bottom));font-size:26px}
 #bG{width:62px;height:62px;right:calc(132px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));font-size:15px;border-color:rgba(41,232,255,.8)}#bG.g2{background:rgba(255,40,80,.55);border-color:#ff3b6b}#bG.g3{background:rgba(160,40,255,.65);border-color:#d08bff;box-shadow:0 0 14px #b44dff}#bS{width:60px;height:60px;right:calc(38px + env(safe-area-inset-right));bottom:calc(236px + env(safe-area-inset-bottom));font-size:13px;line-height:1.1;text-align:center;border-color:rgba(41,232,255,.85);background:rgba(10,60,90,.35)}#bS.on3{background:linear-gradient(135deg,rgba(41,232,255,.75),rgba(160,60,255,.75));border-color:#fff;box-shadow:0 0 18px #29e8ff,0 0 6px #fff}#bTraffic{left:50%;transform:translateX(-50%)}#bTraffic.on2{background:rgba(255,170,30,.55)}
 .lbl{position:absolute;bottom:-17px;left:0;right:0;text-align:center;font-size:10px;font-weight:600;color:rgba(255,255,255,.75);text-shadow:0 1px 3px #000}
-.top{position:fixed;top:calc(12px + env(safe-area-inset-top));height:40px;border-radius:20px;background:rgba(15,18,24,.5);border:1px solid rgba(255,255,255,.25);color:#fff;font-size:14px;padding:0 14px;display:flex;align-items:center;gap:6px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
-#bMenu{left:calc(12px + env(safe-area-inset-left))}#bCam{right:calc(62px + env(safe-area-inset-right))}#bReset{right:calc(12px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center;font-size:20px}
+.top{position:fixed;top:calc(12px + env(safe-area-inset-top));height:40px;border-radius:12px;background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.035);color:#F0EEE8;font-size:14px;padding:0 14px;display:flex;align-items:center;gap:6px}
+.top:active{transform:scale(.97)}
+#bMenu{left:calc(12px + env(safe-area-inset-left));width:76px;padding:0;justify-content:center;font-weight:600}
+#bCam{right:calc(60px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center}
+#bInspect{right:calc(108px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center}
+#bCam .lbl,#bInspect .lbl{display:none}
+#bReset{right:calc(12px + env(safe-area-inset-right));width:40px;padding:0;justify-content:center;font-size:20px}
 #msg{position:fixed;left:0;right:0;top:28%;text-align:center;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .4s;pointer-events:none}
-#menu{position:fixed;inset:0;background:rgba(5,6,10,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);z-index:20;display:none;align-items:center;justify-content:center;color:#fff}
+#menu{position:fixed;inset:0;background:rgba(5,6,10,.45);z-index:20;display:none;align-items:flex-start;justify-content:flex-start;color:#F0EEE8}
 #menu.show{display:flex}
-#menu .card{width:min(92vw,560px);max-height:88vh;overflow:auto;background:rgba(20,22,30,.9);border:1px solid rgba(255,255,255,.12);border-radius:20px;padding:18px 18px 14px}
-#menu h3{margin:4px 0 10px;font-size:15px;color:#9fb3d9;font-weight:600;letter-spacing:2px}
-#menu .row{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
-#menu .opt{flex:1 1 140px;padding:14px 10px;border-radius:14px;border:1.5px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#fff;font-size:15px;font-weight:700;text-align:center}
-#menu .opt small{display:block;font-weight:400;font-size:11px;opacity:.65;margin-top:4px}
-#menu .opt.sel{border-color:#ff2bd6;background:linear-gradient(135deg,rgba(255,43,214,.25),rgba(41,232,255,.2))}
-#mClose{width:100%;padding:12px;border-radius:14px;border:0;background:#fff;color:#000;font-weight:800;font-size:15px}
-#credit{font-size:10px;opacity:.5;margin-top:10px;line-height:1.5}
-#help{font-size:11px;opacity:.6;margin:2px 0 12px;line-height:1.6}
-@media (max-width:640px) and (orientation:portrait){.top .lbl{display:none}.top{padding:0 12px;font-size:15px}#bCam{right:calc(60px + env(safe-area-inset-right));width:44px;padding:0;justify-content:center}#bTraffic{left:auto;transform:none;right:calc(112px + env(safe-area-inset-right))}#fEnter{padding:0 11px;font-size:14px}#dash{left:calc(8px + env(safe-area-inset-left));top:calc(148px + env(safe-area-inset-top));bottom:auto;transform:scale(.78);transform-origin:top left}#bL,#bR{width:68px;height:68px;font-size:26px}#bL{left:calc(8px + env(safe-area-inset-left))}#bR{left:calc(84px + env(safe-area-inset-left))}#bX{width:88px;height:88px;right:calc(8px + env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom))}#bF{width:64px;height:64px;right:calc(8px + env(safe-area-inset-right));bottom:calc(220px + env(safe-area-inset-bottom))}#bB{width:72px;height:72px;right:calc(8px + env(safe-area-inset-right));bottom:calc(124px + env(safe-area-inset-bottom))}#bG{width:56px;height:56px;right:calc(124px + env(safe-area-inset-right));bottom:calc(112px + env(safe-area-inset-bottom))}#bS{width:54px;height:54px;right:calc(84px + env(safe-area-inset-right));bottom:calc(224px + env(safe-area-inset-bottom));font-size:12px}}
+#menu .card{box-sizing:border-box;width:min(340px,calc(100vw - 28px));max-height:min(76dvh,640px);overflow-y:auto;background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.09);border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.38),inset 0 1px 0 rgba(255,255,255,.035);padding:20px;margin:calc(12px + env(safe-area-inset-top)) 0 0 calc(12px + env(safe-area-inset-left))}
+#menuTitle{font-size:20px;font-weight:700;color:#F0EEE8;position:sticky;top:-20px;background:rgba(23,28,33,.96);padding:2px 0 10px;z-index:1}
+#mapLine{font-size:13px;color:#A5ADB4;margin:0 0 2px}
+#mapLine span{color:#F0EEE8;font-weight:600}
+#menu h3,.gtitle{margin:18px 0 8px;font-size:11px;color:#8E989F;font-weight:700;letter-spacing:.08em}
+#menu h3:first-of-type{margin-top:14px}
+#menu .row{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+#menu .opt{flex:1 1 140px;min-height:46px;padding:6px 12px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:#222930;color:#F0EEE8;font-size:15px;font-weight:500;text-align:left;display:flex;flex-direction:column;align-items:flex-start;justify-content:center}
+#menu .opt small{display:block;font-weight:400;font-size:12px;color:#A5ADB4;margin-top:2px}
+#menu .opt.sel{border-color:rgba(46,125,91,.9);background:rgba(46,125,91,.35);color:#fff}
+#menu .opt.primary{background:#2E7D5B;border-color:rgba(46,125,91,.9);color:#fff;font-weight:600}
+#menu .opt.primary small{color:rgba(255,255,255,.75)}
+#menu .opt:active{transform:scale(.97);opacity:.92}
+#menu .opt.tgrow{flex-direction:row;align-items:center;gap:12px}
+.opt .tx{flex:1;text-align:left}
+.opt .tx b{display:block;font-size:15px;font-weight:500;color:#F0EEE8}
+.opt .tx small{display:block;font-size:12px;color:#A5ADB4;font-weight:400;margin-top:2px}
+.tg{position:relative;flex:0 0 auto;width:52px;height:32px;border-radius:16px;background:#48515A;transition:background .2s ease}
+.tg i{position:absolute;left:3px;top:3px;width:26px;height:26px;border-radius:50%;background:#fff;transition:left .2s ease}
+.tg.on{background:#2E7D5B}.tg.on i{left:23px}
+.tg.on i::after{content:'✓';position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-style:normal;color:#2E7D5B}
+.seg{display:flex;background:#222930;border-radius:10px;padding:3px;gap:2px}
+.seg button{flex:1;height:36px;border:0;border-radius:8px;background:transparent;color:#A5ADB4;font-size:14px;font-weight:500}
+.seg button.sel{background:#2E7D5B;color:#fff;font-weight:600}
+.mrow{display:flex;align-items:center;gap:12px;min-height:48px;padding:4px 2px;cursor:pointer}
+.mrow .tx{flex:1}
+.mrow .tx b{display:block;font-size:15px;font-weight:500;color:#F0EEE8}
+.mrow .tx small{display:block;font-size:12px;color:#A5ADB4;margin-top:2px}
+#mClose{width:100%;height:46px;padding:0 12px;border-radius:10px;border:0;background:#2E7D5B;color:#fff;font-weight:600;font-size:15px;margin-top:16px}
+#mClose:active{transform:scale(.97);opacity:.92}
+#credit{font-size:10px;color:#727C85;margin-top:10px;line-height:1.5}
+#help{font-size:13px;color:#A5ADB4;margin:2px 0 12px;line-height:1.6}
+body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear #bTraffic,body.ui-clear #gxMini,body.ui-clear #gxMis,body.ui-clear #gxHudR,body.ui-clear #dash,body.ui-clear #fHud,body.ui-clear .btn,body.ui-clear .fb,body.ui-clear #fJoy,body.ui-clear #clubLoad,body.ui-clear #pcLoad,body.ui-clear #clubVeil,body.ui-clear #msg,body.ui-clear #driftHud,body.ui-clear .top:not(#bMenu){display:none!important}
+@media (max-width:640px) and (orientation:portrait){.top .lbl{display:none}.top{padding:0 12px;font-size:14px}#bTraffic{display:none!important}#dash{left:calc(8px + env(safe-area-inset-left));top:calc(148px + env(safe-area-inset-top));bottom:auto;transform:scale(.78);transform-origin:top left}#bL,#bR{width:23vw;height:23vw;font-size:34px;bottom:calc(14px + env(safe-area-inset-bottom))}#bL{left:calc(8px + env(safe-area-inset-left))}#bR{left:calc(16px + 23vw + env(safe-area-inset-left))}#bX{width:26vw;height:26vw;right:calc(8px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));font-size:20px}#bB{width:23vw;height:23vw;right:calc(8px + env(safe-area-inset-right));bottom:calc(24px + 26vw + env(safe-area-inset-bottom));font-size:30px}#bF{width:19vw;height:19vw;right:calc(10px + 2vw + env(safe-area-inset-right));bottom:calc(36px + 49vw + env(safe-area-inset-bottom));font-size:28px}#bG{width:18vw;height:18vw;left:calc(37vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:16px}#bS{width:18vw;height:18vw;left:calc(56vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:13px}}
 @media (max-height:430px){#bS{right:calc(132px + env(safe-area-inset-right));bottom:calc(196px + env(safe-area-inset-bottom));width:52px;height:52px;font-size:11px}}
 @media (max-height:430px){#dash{transform:translateX(-50%) scale(.8);bottom:calc(2px + env(safe-area-inset-bottom))}}
 #bD{width:70px;height:70px;left:calc(66px + env(safe-area-inset-left));bottom:calc(132px + env(safe-area-inset-bottom));font-size:16px;border-color:rgba(255,80,200,.85);background:rgba(120,20,90,.3)}#bD.on{background:rgba(255,60,190,.65)}#driftHud{position:fixed;left:0;right:0;top:20%;text-align:center;color:#ff5ad9;font-size:30px;font-weight:900;letter-spacing:2px;text-shadow:0 0 12px rgba(255,60,200,.8),0 2px 6px #000;opacity:0;transition:opacity .25s;pointer-events:none}
-@media (max-width:640px) and (orientation:portrait){#bD{width:62px;height:62px;left:calc(60px + env(safe-area-inset-left));bottom:calc(118px + env(safe-area-inset-bottom));font-size:14px}#driftHud{top:30%;font-size:24px}}
+@media (max-width:640px) and (orientation:portrait){#driftHud{top:30%;font-size:24px}#bD{width:20vw;height:20vw;left:calc(15vw + env(safe-area-inset-left));bottom:calc(24px + 23vw + env(safe-area-inset-bottom));font-size:17px}}
 #bTraffic{display:none!important}
 </style></head><body>
 <div id="app"></div><canvas id="fx" style="position:fixed;inset:0;pointer-events:none;z-index:0"></canvas>
@@ -52,9 +81,11 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 <div class="btn" id="bL" data-k="left">◀</div><div class="btn" id="bR" data-k="right">▶</div>
 <div class="btn" id="bF" data-k="fwd">▲<span class="lbl">油门</span></div><div class="btn" id="bB" data-k="back">▼<span class="lbl">刹车/倒</span></div>
 <div class="btn" id="bD" data-k="drift">漂移</div><div id="driftHud"></div><div class="btn" id="bX" data-k="boost">加速</div><div class="btn" id="bG">1挡</div><div class="btn" id="bS">超级<br>档</div>
-<button class="top" id="bMenu">🏍 <span id="mapName">地图</span><span class="lbl"> · 设置</span> ▾</button><button class="top" id="bReset">↻</button><button class="top" id="bCam">👁<span class="lbl"> 自由视角</span></button><button class="top" id="bTraffic">🚗<span class="lbl"> 车流</span> 关</button><div id="msg"></div>
+<button class="top" id="bMenu">设置</button><button class="top" id="bReset">↻</button><button class="top" id="bCam">👁<span class="lbl"> 自由视角</span></button><button class="top" id="bTraffic">🚗<span class="lbl"> 车流</span> 关</button><div id="msg"></div>
 <div id="menu"><div class="card">
-<div id="help"><b style="color:#ffcf5a">玩法：</b>都市大地图，右上「☀️/🌙」切换白天和夜晚。骑雅迪 X5 军舰满城跑，随时下车步行；路上看到的车基本都能开：路边停的车、路上的出租车 / 公交车 / 垃圾车 / 警车，医院门口的救护车，军事基地的坦克和步兵战车、战斗机、阿帕奇直升机，机场的客机和小飞机。接任务赚钱，惹事会被警察通缉，饿了去吃喝玩乐。<br><b style="color:#ffcf5a">骑 X5：</b>▲ 油门，▼ 刹车 / 倒车，◀▶ 压弯；「加速」猛给电会翘头（再按 ▲ 会翘过头翻车，▼ 压车头），「挡位」换挡；「漂移」25 km/h 以上按住配合方向甩尾，冒烟留胎印、计分；按住刹车 + 油门原地烧胎；摔车了点 ↻ 扶车。<br><b style="color:#ffcf5a">步行：</b>左上设置旁「🚶 下车」（停稳后才行）。左下摇杆走路，推到底或按「跑」跑步（双击锁定），「跳」跳起，拖屏幕转视角。走到车旁边点「🚗 上车 / 抢车」，回到摩托旁点「🏍 上车」。<br><b style="color:#ffcf5a">开车：</b>▲ 油门，▼ 刹车 / 倒车，◀▶ 转向。公交车、垃圾车很重：起步慢、刹车距离长、转弯要提前走大弯；坦克、步兵战车是履带，◀▶ 原地就能转，坦克拖屏幕转炮塔、能把车压扁。偷军车会被通缉。<br><b style="color:#ffcf5a">开飞机：</b>▲ 加油门 / ▼ 收油门（停住时按 ▼ 是刹车），◀▶ 地面转前轮、空中压坡度转弯，「拉起」「俯冲」控制机头，起落架自动收放。战斗机过 250 km/h 拉起；小飞机过 105 km/h；客机很重：停住时按住 ▼ 可以推出倒车，慢慢滑到跑道头对正，油门推满，280 km/h 轻按拉起，坡度最大约 30°，转弯很慢；降落时 250 km/h 左右对准跑道慢慢下降，机翼放平、别下降太猛。跑道南头停着一架对正跑道的客机，上去推满油门就能直接起飞；草地上也能滑行和起降，就是颠、加速慢，草地着陆奖金减半。<br><b style="color:#ffcf5a">开直升机：</b>军事基地停机坪（H 圈）上的阿帕奇：上机后旋翼自动加速，转速够了按 ▲ 上升、▼ 下降，松开自动悬停定高；按「俯冲」机头低下加速前飞，「拉起」减速、甚至后退，◀▶ 转向（带侧倾）；落地要轻，下降太猛或姿态太歪会摔，偷开会被通缉。<br><b style="color:#ffcf5a">开船 / 游泳：</b>机场东边现在是海！沿跑道往东走到头就是沙滩和码头，码头边停着一艘快艇：▲ 油门、▼ 刹车 / 倒船、◀▶ 转向，浅滩会搁浅，别往岸上冲。走进深水会自动游泳，游到浅滩就能走上岸，游到码头下面能直接爬上码头；海中央有座小岛，岛上有个宝箱。汽车和电摩可别往海里开——会熄火，人倒是能自己游出来。<br><b style="color:#ffcf5a">任务 / 警察：</b>左上「📋 任务」或开进发光光柱接任务（竞速、外卖、甩掉警察、特技），赚的钱会保存。超速被看到、撞车、抢车会被通缉（右上星星）；远离警车、躲到楼后断开视线就能甩掉，被堵住停下来就会被捕。左上绿条是血量，归零后在医院醒来并扣医药费。<br><b style="color:#ffcf5a">吃喝玩乐：</b>小地图上的图标都能去：🍲 火锅、🍢 烧烤、🧋 奶茶、🏪 便利店（回血），🕹️ 游戏厅、🏀 篮球场（赢钱），🎡 摩天轮，💃 霓虹夜店（买酒 ¥30、打赏舞者 ¥50、VIP 包间 ¥500）。走到柜台前点出现的按钮。✈️ 机场在环路东边，🪖 军事基地在跑道旁。<br><b style="color:#ffcf5a">键盘：</b>方向键 / WASD，空格加速，E 换挡，X 漂移，R 扶车，G 下车 / 上车，Shift 跑，M 任务；飞机：W/S 油门，A/D 转弯，↓ 或空格拉起，↑ 俯冲。</div>
+<div id="menuTitle">设置</div>
+<div id="mapLine">🗺 当前地图：<span id="mapName">都市</span></div>
+<div id="help"><b style="color:#ffcf5a">玩法：</b>都市大地图，在左上「设置」里切换白天和夜晚。骑雅迪 X5 军舰满城跑，随时下车步行；路上看到的车基本都能开：路边停的车、路上的出租车 / 公交车 / 垃圾车 / 警车，医院门口的救护车，军事基地的坦克和步兵战车、战斗机、阿帕奇直升机，机场的客机和小飞机。接任务赚钱，惹事会被警察通缉，饿了去吃喝玩乐。<br><b style="color:#ffcf5a">骑 X5：</b>▲ 油门，▼ 刹车 / 倒车，◀▶ 压弯；「加速」猛给电会翘头（再按 ▲ 会翘过头翻车，▼ 压车头），「挡位」换挡；「漂移」25 km/h 以上按住配合方向甩尾，冒烟留胎印、计分；按住刹车 + 油门原地烧胎；摔车了点 ↻ 扶车。<br><b style="color:#ffcf5a">步行：</b>左上设置旁「🚶 下车」（停稳后才行）。左下摇杆走路，推到底或按「跑」跑步（双击锁定），「跳」跳起，拖屏幕转视角。走到车旁边点「🚗 上车 / 抢车」，回到摩托旁点「🏍 上车」。<br><b style="color:#ffcf5a">开车：</b>▲ 油门，▼ 刹车 / 倒车，◀▶ 转向。公交车、垃圾车很重：起步慢、刹车距离长、转弯要提前走大弯；坦克、步兵战车是履带，◀▶ 原地就能转，坦克拖屏幕转炮塔、能把车压扁。偷军车会被通缉。<br><b style="color:#ffcf5a">开飞机：</b>▲ 加油门 / ▼ 收油门（停住时按 ▼ 是刹车），◀▶ 地面转前轮、空中压坡度转弯，「拉起」「俯冲」控制机头，起落架自动收放。战斗机过 250 km/h 拉起；小飞机过 105 km/h；客机很重：停住时按住 ▼ 可以推出倒车，慢慢滑到跑道头对正，油门推满，280 km/h 轻按拉起，坡度最大约 30°，转弯很慢；降落时 250 km/h 左右对准跑道慢慢下降，机翼放平、别下降太猛。跑道南头停着一架对正跑道的客机，上去推满油门就能直接起飞；草地上也能滑行和起降，就是颠、加速慢，草地着陆奖金减半。<br><b style="color:#ffcf5a">开直升机：</b>军事基地停机坪（H 圈）上的阿帕奇：上机后旋翼自动加速，转速够了按 ▲ 上升、▼ 下降，松开自动悬停定高；按「俯冲」机头低下加速前飞，「拉起」减速、甚至后退，◀▶ 转向（带侧倾）；落地要轻，下降太猛或姿态太歪会摔，偷开会被通缉。<br><b style="color:#ffcf5a">开船 / 游泳：</b>机场东边现在是海！沿跑道往东走到头就是沙滩和码头，码头边停着一艘快艇：▲ 油门、▼ 刹车 / 倒船、◀▶ 转向，浅滩会搁浅，别往岸上冲。走进深水会自动游泳，游到浅滩就能走上岸，游到码头下面能直接爬上码头；海中央有座小岛，岛上有个宝箱。汽车和电摩可别往海里开——会熄火，人倒是能自己游出来。<br><b style="color:#ffcf5a">任务 / 警察：</b>在左上「设置」菜单里点「📋 任务」，或开进发光光柱接任务（竞速、外卖、甩掉警察、特技），赚的钱会保存。超速被看到、撞车、抢车会被通缉（右上星星）；远离警车、躲到楼后断开视线就能甩掉，被堵住停下来就会被捕。左上绿条是血量，归零后在医院醒来并扣医药费。<br><b style="color:#ffcf5a">吃喝玩乐：</b>小地图上的图标都能去：🍲 火锅、🍢 烧烤、🧋 奶茶、🏪 便利店（回血），🕹️ 游戏厅、🏀 篮球场（赢钱），🎡 摩天轮，💃 霓虹夜店（买酒 ¥30、打赏舞者 ¥50）。走到柜台前点出现的按钮。✈️ 机场在环路东边，🪖 军事基地在跑道旁。<br><b style="color:#ffcf5a">键盘：</b>方向键 / WASD，空格加速，E 换挡，X 漂移，R 扶车，G 下车 / 上车，Shift 跑，M 任务；飞机：W/S 油门，A/D 转弯，↓ 或空格拉起，↑ 俯冲。</div>
 <h3>声音</h3><div class="row"><button class="opt sel" id="bSnd">🔊 声音 开<small>发动机声 + 刹车声</small></button><button class="opt sel" id="bBgm">🎵 音乐 开<small>背景音乐</small></button></div>
 <button id="mClose">开骑</button>
 <div id="credit">音效（除注明外均为 CC0 公共领域录音）：X5 电机声用电动滑板车轮毂电机录音（Freesound IENBA #697379）+ 电动车电机加速啸叫（Freesound justVova #761685）；刹车用真实轮胎刹车吱声（Freesound RutgerMuller #104026、audible-edge #71737）+ 刹车片尖啸（Freesound WavJunction.com #456764）+ 踏板车刹车摩擦（Freesound 16HPanskaResatko_Matej #497971）；漂移 / 烧胎摩擦声用摩托车后轮抱死录音（Freesound A.Warner #764522，CC BY-NC 4.0，非商业署名使用）。车辆、飞机、建筑模型为 CC0（tevy.dev）。</div></div></div>
@@ -4576,11 +4607,16 @@ void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
     if (fog0 && scene.fog.isFog) { const k = q === 'low' ? 0.65 : 1; scene.fog.far = fog0[1] * k; scene.fog.near = fog0[0] * k; }
     if (dBloom) dBloom.enabled = q === 'high';
     if (typeof forestShadows === 'function' && forest.length) forestShadows();
-    const b = document.getElementById('bQ'); if (b) b.innerHTML = '🎨 画质 ' + LBL[q] + '<small>低 / 中 / 高（手机建议 中）</small>';
+    refreshQSeg();
   }
-  // menu button: cycles 低 -> 中 -> 高
+  function refreshQSeg() { const w = document.getElementById('bQ'); if (w) w.querySelectorAll('button').forEach(s => s.classList.toggle('sel', s.dataset.q === Q)); }
+  // R27 panel redesign: quality is a segmented 低/中/高 control (was a cycling button)
   const bb = document.getElementById('bBgm') || document.getElementById('bSnd');
-  if (bb) { const b = document.createElement('button'); b.className = 'opt sel'; b.id = 'bQ'; bb.after(b); b.addEventListener('click', () => apply(LV[(LV.indexOf(Q) + 1) % 3])); }
+  if (bb) { const wrap = document.createElement('div'); wrap.id = 'bQ'; wrap.style.cssText = 'flex:1 1 100%';
+    const lab = document.createElement('div'); lab.style.cssText = 'font-size:12px;color:#A5ADB4;margin:2px 2px 6px'; lab.textContent = '画质（手机建议 中）'; wrap.appendChild(lab);
+    const seg = document.createElement('div'); seg.className = 'seg';
+    LV.forEach(q => { const s = document.createElement('button'); s.dataset.q = q; s.textContent = LBL[q]; s.addEventListener('click', () => apply(q)); seg.appendChild(s); });
+    wrap.appendChild(seg); bb.after(wrap); }
   apply(Q);
   return { get q() { return Q; }, apply, grade };
 })();
@@ -4761,7 +4797,7 @@ if (GXW && GX && GX.open) FOOT = (function () {
 .fb.on{background:rgba(255,255,255,.35)}
 #fJump{width:78px;height:78px;right:calc(28px + env(safe-area-inset-right));bottom:calc(30px + env(safe-area-inset-bottom));font-size:17px}
 #fRun{width:66px;height:66px;right:calc(120px + env(safe-area-inset-right));bottom:calc(26px + env(safe-area-inset-bottom))}#fRun.lock{background:rgba(255,200,60,.5)}
-#fEnter{width:auto;height:40px;padding:0 16px;border-radius:20px;left:calc(150px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));border-color:rgba(255,214,74,.95);background:rgba(110,80,0,.55);font-size:15px}body.dead .fb,body.dead #fJoy{display:none!important}
+#fEnter{box-sizing:border-box;width:19vw;max-width:120px;height:40px;padding:0 10px;border-radius:12px;left:calc(96px + env(safe-area-inset-left));top:calc(12px + env(safe-area-inset-top));background:rgba(23,28,33,.96);border:1px solid rgba(255,255,255,.12);box-shadow:0 4px 14px rgba(0,0,0,.22),inset 0 1px 0 rgba(255,255,255,.035);color:#F0EEE8;font-size:14px;font-weight:600}body.dead .fb,body.dead #fJoy{display:none!important}
 #fJoy{position:fixed;left:calc(22px + env(safe-area-inset-left));bottom:calc(22px + env(safe-area-inset-bottom));width:150px;height:150px;border-radius:50%;background:rgba(15,18,24,.3);border:2px solid rgba(255,255,255,.25);display:none;touch-action:none;z-index:4}
 #fJoy i{position:absolute;left:50%;top:50%;width:62px;height:62px;margin:-31px 0 0 -31px;border-radius:50%;background:rgba(255,255,255,.4);border:2px solid rgba(255,255,255,.7)}
 #fZoom{width:60px;height:60px;right:calc(30px + env(safe-area-inset-right));bottom:calc(122px + env(safe-area-inset-bottom));font-size:21px}
@@ -5427,8 +5463,9 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   // single frame. R24: the old ~32 MB/frame budget AND the <15 m force-finish
   // are gone -- uploads are hard-sliced to <=8 ms per frame at EVERY distance
   // (user-reported freeze on club approach), a "夜店加载中 xx%" card shows
-  // while the queue drains in the approach zone, and interior shader programs
-  // are pre-compiled in slices inside 300 m (see frame()).
+  // while the queue drains in the approach zone. Shader readiness is a
+  // separate stage with its own gate (R28 module below): the R24 per-group
+  // compile() call warmed the wrong program variants and is replaced.
   // Anti-churn latch: after a restore completes, a new release first requires
   // one excursion beyond 300 m (resFarSeen), so parking in the 260-300 m band
   // cannot oscillate dispose/upload. Releasing mid-restore is safe: the whole
@@ -5436,7 +5473,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   // mixers, transforms and venues are never touched by this manager.
   const RES_SLOTS = ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap', 'aoMap', 'alphaMap', 'bumpMap', 'displacementMap', 'lightMap', 'specularIntensityMap', 'specularColorMap'];
   let resTex = null, resTexGrpN = -1, resTexMB = 0, resState = 'in', resFarT = 0, resQueue = [], resFarSeen = true;
-  let resTotal = 0, warmIdx = 0;   // R24: restore denominator + shader-prewarm cursor
+  let resTotal = 0, warmIdx = 0;   // R24: restore denominator; warmIdx now mirrors the R28 warmup counters for the legacy res export
   const clubLoadEl = document.createElement('div'); clubLoadEl.id = 'clubLoad'; clubLoadEl.style.cssText = 'position:fixed;left:50%;top:calc(110px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(10,12,18,.78);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 16px;color:#fff;font:700 13px/1.5 "PingFang SC",Arial,sans-serif;z-index:7;display:none;text-align:center;pointer-events:none';
   document.body.appendChild(clubLoadEl);
   function resTexBytes(t) { const im = t && t.image; if (!im) return 0; const w = im.videoWidth || im.width || 0, h = im.videoHeight || im.height || 0; return w * h * 4 * 1.333; }
@@ -5459,10 +5496,196 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       while (resQueue.length) { const t = resQueue.shift(); renderer.initTexture(t); n++; if (n >= 1 && performance.now() - t0 > 8) break; }
       if (!resQueue.length) { resState = 'in'; resFarSeen = false; }
     }
-    // R24 loading indicator (car-loader card style, non-blocking): shown
-    // while the restore queue is active inside the approach zone.
-    if (resState === 'restoring' && dc < 300) { clubLoadEl.style.display = 'block'; clubLoadEl.textContent = '夜店加载中 ' + Math.round(100 * (1 - resQueue.length / Math.max(1, resTotal))) + '%'; }
+    // R28: the loading card is driven by gateTick() (three-stage gate:
+    // textures 60% / shader warmup 30% / first-frame probe 10%).
+  }
+
+
+  // ---- R28: shader warmup + three-stage load gate ----
+  // Why R24's prewarm did not cure the phone freeze (two variant misses,
+  // both verified against the vendored three r160 source):
+  //  (a) renderer.compile(group, camera) gathered the light state from the
+  //      GROUP alone. The club's 10 real lights are main-scene children and
+  //      are visible=false at 300 m, and the city's sun/ambient are not in
+  //      the group at all -- so NUM_*_LIGHTS in the warmed programs did not
+  //      match the first real frame, which recompiled them anyway.
+  //  (b) compile() outside a render prepares the CANVAS variant
+  //      (toneMapping = renderer.toneMapping, output = sRGB; WebGLPrograms
+  //      reads renderer.getRenderTarget() at call time). The game renders
+  //      the scene into the composer's LINEAR render target (NoToneMapping
+  //      + LinearSRGB) -- a different program cache key.
+  // R28 therefore warms every interior (material, geometry-signature) pair
+  // on a dummy object inside a stand-in scene that mirrors the main scene's
+  // FINAL light signature (types + shadow flags, club lights counted as on)
+  // plus scene.environment / scene.fog, always under a 1x1 render target so
+  // the prepared variant is the game's own composer variant. Work is sliced
+  // into the shared <=8 ms/frame ledger (12 ms when closing fast or while
+  // the veil is up). Order is textures -> warmup -> probe, and the loading
+  // card is a three-stage gate (60/30/10): it may only reach 100% after a
+  // timed offscreen render of the REAL interior comes back <=33 ms. If the
+  // player reaches the door first, a translucent veil covers the remaining
+  // compile time (hard cap ~2 s, then it releases regardless).
+  const WARM = { state: 'idle', queue: [], total: 0, doneN: 0, errs: [], warmErr: '', built: false, asyncOK: null, asyncFlight: null, probeT0: 0, probePass: false, probeForced: false, probeMs: -1, veilSince: 0, veilForced: false, progBefore: -1, progAfter: -1, matMeshes: 0, matUnique: 0, lightSig: '', fp: '', fpT: 0 };
+  const warmRT = new THREE.WebGLRenderTarget(1, 1);
+  const probeRT = new THREE.WebGLRenderTarget(64, 36);
+  const warmCam = new THREE.PerspectiveCamera(60, 1, 0.05, 20); warmCam.position.set(0, 0, 1.6); warmCam.lookAt(0, 0, 0);
+  const probeCam = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 160);
+  const clubVeilEl = document.createElement('div'); clubVeilEl.id = 'clubVeil'; clubVeilEl.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,16,.45);color:#fff;font:700 15px/1.5 "PingFang SC",Arial,sans-serif;z-index:6;display:none;align-items:center;justify-content:center;pointer-events:none'; clubVeilEl.textContent = '正在准备画面';
+  document.body.appendChild(clubVeilEl);
+  let cmpScene = null, batchScene = null, warmPrevDc = 1e9;
+  const dummyGeoCache = new Map();
+  function lightSigFinal() {
+    // Light state of the main scene as it will be when the interior is
+    // shown: club-managed lights count as ON, lights under the gated
+    // interior groups count as ON, everything else by its live visibility.
+    const gated = new Set(innerGrps.concat(innerExtra)); const counts = {};
+    scene.traverse(o => { if (!o.isLight) return; let ok = lights.indexOf(o) >= 0 ? true : !!o.visible; let a = o.parent;
+      while (ok && a && a !== scene) { if (!a.visible && !gated.has(a)) ok = false; a = a.parent; }
+      if (!ok) return; const ty = o.isDirectionalLight ? 'dir' : o.isPointLight ? 'point' : o.isSpotLight ? 'spot' : o.isHemisphereLight ? 'hemi' : o.isAmbientLight ? 'amb' : 'other';
+      const k = ty + (o.castShadow ? '+S' : ''); counts[k] = (counts[k] || 0) + 1; });
+    return counts;
+  }
+  function warmFingerprint() { const c = lightSigFinal(); return Object.keys(c).sort().map(k => k + c[k]).join(',') + '|e' + (scene.environment ? scene.environment.uuid.slice(0, 6) : '-') + '|f' + (scene.fog ? (scene.fog.isFogExp2 ? 'e' : 'l') : '-'); }
+  function makeWarmScene() {
+    const s = new THREE.Scene(); s.environment = scene.environment || null; s.fog = scene.fog || null;
+    const counts = lightSigFinal();
+    for (const k of Object.keys(counts)) { const ty = k.split('+')[0], sh = k.indexOf('+S') >= 0;
+      for (let i = 0; i < counts[k]; i++) { let L = null;
+        if (ty === 'dir') { L = new THREE.DirectionalLight(0xffffff, 1); s.add(L.target); }
+        else if (ty === 'point') L = new THREE.PointLight(0xffffff, 1, 0, 0);
+        else if (ty === 'spot') { L = new THREE.SpotLight(0xffffff, 1); s.add(L.target); }
+        else if (ty === 'hemi') L = new THREE.HemisphereLight(0xffffff, 0x222222, 1);
+        else if (ty === 'amb') L = new THREE.AmbientLight(0xffffff, 1);
+        if (!L) continue; L.castShadow = sh; s.add(L); } }
+    return s;
+  }
+  function buildWarmSet() {
+    // One warm entry per (material, geometry signature): the signature
+    // carries every geometry-side input of the program cache key (attribute
+    // set + item sizes, morph counts, skinning, instancing, object kind).
+    const byKey = new Map(); let meshN = 0;
+    const eat = root => root.traverse(o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; meshN++;
+      const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
+      for (const m of ms) { if (!m) continue; const g = o.geometry; const attrs = {}; const morph = { p: 0, n: 0, c: 0, rel: false };
+        if (g) { for (const nm of Object.keys(g.attributes || {})) attrs[nm] = g.attributes[nm].itemSize;
+          const ma = g.morphAttributes || {}; morph.p = (ma.position || []).length; morph.n = (ma.normal || []).length; morph.c = (ma.color || []).length; morph.rel = !!g.morphTargetsRelative; }
+        const kind = o.isSkinnedMesh ? 'skin' : o.isInstancedMesh ? 'inst' : o.isPoints ? 'points' : o.isLine ? 'line' : o.isSprite ? 'sprite' : 'mesh';
+        const sig = kind + '|' + Object.keys(attrs).sort().map(nm => nm + attrs[nm]).join(',') + '|m' + morph.p + ',' + morph.n + ',' + morph.c + (morph.rel ? 'r' : '');
+        const key = m.uuid + '|' + sig;
+        if (!byKey.has(key)) byKey.set(key, { mat: m, kind, attrs, morph, skeleton: o.isSkinnedMesh ? o.skeleton : null, sig });
+        else if (kind === 'skin' && !byKey.get(key).skeleton) byKey.get(key).skeleton = o.skeleton; } });
+    for (const g2 of innerGrps) eat(g2); for (const g2 of innerExtra) eat(g2);
+    WARM.queue = [...byKey.values()]; WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = meshN;
+    const uniq = new Set(); for (const e of WARM.queue) uniq.add(e.mat.uuid); WARM.matUnique = uniq.size;
+    WARM.lightSig = warmFingerprint(); WARM.fp = WARM.lightSig; WARM.built = true;
+  }
+  function dummyGeo(e) {
+    if (dummyGeoCache.has(e.sig)) return dummyGeoCache.get(e.sig);
+    const g = new THREE.BufferGeometry(); const A = e.attrs;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0.05, 0, 0, 0, 0.05, 0], 3));
+    for (const nm of Object.keys(A)) { if (nm === 'position') continue; const sz = A[nm];
+      if (nm === 'normal') g.setAttribute('normal', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+      else if (nm === 'skinWeight') { const a = new Float32Array(3 * sz); for (let v = 0; v < 3; v++) a[v * sz] = 1; g.setAttribute(nm, new THREE.BufferAttribute(a, sz)); }
+      else if (nm === 'skinIndex') g.setAttribute(nm, new THREE.BufferAttribute(new Uint16Array(3 * sz), sz));
+      else g.setAttribute(nm, new THREE.BufferAttribute(new Float32Array(3 * sz), sz)); }
+    const mkM = cnt => { const arr = []; for (let i = 0; i < cnt; i++) arr.push(new THREE.Float32BufferAttribute(new Float32Array(9), 3)); return arr; };
+    if (e.morph.p) g.morphAttributes.position = mkM(e.morph.p); if (e.morph.n) g.morphAttributes.normal = mkM(e.morph.n); if (e.morph.c) g.morphAttributes.color = mkM(e.morph.c);
+    if (e.morph.rel) g.morphTargetsRelative = true;
+    dummyGeoCache.set(e.sig, g); return g;
+  }
+  const _bindM = new THREE.Matrix4();
+  function makeDummy(e) {
+    let d;
+    if (e.kind === 'sprite') d = new THREE.Sprite(e.mat);
+    else if (e.kind === 'points') d = new THREE.Points(dummyGeo(e), e.mat);
+    else if (e.kind === 'line') d = new THREE.Line(dummyGeo(e), e.mat);
+    else if (e.kind === 'skin') { d = new THREE.SkinnedMesh(dummyGeo(e), e.mat); if (e.skeleton) d.bind(e.skeleton, _bindM); }   // explicit bindMatrix: bind() must NOT recompute the shared skeleton's inverses
+    else if (e.kind === 'inst') d = new THREE.InstancedMesh(dummyGeo(e), e.mat, 1);
+    else d = new THREE.Mesh(dummyGeo(e), e.mat);
+    d.frustumCulled = false; return d;
+  }
+  function warmOne(e) {
+    if (!cmpScene) cmpScene = makeWarmScene();
+    const d = makeDummy(e); cmpScene.add(d);
+    renderer.setRenderTarget(warmRT);
+    try { renderer.compile(cmpScene, warmCam); renderer.render(cmpScene, warmCam); }   // compile AND draw once: some mobile GPUs still owe pipeline setup at first draw
+    finally { renderer.setRenderTarget(null); cmpScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
+  }
+  function warmOneSafe(e) { try { warmOne(e); } catch (err) { WARM.errs.push(((e.mat && (e.mat.name || e.mat.type)) || '?') + ': ' + String((err && err.message) || err).slice(0, 80)); } WARM.doneN++; }
+  function finishFlight(F) {
+    renderer.setRenderTarget(warmRT);
+    try { renderer.render(batchScene, warmCam); } catch (e) {}   // one draw for the whole batch (first-draw pipeline setup)
+    renderer.setRenderTarget(null);
+    for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
+    for (const e of F.batch) WARM.doneN++;
+  }
+  function stepWarm(budgetMs) {
+    const F = WARM.asyncFlight;
+    if (F) { if (F.settled) { WARM.asyncFlight = null; if (F.failed) { WARM.asyncOK = false; for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const e of F.batch) warmOneSafe(e); } else { WARM.asyncOK = true; finishFlight(F); } }
+      else if (performance.now() > F.deadline) { WARM.asyncOK = false; WARM.asyncFlight = null; for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const e of F.batch) warmOneSafe(e); }
+      else return; }
+    if (!WARM.queue.length) { WARM.state = 'probing'; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; return; }
+    // compileAsync race (bonus path): in r160 compile() inside it is still
+    // synchronous; the win is background LINK via KHR_parallel_shader_
+    // compile, polled across frames. 500 ms deadline -> sync fallback.
+    if (WARM.asyncOK !== false && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      if (!batchScene) batchScene = makeWarmScene();
+      const batch = WARM.queue.splice(0, Math.min(4, WARM.queue.length)); const dummies = [];
+      for (const e of batch) { const d = makeDummy(e); batchScene.add(d); dummies.push(d); }
+      const flight = { batch, dummies, settled: false, failed: false, deadline: performance.now() + 500 };
+      try { renderer.setRenderTarget(warmRT); const p = renderer.compileAsync(batchScene, warmCam); renderer.setRenderTarget(null);
+        WARM.asyncFlight = flight; Promise.resolve(p).then(() => { flight.settled = true; }, () => { flight.settled = true; flight.failed = true; }); }
+      catch (err) { WARM.asyncOK = false; for (const d of dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } WARM.queue = batch.concat(WARM.queue); }
+      return; }
+    if (budgetMs <= 0) return;
+    const t0 = performance.now();
+    while (WARM.queue.length) { warmOneSafe(WARM.queue.shift()); if (performance.now() - t0 > budgetMs) break; }
+    if (!WARM.queue.length) { WARM.state = 'probing'; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; }
+  }
+  function stepProbe() {
+    // One timed offscreen render of the REAL interior per frame: the gate's
+    // proof that the first visible frame is cheap. Groups + club lights are
+    // forced to their show state for this render only (into probeRT -- the
+    // player sees nothing) and restored immediately after.
+    const all = innerGrps.concat(innerExtra); const wasV = all.map(g2 => g2.visible); for (const g2 of all) g2.visible = true;
+    const wasLt = lights.map(L => L.visible); for (const L of lights) L.visible = true;
+    const cp = roomC.L(0, 3.5); probeCam.position.set(cp.x, SLAB + 1.7, cp.z); const tg = roomC.L(0, -11.4); probeCam.lookAt(tg.x, SLAB + 1.1, tg.z);
+    renderer.setRenderTarget(probeRT); const t0 = performance.now();
+    try { renderer.render(scene, probeCam); } catch (e) {}
+    WARM.probeMs = performance.now() - t0; renderer.setRenderTarget(null);
+    all.forEach((g2, i) => { g2.visible = wasV[i]; }); lights.forEach((L, i) => { L.visible = wasLt[i]; });
+    if (WARM.probeMs <= 33) { WARM.probePass = true; WARM.state = 'done'; }
+    else if (performance.now() - WARM.probeT0 > 1500) { WARM.probeForced = true; WARM.state = 'done'; }
+  }
+  function warmTick(dcClub, budgetMs) {
+    if (dcClub >= 300) return;
+    if (WARM.state === 'done') {   // day<->night style changes alter the light signature / environment: re-warm on drift
+      WARM.fpT++; if (WARM.fpT % 90 === 0 && warmFingerprint() !== WARM.fp) { WARM.state = 'idle'; WARM.built = false; WARM.probePass = false; WARM.veilForced = false; WARM.veilSince = 0; cmpScene = null; batchScene = null; }
+      return; }
+    if (!readyFlag) return;
+    if (WARM.state === 'idle') { if (resState === 'restoring') return; if (WARM.asyncOK === null && !(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile'))) WARM.asyncOK = false; WARM.progBefore = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; try { buildWarmSet(); WARM.state = 'warming'; } catch (err) { WARM.warmErr = String((err && err.message) || err).slice(0, 120); WARM.queue = []; WARM.total = 0; WARM.doneN = 0; WARM.built = true; try { WARM.fp = warmFingerprint(); WARM.lightSig = WARM.fp; } catch (e2) {} WARM.probeT0 = performance.now(); WARM.state = 'probing'; } }
+    if (WARM.state === 'warming') stepWarm(budgetMs);
+    else if (WARM.state === 'probing') stepProbe();
+    warmIdx = WARM.doneN;
+  }
+  function gateProgress() {
+    const tex = resState === 'restoring' ? (resTotal ? 1 - resQueue.length / resTotal : 0) : (resState === 'in' ? 1 : 0);
+    const warm = WARM.total ? WARM.doneN / WARM.total : (WARM.state === 'done' ? 1 : 0);
+    const probe = WARM.state === 'done' ? 1 : 0;
+    return { tex, warm, probe, p: 0.6 * tex + 0.3 * warm + 0.1 * probe, ready: tex >= 1 && WARM.state === 'done' };
+  }
+  function gateTick(dcClub) {
+    const g = gateProgress();
+    const busy = dcClub < 300 && !g.ready && (resState === 'restoring' || WARM.state === 'warming' || WARM.state === 'probing');
+    if (busy) { clubLoadEl.style.display = 'block'; clubLoadEl.textContent = (g.tex >= 1 ? '正在准备画面 ' : '夜店加载中 ') + Math.round(100 * g.p) + '%'; }
     else if (clubLoadEl.style.display !== 'none') clubLoadEl.style.display = 'none';
+    // Doorway veil: interior already shown (<25 m) but shaders not ready --
+    // translucent, non-blocking, hard cap ~2 s so the player is never trapped.
+    const wantVeil = innerShown && dcClub < 30 && WARM.state !== 'done' && WARM.built && !WARM.veilForced;
+    if (wantVeil) { if (clubVeilEl.style.display === 'none') { clubVeilEl.style.display = 'flex'; if (!WARM.veilSince) WARM.veilSince = performance.now(); }
+      if (WARM.veilSince && performance.now() - WARM.veilSince > 2000) { WARM.veilForced = true; clubVeilEl.style.display = 'none'; } }
+    else if (clubVeilEl.style.display !== 'none') clubVeilEl.style.display = 'none';
+    if (WARM.state === 'done') WARM.veilSince = 0;
   }
 
 
@@ -5502,6 +5725,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     dst.traverse(n => { if (n.isSkinnedMesh) { const sb = n.skeleton.bones.map(b => map.get(b) || b); n.skeleton = new THREE.Skeleton(sb, n.skeleton.boneInverses); n.bind(n.skeleton, n.bindMatrix); } });
     return dst;
   }
+  const CLUB_DANCE_TS = 1.5; // R27 (user 2026-11-28): every club DANCE action runs at 1.5x; walks / idles / thanks stay at their own rates
   function stage(g, targetH, spot, opts) {
     opts = opts || {}; const room = spot.room; const grp = new THREE.Group();
     const wp = room.L(spot.lx, spot.lz); grp.position.set(wp.x, spot.y, wp.z);   // feet exactly at spot.y (硬验收)
@@ -5514,17 +5738,17 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     const d = { grp, inner, spot, room, baseYaw, baseY: spot.y, thanks: 0, speed: opts.speed || 1.15, mix: null,
       patrol: spot.patrol ? { pts: spot.patrol.map(([lx, lz]) => room.L(lx, lz)), i: 0 } : null };
     let act = null;
-    if (clip) { d.mix = new THREE.AnimationMixer(inner); act = d.mix.clipAction(clip); act.timeScale = opts.timeScale || 1; if (opts.phase) act.time = (opts.phase % 1) * clip.duration; act.play(); }
+    if (clip) { d.mix = new THREE.AnimationMixer(inner); act = d.mix.clipAction(clip); act.timeScale = (!spot.patrol || clip.name.indexOf('Dance') >= 0) ? CLUB_DANCE_TS : (opts.timeScale || 1); if (opts.phase) act.time = (opts.phase % 1) * clip.duration; act.play(); }
     // patrol dancers who own a real Dance clip (Anna's Samba) get it as a second action:
     // co-dance switches walk->Dance (see dance()/endDance()); the groove layer below is
     // only for patrol dancers WITHOUT one (beach babe).
-    if (spot.patrol && clip && clip.name.indexOf('Dance') < 0 && g.animations) { const dc = g.animations.find(a => a.name.indexOf('Dance') >= 0); if (dc) { d.walkAct = act; d.danceAct = d.mix.clipAction(dc); } }
+    if (spot.patrol && clip && clip.name.indexOf('Dance') < 0 && g.animations) { const dc = g.animations.find(a => a.name.indexOf('Dance') >= 0); if (dc) { d.walkAct = act; d.danceAct = d.mix.clipAction(dc); d.danceAct.timeScale = CLUB_DANCE_TS; } }
     // R17: a standing (non-patrol) dancer can own the same dual-action pair: the
     // clipName pick is her main loop, stored in the walkAct slot that the
     // dance()/endDance() crossfade drives, and opts.altClip becomes danceAct.
     // Swimsuit: BellyDance all day, Samba while co-dancing -- Anna's mechanism,
     // no second system. (clubPartnerPose still skips her: not patrol + danceAct.)
-    if (!spot.patrol && opts.altClip && clip && g.animations) { const ac = g.animations.find(a => a.name === opts.altClip); if (ac && ac !== clip) { d.walkAct = act; d.danceAct = d.mix.clipAction(ac); } }
+    if (!spot.patrol && opts.altClip && clip && g.animations) { const ac = g.animations.find(a => a.name === opts.altClip); if (ac && ac !== clip) { d.walkAct = act; d.danceAct = d.mix.clipAction(ac); d.danceAct.timeScale = CLUB_DANCE_TS; } }
     dancers.push(d); return d;
   }
   // placeStatic now takes the ABSOLUTE floor y for this spot (yFloor), not a +0.16 city base.
@@ -5923,15 +6147,14 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     // and the far-freeze / alwaysFull stage logic below is keyed to nearClub as before.
     if (innerShown && dcClub > 40) { innerShown = false; for (const g2 of innerGrps) g2.visible = false; for (const g2 of innerExtra) g2.visible = false; hearts.forEach(s => { s.visible = false; }); }
     else if (!innerShown && dcClub < 25) { innerShown = true; for (const g2 of innerGrps) g2.visible = true; for (const g2 of innerExtra) g2.visible = true; }
-    resTick(dt, dcClub);   // R14: texture residency (dispose/restore by distance; see manager above)
-    // R24 shader prewarm: inside 300 m, compile the interior groups' programs
-    // a few per frame (<=6 ms slice) so the first visible frame (<25 m) no
-    // longer compiles ~350 programs at once. The groups are invisible at this
-    // range; visibility flips only around the synchronous compile call and is
-    // restored immediately -- nothing is drawn early.
-    { const wl = innerGrps.concat(innerExtra);
-      if (dcClub < 300 && warmIdx < wl.length) { const t0 = performance.now();
-        while (warmIdx < wl.length && performance.now() - t0 < 6) { const g2 = wl[warmIdx++]; const was = g2.visible; g2.visible = true; try { renderer.compile(g2, camera); } catch (e) {} g2.visible = was; } } }
+    // R28: texture residency + shader warmup share one <=8 ms/frame ledger
+    // (12 ms when closing fast or while the doorway veil is up); gateTick
+    // drives the three-stage loading card and the veil. (The R14 residency
+    // call and the R24 prewarm block used to sit here; both are superseded.)
+    { const tR0 = performance.now(); resTick(dt, dcClub); const usedMs = performance.now() - tR0;
+      const closing = dt > 0 ? (warmPrevDc - dcClub) / dt : 0; warmPrevDc = dcClub;
+      const budget = (closing > 18 || clubVeilEl.style.display !== 'none') ? 12 : 8;
+      warmTick(dcClub, Math.max(0, budget - usedMs)); gateTick(dcClub); }
     if (danceD && !nearClub) endDance();
     for (const Lt of lights) Lt.visible = nearClub && innerShown;
     if (!nearClub && !farFrozen) { farFrozen = true; dancers.forEach(d => perfSkelSet(d, d.inner, false)); }
@@ -5970,7 +6193,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     }
     hearts.forEach(s => { if (s.userData.t > 0) { s.userData.t -= dt; s.position.y += dt * 0.75; s.material.opacity = Math.min(0.95, s.userData.t); if (s.userData.t <= 0) s.visible = false; } });
   }
-  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return warmIdx; }, get total() { return innerGrps.length + innerExtra.length; } } } };
+  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
@@ -6610,6 +6833,38 @@ if (GXW && GX && FOOT) PCX = (function () {
   }
   function findLampMeshes(inner, nodeName, matRe) { const out = []; const o = nodeName ? inner.getObjectByName(nodeName) : inner; if (!o) return out; o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material) && matRe.test(m.material.name || '')) out.push(m); }); return out; }
   function regSeg(car, side, end, mat, baseHex, baseInt) { if (!mat || !mat.emissive) return; mat.userData._baseEmi = baseHex; mat.userData._baseInt = baseInt; car._ind[side][end].push(mat); }
+  // R26: wrap-space centre height of the tail-lamp assemblies. The brake
+  // PointLight must sit AT lamp height: the Rolls' anchor average landed
+  // ~0.35 m under the lamp frame (node centres include low trim), and a red
+  // point light inside the body at that height spills a pool on the ground
+  // behind/under the car -- the user's 'brake light under the car'.
+  function tailLampYCentre(inner, wrap, names) { let mn = 1e9, mx = -1e9, ok = false;
+    names.forEach(nm => { const b = new THREE.Box3(); let n = 0;
+      // measure the lamp ASSEMBLY meshes (they carry the lamp name in the
+      // model tree, but NOT under the same-named node — a node-subtree box
+      // includes low bumper trim/reflectors and centred ~0.35 m too low in
+      // bench tests; whole-tree name match is the census-proven method).
+      // tailPt is a child of wrap, so the centre is returned in wrap space.
+      inner.traverse(m => { if (m.isMesh && m.name === nm) { b.expandByObject(m); n++; } });
+      if (!n) { const o = inner.getObjectByName(nm); if (o) b.setFromObject(o); }
+      if (b.isEmpty()) return; const c = b.getCenter(new THREE.Vector3()); const lc = wrap.worldToLocal(c.clone()); const hh = (b.max.y - b.min.y) / 2; if (lc.y - hh < mn) mn = lc.y - hh; if (lc.y + hh > mx) mx = lc.y + hh; ok = true; });
+    return ok ? (mn + mx) / 2 : null; }
+  function tailPtRecentre(car) { // R26 runtime fallback: the setup-time box
+    // read above does not move the Rolls cars' brake light on the bench
+    // (three attempts, value unchanged — cause not pinned down in the R26
+    // window), while the SAME whole-tree name match measured post-load in
+    // probes reads the lens band correctly. So: once, on the first drive /
+    // inspect tick (world matrices final then), centre _tailPt.y on the
+    // name-matched tail-lamp meshes. Guarded + clamped; no match = no move.
+    if (!car._tailPt || car._tailCtr) return;
+    const names = car._tailNames || []; if (!names.length) { car._tailCtr = 1; return; }
+    try { const bx = new THREE.Box3(); let nn = 0;
+      car.g.traverse(o => { if (o.isMesh && names.indexOf(o.name) >= 0) { bx.expandByObject(o); nn++; } });
+      if (!nn || bx.isEmpty() || !car._tailPt.parent) { if ((car._tailCtrN = (car._tailCtrN || 0) + 1) > 90) car._tailCtr = 1; return; } // retry a few seconds of ticks, then give up (e.g. Silvia: no lamp-named meshes)
+      const lp = car._tailPt.parent.worldToLocal(bx.getCenter(new THREE.Vector3()));
+      if (lp.y > 0.3 && lp.y < 2.2) car._tailPt.position.y = lp.y;
+      car._tailCtr = 1;
+    } catch (e) { car._tailCtr = 1; } }
   // ---- physical lamps (batch-2 CAD cars): twin SpotLights throw a real pool on the road
   // (bmw_m4_v2 SPEC s.4.2: 900 cd, angle .46, penumbra .55, decay 2), one red PointLight
   // spills behind the car (6 running / 18 braking), and the tail-strip emissive follows
@@ -6623,7 +6878,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     const fwd = tails.length && heads.length ? (Math.sign(heads[0].z - tails[0].z) || 1) : 1; // wrap-space forward: -1 when the wrap is 180-flipped (Rolls), else the pool would land behind the car
     heads.forEach(p => { const sp = new THREE.SpotLight(new THREE.Color(0.82, 0.90, 1.0), 0, 80, 0.48, 0.55, 2); sp.position.copy(p); const tg = new THREE.Object3D(); tg.position.set(p.x + Math.sign(p.x || 1) * 0.42, Math.max(0.02, p.y - 0.31), p.z + 12 * fwd); wrap.add(tg); sp.target = tg; wrap.add(sp); spots.push(sp); });
     let tailPt = null;
-    if (tails.length) { const c = tails.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / tails.length); tailPt = new THREE.PointLight(0xff1a1a, 0, 7, 2); tailPt.position.copy(c); wrap.add(tailPt); }
+    if (tails.length) { const c = tails.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / tails.length); tailPt = new THREE.PointLight(0xff1a1a, 0, 7, 2); tailPt.position.copy(c); const yc = tailLampYCentre(inner, wrap, LC.tail); if (yc !== null) tailPt.position.y = yc; wrap.add(tailPt); }
     const tailMats = [], tailBySide = [];
     LC.tail.forEach(nm => { const side = []; tailBySide.push(side); const o = inner.getObjectByName(nm); if (!o) return; o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material) && m.material.name === LC.tailMat) { if (!m.material.userData._pcTail) { const cl = m.material.clone(); cl.userData._pcTail = 1; m.material = cl; } if (tailMats.indexOf(m.material) < 0) tailMats.push(m.material); if (side.indexOf(m.material) < 0) side.push(m.material); } }); });
     const headMats = [];
@@ -6636,7 +6891,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     // black emissive. Rule now: never invent emissive -- only lift what the model already emits,
     // so the blue ring stays saturated and the housings stay dark.
     headMats.forEach(m => { if (m.emissive && m.emissive.getHex() !== 0) { const e = m.emissive; const blueAccent = e.r < 0.1 && e.b > 0.9; m.emissiveIntensity = blueAccent ? (M.night ? 2.2 : 1.6) : (M.night ? 1.8 : 1.3); } }); // lifts stay LOW on purpose: past ~2 the tonemapper clips the blue channel to white and the angel eye washes out again (measured: at 2.6 the blue element rendered ~2 blue-dominant pixels in the whole lamp); near-stock intensity keeps the colour saturated, as on the original model the user remembers
-    car._spots = spots; car._tailPt = tailPt; car._headMats = headMats; car._tailMats = tailMats; car._tailBySide = tailBySide;
+    car._spots = spots; car._tailPt = tailPt; car._headMats = headMats; car._tailMats = tailMats; car._tailBySide = tailBySide; car._tailNames = (LC.tail || []).slice();
     tailMats.forEach(m => { if (m.emissive) { m.userData._baseEmi = m.emissive.getHex(); m.userData._baseInt = m.emissiveIntensity; } });
     // ---- R24 M4: sequential sweep segments, centre -> out, front AND rear.
     // Rear: the Material_739 tail strip split into |x| tertiles (audit span
@@ -6686,7 +6941,7 @@ if (GXW && GX && FOOT) PCX = (function () {
       car._projDraw(0);
     } catch (e) {}
     if (diag[def.id]) diag[def.id].ind = { LF: car._ind.L.F.length, LR: car._ind.L.R.length, RF: car._ind.R.F.length, RR: car._ind.R.R.length, sweepF: sweep.LF.length, sweepR: sweep.LR.length };
-    car.lampTick = brk => { car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const v = car._seqActive ? base : (car._haz ? (car._hazLevel || 0) * LC.tailBrake : base); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); };
+    car.lampTick = brk => { if (car === F.veh || car._insp) tailPtRecentre(car); car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const v = car._seqActive ? base : (car._haz ? (car._hazLevel || 0) * LC.tailBrake : base); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); };
     car.lampTick(0);
     if (diag[def.id]) diag[def.id].lamps = { head: heads.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]), tail: tails.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]), tailMats: tailMats.length };
   }
@@ -6694,16 +6949,32 @@ if (GXW && GX && FOOT) PCX = (function () {
   // node (headlight_L/R, taillight_L/R, taillight_C) but the lens glass shares materials
   // with the body, so we clone ONLY the glass materials found under the lamp nodes and
   // drive those. Anchors come from the nodes' own geometry, same as setupRealLamps.
+  // ---- R27 underglow helpers (Quick C+D plan): ONE shared radial-gradient
+  // texture for every ground pool (alpha eases to 0 at the rim -- no visible
+  // edge), plus a wedge fan texture for the inspect sweep layer.
+  let _ugPoolTex = null, _ugWedgeTex = null;
+  function ugPoolTexture() { if (_ugPoolTex) return _ugPoolTex; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.18)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); _ugPoolTex = new THREE.CanvasTexture(cv); return _ugPoolTex; }
+  function ugWedgeTexture() { if (_ugWedgeTex) return _ugWedgeTex; const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d'); const N = 180;
+    for (let i = 0; i < N; i++) { const a0 = i / N * Math.PI * 2, d = Math.min(a0, Math.PI * 2 - a0), al = Math.max(0, 1 - d / 1.05); if (al < 0.02) continue; g.fillStyle = 'rgba(255,255,255,' + (al * 0.85).toFixed(3) + ')'; g.beginPath(); g.moveTo(128, 128); g.arc(128, 128, 128, a0, (i + 1.5) / N * Math.PI * 2); g.closePath(); g.fill(); }
+    g.globalCompositeOperation = 'destination-in'; const gr = g.createRadialGradient(128, 128, 0, 128, 128, 128); gr.addColorStop(0, 'rgba(255,255,255,0.25)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.9)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(0, 0, 256, 256); g.globalCompositeOperation = 'source-over';
+    _ugWedgeTex = new THREE.CanvasTexture(cv); return _ugWedgeTex; }
   function setupGroupLamps(car, def, inner, wrap) {
     const LC = def.groupLamps;
     const anchor = nm => { const o = inner.getObjectByName(nm); if (!o) return null; const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()); return wrap.worldToLocal(c); };
     const heads = LC.head.map(anchor).filter(Boolean), tails = LC.tail.map(anchor).filter(Boolean);
     const spots = [];
     const fwd = tails.length && heads.length ? (Math.sign(heads[0].z - tails[0].z) || 1) : 1;
-    heads.forEach(p => { const sp = new THREE.SpotLight(new THREE.Color(0.82, 0.90, 1.0), 0, 80, 0.48, 0.55, 2); sp.position.copy(p); const tg = new THREE.Object3D(); tg.position.set(p.x + Math.sign(p.x || 1) * 0.42, Math.max(0.02, p.y - 0.31), p.z + 12 * fwd); wrap.add(tg); sp.target = tg; wrap.add(sp); spots.push(sp); });
+    // R27 Silvia headlight grounding (Quick params): narrower cone (0.42,
+    // inside Quick's 0.35-0.45) and a bike-like downward tilt (target
+    // 1.55 below the lamp at 12 m out -- the bike's proven pool geometry),
+    // so the beam lands as a pool instead of washing level into the dark.
+    // distance stays at the fleet's 80 (Quick's 4-6 m figure is for a
+    // pool-only light and would kill the driving beam). Silvia ONLY: the
+    // wraith/dawn values on this shared line are byte-identical to R26.
+    heads.forEach(p => { const sil = def.id === 'silvia'; const sp = new THREE.SpotLight(new THREE.Color(0.82, 0.90, 1.0), 0, 80, sil ? 0.42 : 0.48, 0.55, 2); sp.position.copy(p); const tg = new THREE.Object3D(); tg.position.set(p.x + Math.sign(p.x || 1) * 0.42, sil ? p.y - 1.55 : Math.max(0.02, p.y - 0.31), p.z + 12 * fwd); wrap.add(tg); sp.target = tg; wrap.add(sp); spots.push(sp); });
     let tailPt = null;
     const tailAll = tails.concat(LC.tailC ? [anchor(LC.tailC)].filter(Boolean) : []);
-    if (tailAll.length) { const c = tailAll.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / tailAll.length); tailPt = new THREE.PointLight(0xff1a1a, 0, 7, 2); tailPt.position.copy(c); wrap.add(tailPt); }
+    if (tailAll.length) { const c = tailAll.reduce((a, p) => a.add(p), new THREE.Vector3()).multiplyScalar(1 / tailAll.length); tailPt = new THREE.PointLight(0xff1a1a, 0, 7, 2); tailPt.position.copy(c); const yc = tailLampYCentre(inner, wrap, LC.tail.concat(LC.tailC ? [LC.tailC] : [])); if (yc !== null) tailPt.position.y = yc; wrap.add(tailPt); }
     const isGlass = m => /glass/i.test(m.name || '') || m.transparent;
     const isEmitter = m => /emitter/i.test(m.name || '');
     const collect = (names, filt) => { const out = []; names.forEach(nm => { const o = inner.getObjectByName(nm); if (!o) return; o.traverse(m2 => { if (m2.isMesh && m2.material && !Array.isArray(m2.material) && m2.material.isMeshStandardMaterial && (!filt || filt(m2.material))) { if (!m2.material.userData._pcLamp) { const cl = m2.material.clone(); cl.userData._pcLamp = 1; m2.material = cl; } if (out.indexOf(m2.material) < 0) out.push(m2.material); } }); }); return out; };
@@ -6720,10 +6991,18 @@ if (GXW && GX && FOOT) PCX = (function () {
     let tailMats = collectTiered(LC.tail);
     let tailCMats = LC.tailC ? collectTiered([LC.tailC]) : []; /* centre-bar node ships chrome-only meshes: cloned + red emissive it becomes the lit centre of the full-width band */
     headMats.forEach(m => { if (m.emissive) { m.emissive.setHex(0xbfd4ff); m.emissiveIntensity = M.night ? 1.8 : 1.3; } });
+    // R26 Wraith white-out (user: one Rolls' front lamps still read all-white):
+    // TWO layers were painted ice -- the glass.005 light guide AND the
+    // plastic_embossed_alpha.005 embossed skin over it -- doubling the glow
+    // until the lamp face washed pale. Only the light guide emits now; the
+    // embossed skin's emissive is zeroed (it is transparent, the guide and
+    // the lamp internals show through it). Dawn already resolves to its
+    // emitter strip only, so it needs no equivalent cut.
+    if (def.id === 'wraith') headMats.forEach(m => { if (/plastic_embossed_alpha/.test(m.name || '') && m.emissive) { m.emissive.setHex(0x000000); m.emissiveIntensity = 0; } });
     tailMats.concat(tailCMats).forEach(m => { if (m.emissive) m.emissive.setHex(0xff1a08); });
     const perNode = nm => collectTiered([nm]);
     const headSides = LC.head.map(perNode), tailSides = LC.tail.map(perNode);
-    car._spots = spots; car._tailPt = tailPt; car._headMats = headMats; car._tailMats = tailMats; car._tailCMats = tailCMats; car._hazHead = headMats;
+    car._spots = spots; car._tailPt = tailPt; car._headMats = headMats; car._tailMats = tailMats; car._tailCMats = tailCMats; car._hazHead = headMats; car._tailNames = (LC.tail || []).concat(LC.tailC ? [LC.tailC] : []);
     headMats.concat(tailMats, tailCMats).forEach(m => { if (m.emissive) { m.userData._baseEmi = m.emissive.getHex(); m.userData._baseInt = m.emissiveIntensity; } });
     // ---- R24 indicator segments (per-car audit conclusions: INTEG_R24) ----
     car._ind = { L: { F: [], R: [] }, R: { F: [], R: [] } }; car._indSweep = null;
@@ -6732,16 +7011,32 @@ if (GXW && GX && FOOT) PCX = (function () {
       // rear: dedicated amber-glass segment prim (glass.021) -- it LEAVES the
       // red tail set (on the real car that patch is amber-only).
       LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.021/).forEach(mesh => { const m = mesh.material; const ti = tailMats.indexOf(m); if (ti >= 0) tailMats.splice(ti, 1); regSeg(car, side, 'R', m, 0x000000, 0); }); });
-      // front: outer segment of the glass.005 lens, split at the measured
-      // zero-density geometry gap |x| in [0.638, 0.654].
-      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.005/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.654 : c.x <= -0.654) ? 'i' : null); if (segs && segs.i) regSeg(car, side, 'F', segs.i, iceHex, iceInt); }); });
+      // rear enlargement (R26, user: indicators not noticeable): the WHOLE
+      // same-side red tail lens (glass.005) also joins the indicator as a
+      // switchback segment -- it stays in tailMats (run/brake red drive
+      // unchanged, lampTick's seqMap max() preserves the amber override),
+      // same bookkeeping as Silvia's R25 whole-side rear. The amber prim
+      // above stays as the dedicated amber patch on top of it.
+      LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.005/).forEach(mesh => { const m = mesh.material; if (m && car._ind[side].R.indexOf(m) < 0) regSeg(car, side, 'R', m, 0xff1a08, LC.tailRun); }); });
+      // front (R26, user: 'the front seems to have no indicator at all'):
+      // R24's sliver outside the |x| 0.638-0.654 gap read as nothing. Now the
+      // WHOLE same-side glass.005 DRL lens is the segment -- switchback:
+      // ice-blue base at rest, amber @3.6 while indicating, exact base
+      // restored when off. The full lamp face changes colour; it cannot be
+      // missed, and the embossed skin (zeroed above) is not part of it.
+      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; (headSides[si] || []).forEach(m => { if (/glass\.005/.test(m.name || '') && car._ind[side].F.indexOf(m) < 0) regSeg(car, side, 'F', m, iceHex, iceInt); }); });
     } else if (def.id === 'dawn') {
-      // switchback segments: outer part of the emitter DRL strip (front,
-      // |x| >= 0.589 of the 0.504-0.634 strip) and of the emitter tail strip
-      // (rear, |x| >= 0.71 of 0.618-0.767); amber while indicating, ice/red
-      // otherwise. Rear segment stays in tailMats so run/brake drive it.
-      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.003/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.589 : c.x <= -0.589) ? 'i' : null); if (segs && segs.i) regSeg(car, side, 'F', segs.i, iceHex, iceInt); }); });
-      LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.007/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.71 : c.x <= -0.71) ? 'i' : null); if (segs && segs.i) { tailMats.push(segs.i); regSeg(car, side, 'R', segs.i, 0xff1a08, LC.tailRun); } }); });
+      // switchback segments: R24 cut only the outer ~35% of each emitter
+      // strip (front |x| >= 0.589 of the 0.504-0.634 strip, rear |x| >= 0.71
+      // of the 0.618-0.767 strip) and the user could not see them (R26:
+      // 'indicators not noticeable, front seems to have none'). Now the
+      // WHOLE strip per side is the segment: boundaries sit just inside the
+      // strips' inner edges (front 0.495 < 0.504, rear 0.605 < 0.618), so
+      // the full light guide flashes amber while indicating and restores
+      // ice/red exactly when off. Rear segment stays in tailMats so
+      // run/brake drive it.
+      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.003/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.495 : c.x <= -0.495) ? 'i' : null); if (segs && segs.i) regSeg(car, side, 'F', segs.i, iceHex, iceInt); }); });
+      LC.tail.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /emitter_ch1\.007/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.605 : c.x <= -0.605) ? 'i' : null); if (segs && segs.i) { tailMats.push(segs.i); regSeg(car, side, 'R', segs.i, 0xff1a08, LC.tailRun); } }); });
     } else if (def.id === 'silvia') {
       // front: the Type-X bumper combination lamps (material signals_typex_L,
       // amber-textured triangles in two clusters, natural gap |x| < 0.41) --
@@ -6756,27 +7051,23 @@ if (GXW && GX && FOOT) PCX = (function () {
       // so run/brake red drive is unchanged and amber overrides it while
       // indicating (same switchback bookkeeping as Dawn's rear segment).
       findLampMeshes(inner, null, /kouki/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => c.z <= -1.9 ? (c.x >= 0 ? 'L' : 'R') : null); if (segs) { if (segs.L) { tailMats.push(segs.L); regSeg(car, 'L', 'R', segs.L, 0xff1a08, LC.tailRun); } if (segs.R) { tailMats.push(segs.R); regSeg(car, 'R', 'R', segs.R, 0xff1a08, LC.tailRun); } } });
-      // itasha underglow: ONE real violet point light, restrained -- on only
-      // while this car is driven or being inspected.
-      const ug = new THREE.PointLight(0x7a4dff, 0, 3.8, 2); ug.position.set(0, 0.16, 0); wrap.add(ug); car._underglow = ug;
-      // R25 (user 2026-11-28 13:46): a full underbody glow RING around the
-      // sill line -- procedural rounded-rectangle band (inset ~8 cm from the
-      // body outline so it clears the wheel arches, standing 0.045-0.095 m
-      // off the ground), self-lit material (the lamp body itself). The
-      // centre point light above is recolored in sync every tick, so the
-      // pool on the ground is REAL light in the same colour -- never a
-      // ground decal. Pure code, no GLB change. Hue wheels slowly; in
-      // inspect it is driven by the light-show clock (see worldTick).
-      try { const hw = def.W / 2 - 0.08, hl = def.L / 2 - 0.08, cr = 0.30, pts = [];
-        const corner = (cx, cz, a0) => { for (let i = 0; i <= 6; i++) { const a = a0 + i / 6 * Math.PI / 2; pts.push([cx + Math.cos(a) * cr, cz + Math.sin(a) * cr]); } };
-        corner(hw - cr, hl - cr, 0); corner(-(hw - cr), hl - cr, Math.PI / 2); corner(-(hw - cr), -(hl - cr), Math.PI); corner(hw - cr, -(hl - cr), Math.PI * 1.5);
-        const n = pts.length, posArr = new Float32Array(n * 2 * 3), idxArr = [];
-        pts.forEach((p, i) => { posArr.set([p[0], 0.045, p[1]], i * 6); posArr.set([p[0], 0.095, p[1]], i * 6 + 3); });
-        for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = i * 2, b = i * 2 + 1, a2 = j * 2, b2 = j * 2 + 1; idxArr.push(a, a2, b, b, a2, b2); }
-        const gg = new THREE.BufferGeometry(); gg.setAttribute('position', new THREE.BufferAttribute(posArr, 3)); gg.setIndex(idxArr);
-        const gm = new THREE.MeshBasicMaterial({ color: 0x7a4dff, side: THREE.DoubleSide });
-        const ring = new THREE.Mesh(gg, gm); ring.visible = false; wrap.add(ring);
-        car._glowRing = ring; car._glowHue = 0.78;
+      // R27 underglow (Quick C+D plan, adjudicated): the R25 emissive sill
+      // RING is deleted outright -- any visible emissive geometry hugging
+      // the body reads as an outline, never as light (user: "这光效还不如
+      // 电摩"). The pool is a GROUND quad (shared radial-gradient texture,
+      // additive, alpha -> 0 at the rim, 1.5x car length x 2.0x car width)
+      // + ONE weak real PointLight (distance 0.8x car length, decay 2)
+      // kissing the body's lower edges. Colours HSL-synced; the hue rate
+      // is the bike's own underglow cycle (0.12/s -- see bikeTick glowMat).
+      // A second quad with a wedge fan texture is the inspect-only sweep
+      // layer, rotating INSIDE the pool. On while driving/inspected only.
+      const ug = new THREE.PointLight(0x7a4dff, 0, def.L * 0.8, 2); ug.position.set(0, 0.10, 0); wrap.add(ug); car._underglow = ug;
+      try { const pg = new THREE.PlaneGeometry(def.W * 2.0, def.L * 1.5); pg.rotateX(-Math.PI / 2);
+        const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: ugPoolTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7a4dff, opacity: 0 }));
+        pool.position.y = 0.015; pool.renderOrder = 2; pool.visible = false; wrap.add(pool); car._ugPool = pool;
+        const wg = new THREE.PlaneGeometry(def.W * 1.9, def.L * 1.45); wg.rotateX(-Math.PI / 2);
+        const swp = new THREE.Mesh(wg, new THREE.MeshBasicMaterial({ map: ugWedgeTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, color: 0x7a4dff, opacity: 0 }));
+        swp.position.y = 0.021; swp.renderOrder = 3; swp.visible = false; wrap.add(swp); car._ugSweep = swp;
       } catch (e) {}
     }
     if (def.id === 'wraith' || def.id === 'dawn') {
@@ -6786,7 +7077,7 @@ if (GXW && GX && FOOT) PCX = (function () {
       [-1, 1].forEach(s => { const sp = new THREE.SpotLight(0xffd9a0, 0, 7, 0.62, 1, 2); sp.position.set(s * (def.W / 2 + 0.12), 1.05, 0.15); const tg = new THREE.Object3D(); tg.position.set(s * (def.W / 2 + 1.5), 0, 0.15); wrap.add(tg); sp.target = tg; wrap.add(sp); car._welcome.push(sp); });
     }
     if (diag[def.id]) diag[def.id].ind = { LF: car._ind.L.F.length, LR: car._ind.L.R.length, RF: car._ind.R.F.length, RR: car._ind.R.R.length, headMats: headMats.map(m => m.name), tailMats: tailMats.map(m => m.name) };
-    car.lampTick = brk => { car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const hz = car._seqActive ? 0 : (car._haz ? (car._hazLevel || 0) * 3.4 : 0); const v = Math.max(base, hz); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); tailCMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); }; // tailC at full value: the centre bar is part of one uniform full-width tail band
+    car.lampTick = brk => { if (car === F.veh || car._insp) tailPtRecentre(car); car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const hz = car._seqActive ? 0 : (car._haz ? (car._hazLevel || 0) * 3.4 : 0); const v = Math.max(base, hz); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); tailCMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); }; // tailC at full value: the centre bar is part of one uniform full-width tail band
     car.lampTick(0);
     if (diag[def.id]) diag[def.id].lamps = { head: heads.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]), tail: tails.map(p => [+p.x.toFixed(2), +p.y.toFixed(2), +p.z.toFixed(2)]), tailMats: tailMats.length, headMats: headMats.length };
   }
@@ -6824,6 +7115,15 @@ if (GXW && GX && FOOT) PCX = (function () {
     // SF90 lamp nodes: brake / tail / DRL emissives follow the drive state
     const lampMats = names => { const s = new Set(); names.forEach(nm => { const o = inner.getObjectByName(nm); if (o) o.traverse(m => { if (m.isMesh && m.material && !Array.isArray(m.material) && m.material.isMeshStandardMaterial) { let mm = m.material; if (!mm.userData._pcClone) { mm = mm.clone(); mm.userData._pcClone = 1; m.material = mm; } s.add(mm); } }); }); return [...s]; };
     if (def.groupLamps) setupGroupLamps(car, def, inner, wrap); else if (def.realLamps) setupRealLamps(car, def, inner, wrap);
+    if (def.id === 'dawn') { // R26: rear-wheel materials made independent clones.
+      // The user sees the Dawn's rear tyres flicker white/black while driving.
+      // Lamp collects clone per lamp mesh, but the wheel meshes kept the GLB's
+      // shared material instances -- any present or future writer reaching a
+      // shared instance would move the tyres too. Clone per rear-wheel mesh
+      // at build time so no lamp tick can ever write a material a rear wheel
+      // still uses (acceptance: emissive/color constant across a turn+brake
+      // cycle, sampled in-game).
+      ['Wheel_RL', 'Wheel_RR', 'Cap_RL', 'Cap_RR'].forEach(nm => { const o = wrap.getObjectByName(nm); if (!o) return; o.traverse(m => { if (!m.isMesh || !m.material) return; if (Array.isArray(m.material)) m.material = m.material.map(x => { const cl = x.clone(); cl.userData._wheelIndep = 1; return cl; }); else if (!m.material.userData._wheelIndep) { const cl = m.material.clone(); cl.userData._wheelIndep = 1; m.material = cl; } }); }); }
     const tail = (def.realLamps || def.groupLamps) ? [] : lampMats(['taillight_L', 'taillight_R']), brake = (def.realLamps || def.groupLamps) ? [] : lampMats(['brake_L', 'brake_R']), drl = (def.realLamps || def.groupLamps) ? [] : lampMats(['drl_L', 'drl_R']);
     if (tail.length || brake.length) { tail.forEach(m => { if (m.emissive && m.emissive.getHex() === 0) m.emissive.setHex(0xff1a08); }); brake.forEach(m => { if (m.emissive && m.emissive.getHex() === 0) m.emissive.setHex(0xff2008); });
       drl.forEach(m => { if (m.emissive && m.emissive.getHex() === 0) m.emissive.setHex(0xdfe8ff); m.emissiveIntensity = M.night ? 1.5 : 1.0; });
@@ -6931,16 +7231,16 @@ if (GXW && GX && FOOT) PCX = (function () {
         }
         if (c._haz) { c._hazT = (c._hazT || 0) + dt; c._hazLevel = (c._hazT % 0.625) < 0.34 ? 1 : 0; }
         else if (c._hazLevel) { c._hazLevel = 0; if (c.lampTick) c.lampTick(c._brk || 0); }
-        // Silvia underglow / Rolls welcome pools / light-show beam finale
-        if (c._underglow || c._glowRing) { const act = F.veh === c || (INSP.on && INSP.cars.indexOf(c) >= 0);
-          if (c._underglow) c._underglow.intensity = act ? 3 : 0;
-          if (c._glowRing) { c._glowRing.visible = act;
-            if (act) { // hue wheel: slow continuous cycle while driving
-              // (~33 s/rev, restrained); in inspect the hue is driven by the
-              // show clock INSP.t so the ring breathes with the light show.
-              let hue; if (INSP.on && INSP.cars.indexOf(c) >= 0) hue = (INSP.t * 0.05) % 1; else hue = ((c._glowHue || 0.78) + dt * 0.03) % 1; c._glowHue = hue;
-              c._glowRing.material.color.setHSL(hue, 0.9, 0.55).multiplyScalar(1.7);
-              if (c._underglow) c._underglow.color.setHSL(hue, 0.9, 0.6); } } }
+        // Silvia underglow (R27 Quick C+D) / Rolls welcome pools / light-show beam finale
+        if (c._underglow || c._ugPool) { const act = F.veh === c || (INSP.on && INSP.cars.indexOf(c) >= 0); const insp = INSP.on && INSP.cars.indexOf(c) >= 0;
+          // hue rate = the bike's own underglow cycle (0.12/s, ~8.3 s/rev --
+          // bikeTick glowMat/glowLight), one shared wheel for pool + light.
+          c._ugHue = ((c._ugHue || 0.78) + dt * 0.12) % 1;
+          if (c._ugPool) { c._ugPool.visible = act; if (act) { c._ugPool.material.color.setHSL(c._ugHue, 0.9, 0.55); c._ugPool.material.opacity = M.night ? 0.8 : 0.45; } }
+          if (c._underglow) { c._underglow.intensity = act ? (M.night ? 3.4 : 2.2) : 0; if (act) c._underglow.color.setHSL(c._ugHue, 0.9, 0.6); }
+          // inspect-only sweep: a wedge fan rotating INSIDE the ground pool
+          // (~2.5 s/rev) -- the flow lives in the light pool, never on the body.
+          if (c._ugSweep) { c._ugSweep.visible = insp; if (insp) { c._ugSweep.rotation.y -= dt * (Math.PI * 2 / 2.5); c._ugSweep.material.color.setHSL(c._ugHue, 0.9, 0.6); c._ugSweep.material.opacity = 0.5; } } }
         if (c._welcome) { const won = INSP.on && INSP.cars.indexOf(c) >= 0; c._welcome.forEach(s => { s.intensity = won ? 55 : 0; }); }
         if (c._showFinale && c._spots) c._spots.forEach(s => { s.intensity = M.night ? 1250 : 1900; });
         // M4 beam show (R25 timeline: write "M" -> hold -> sweep open):
@@ -7021,17 +7321,38 @@ if (GXW && GX && FOOT) PCX = (function () {
       const h3 = document.createElement('h3'); h3.textContent = '天气 · 昼夜 · 车辆';
       const row1 = document.createElement('div'); row1.className = 'row';
       rainBtn = document.createElement('button'); rainBtn.className = 'opt'; rainBtn.id = 'bRain'; rainBtn.addEventListener('click', () => setRain(!RAIN.on)); row1.appendChild(rainBtn);
-      const dnBtn = document.createElement('button'); dnBtn.className = 'opt'; dnBtn.innerHTML = (M.night ? '🌙 现在是夜晚' : '☀️ 现在是白天') + '<small>点按切换昼 / 夜（重载续位）</small>'; dnBtn.addEventListener('click', () => { const b = document.getElementById('bDN'); if (b) b.click(); }); row1.appendChild(dnBtn);
-      const taskBtn = document.createElement('button'); taskBtn.className = 'opt'; taskBtn.innerHTML = '📋 任务' + '<small>接任务 · 赏金列表（原左列按钮已收进菜单）</small>'; taskBtn.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); const b = document.getElementById('bTask'); if (b) b.click(); }); row1.appendChild(taskBtn); // R25 HUD (user 2026-11-28 14:04): task entry lives in this menu now; it clicks the hidden #bTask so the mission list flow is byte-identical.
+      const dnBtn = document.createElement('button'); dnBtn.className = 'opt tgrow'; dnBtn.innerHTML = '<span class="tx"><b>' + (M.night ? '夜晚' : '白天') + '</b><small>点按切换昼 / 夜（重载续位）</small></span><span class="tg' + (M.night ? ' on' : '') + '"><i></i></span>'; dnBtn.addEventListener('click', () => { const b = document.getElementById('bDN'); if (b) b.click(); }); row1.appendChild(dnBtn);
+      const taskBtn = document.createElement('button'); taskBtn.className = 'opt primary'; taskBtn.innerHTML = '📋 任务' + '<small>接任务 · 赏金列表（原左列按钮已收进菜单）</small>'; taskBtn.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); const b = document.getElementById('bTask'); if (b) b.click(); }); row1.appendChild(taskBtn); // R25 HUD (user 2026-11-28 14:04): task entry lives in this menu now; it clicks the hidden #bTask so the mission list flow is byte-identical.
       const row2 = document.createElement('div'); row2.className = 'row';
       [{ id: 'bike', name: '🏍 电摩 X5', sub: '默认座驾' }].concat(DEFS.map(d => ({ id: d.id, name: d.name, sub: d.sub }))).forEach(v => { const b = document.createElement('button'); b.className = 'opt'; b.dataset.pc = v.id; b.innerHTML = v.name + '<small>' + v.sub + '</small>'; b.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); switchTo(v.id); }); row2.appendChild(b); vehBtns.push(b); });
       [h3, row1, row2].forEach(n => cardEl.insertBefore(n, anchor)); refreshRain(); refreshVeh();
-      // easter egg (user request): a tiny quiet egg in the corner of the settings card -- tap for +10000 coins, repeatable
-      const eggRow = document.createElement('div'); eggRow.style.cssText = 'text-align:right;margin-top:2px';
-      const egg = document.createElement('span'); egg.id = 'gxEgg'; egg.textContent = '🥚';
-      egg.style.cssText = 'font-size:13px;opacity:.45;cursor:pointer;display:inline-block;user-select:none;-webkit-user-select:none';
-      egg.addEventListener('click', () => { const gx = (window.__g && window.__g.GX) || (typeof GX !== 'undefined' ? GX : null); if (!gx) return; gx.addCash(10000); gx.popup('获取1万金币', '#ffd54a'); egg.style.opacity = 1; if (egg.animate) egg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-16deg)' }, { transform: 'rotate(13deg) scale(1.3)' }, { transform: 'rotate(0deg)' }], { duration: 380 }); setTimeout(() => { egg.style.opacity = .45; }, 450); });
+      // easter egg (user request): +10000 coins per tap, repeatable. R27 panel
+      // redesign (GPT adjudication): rendered as the panel's secondary button
+      // (#222930, 46px) instead of the old tiny corner glyph; behaviour --
+      // addCash(10000) + popup + wiggle -- is byte-identical.
+      const eggRow = document.createElement('div'); eggRow.style.cssText = 'margin-top:8px';
+      const egg = document.createElement('button'); egg.id = 'gxEgg'; egg.type = 'button';
+      egg.innerHTML = '🥚 彩蛋<span style="margin-left:auto;color:#A5ADB4;font-size:13px;font-weight:500">+¥10,000</span>';
+      egg.style.cssText = 'width:100%;height:46px;display:flex;align-items:center;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.07);background:#222930;color:#F0EEE8;font-size:15px;font-weight:500;cursor:pointer;user-select:none;-webkit-user-select:none';
+      egg.addEventListener('click', () => { const gx = (window.__g && window.__g.GX) || (typeof GX !== 'undefined' ? GX : null); if (!gx) return; gx.addCash(10000); gx.popup('获取1万金币', '#ffd54a'); if (egg.animate) egg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-2deg)' }, { transform: 'rotate(2deg) scale(1.03)' }, { transform: 'rotate(0deg)' }], { duration: 380 }); });
       eggRow.appendChild(egg); cardEl.insertBefore(eggRow, anchor);
+    } }
+  { // R27 清空面板 (user 2026-11-28): a settings toggle that hides EVERY HUD
+    // element except the 设置 button itself (and this panel) -- clean
+    // screenshots / scenery. Persisted like the other settings (moto_*).
+    const cardEl2 = document.querySelector('#menu .card'), anchor2 = document.getElementById('mClose');
+    if (cardEl2 && anchor2) {
+      const gt = document.createElement('div'); gt.className = 'gtitle'; gt.textContent = '画面';
+      const row = document.createElement('div'); row.className = 'mrow'; row.id = 'uiClearRow';
+      row.innerHTML = '<span class="tx"><b>清空面板</b><small id="uiClearSub">隐藏所有按钮和 HUD，只留设置按钮</small></span><span class="tg" id="uiClearTg"><i></i></span>';
+      cardEl2.insertBefore(gt, anchor2); cardEl2.insertBefore(row, anchor2);
+      const applyUC = on => { document.body.classList.toggle('ui-clear', on); const tg = document.getElementById('uiClearTg'); if (tg) tg.classList.toggle('on', on); const sub = document.getElementById('uiClearSub'); if (sub) sub.textContent = on ? '界面已隐藏，仅保留设置按钮' : '隐藏所有按钮和 HUD，只留设置按钮'; };
+      let ucOn = lsGet('moto_uiclear') === '1'; applyUC(ucOn);
+      row.addEventListener('click', () => { ucOn = !ucOn; lsSet('moto_uiclear', ucOn ? '1' : '0'); applyUC(ucOn); });
+      // group order per the design adjudication: help + credits are the
+      // small print at the very bottom of the card, below every control.
+      const hp = document.getElementById('help'), cr = document.getElementById('credit');
+      if (hp) cardEl2.appendChild(hp); if (cr) cardEl2.appendChild(cr);
     } }
   // R22B bike indicator scan: the amber signal boxes share one MeshBasicMaterial
   // across every skin, so the player's bike gets per-mesh clones split by side
@@ -7053,28 +7374,12 @@ if (GXW && GX && FOOT) PCX = (function () {
   // ever moved. While driving, throttle/brake still exits inspect.
   const INSP = { on: false, car: null, cars: [], t: 0 };
   const inspBtn = document.createElement('button'); inspBtn.className = 'top'; inspBtn.id = 'bInspect'; inspBtn.innerHTML = '🔍<span class="lbl"> 检视</span>';
-  inspBtn.style.cssText = 'right:calc(112px + env(safe-area-inset-right))';
   document.body.appendChild(inspBtn);
-  { // HOTFIX 2026-11-28: #fEnter (exit button) and #bInspect shipped on the exact same
-    // slot (right:112, top:12) and rendered spliced together (user phone report). Per the
-    // user's instruction the exit button moves beside the settings button (#bMenu,
-    // top-left): anchor it to bMenu's live width; on a screen too narrow for the row,
-    // drop it to a second row under bMenu and shift the minimap/task button down once.
-    const fe = document.getElementById('fEnter'), bm = document.getElementById('bMenu');
-    const placeFE = () => { if (!fe || !bm || fe.dataset.row2) return;
-      fe.style.right = 'auto'; fe.style.left = (bm.offsetLeft + bm.offsetWidth + 8) + 'px';
-      const a = fe.getBoundingClientRect(), b = inspBtn.getBoundingClientRect();
-      if (a.width && b.width && a.right > b.left - 8) { fe.dataset.row2 = '1';
-        fe.style.left = bm.offsetLeft + 'px'; fe.style.top = 'calc(60px + env(safe-area-inset-top))';
-        const mm = document.getElementById('gxMini'), bt = document.getElementById('bTask');
-        if (mm) mm.style.top = (parseFloat(getComputedStyle(mm).top) + 48) + 'px';
-        if (bt) bt.style.top = (parseFloat(getComputedStyle(bt).top) + 48) + 'px';
-        // R25 HUD: the left column grew (portrait speedo now sits under the
-        // minimap), so the row-2 fallback must shift the whole column, not
-        // just the minimap -- dash only when it is top-anchored (portrait).
-        for (const id of ['dash', 'fHud', 'gxMis']) { const n = document.getElementById(id); if (!n) continue; const t = getComputedStyle(n).top; if (t && t !== 'auto') n.style.top = (parseFloat(t) + 48) + 'px'; } } };
-    placeFE(); addEventListener('resize', placeFE); if (window.ResizeObserver && bm) new ResizeObserver(placeFE).observe(bm); }
-  const inspCss = document.createElement('style'); inspCss.textContent = '#bInspect.on{background:rgba(255,180,40,.55);border-color:#ffb428}@media (max-width:640px) and (orientation:portrait){#bInspect{right:calc(110px + env(safe-area-inset-right));width:44px;padding:0;justify-content:center}}';
+  // R27 (user 2026-11-28 20:07): #fEnter is FIXED in the top row between the
+  // 设置 button and the right cluster (pure CSS in the FOOT stylesheet) --
+  // the 2026-11-28 hotfix's dynamic anchor + row-2 fallback (placeFE) is
+  // deleted; nothing moves it at runtime any more.
+  const inspCss = document.createElement('style'); inspCss.textContent = '#bInspect.on{background:rgba(46,125,91,.55);border-color:rgba(46,125,91,.9)}';
   document.head.appendChild(inspCss);
   function gxPop(t, c) { const gx = window.__g && window.__g.GX; if (gx && gx.popup) gx.popup(t, c || '#ffd54a'); }
   function setInspect(on) {
