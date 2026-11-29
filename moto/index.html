@@ -7162,6 +7162,41 @@ if (GXW && GX && FOOT) PCX = (function () {
       let tailDone = false;
       inner.traverse(o => { if (tailDone || !o.isMesh || Array.isArray(o.material) || !o.material || !/glass\.018/.test(o.material.name || '') || (o.name || '').indexOf('_seg') >= 0) return; const segs = splitMeshSegs(o, inner, c => c.x >= 0.45 ? 'L' : (c.x <= -0.45 ? 'R' : null)); if (segs) { tailDone = true; if (segs.L) regSeg(car, 'L', 'R', segs.L, segs.L.emissive.getHex(), segs.L.emissiveIntensity); if (segs.R) regSeg(car, 'R', 'R', segs.R, segs.R.emissive.getHex(), segs.R.emissiveIntensity); if (diag[def.id]) diag[def.id].indTail = { L: !!segs.L, R: !!segs.R }; } });
     }
+    // ---- R36 front indicators (user 2026-11-29 15:21, phone verdict
+    // on fix1132: front indicators STILL invisible on both Rolls) ----
+    // R35 made the front segments render at all (DoubleSide vs the
+    // flipped winding), but their carriers are too weak to read on a
+    // phone: the Wraith's segment is the glass.008 shell corner at
+    // alpha 0.25 (its amber is diluted ~4x over the bright lamp
+    // interior) and Dawn's is the 0.13 x 0.03 m emitter strip alone.
+    // The fleet's phone-proven carriers (Dawn rear segment, Silvia's
+    // whole tail group, M4's tertiles) share one trait: an OPAQUE
+    // emissive surface of real area. Both Rolls' headlamps have one
+    // underneath: the chrome reflector housing (Wraith: the prim
+    // spanning the whole lamp face, 2,995 tris/side; Dawn: chrome.002
+    // + the rad_ch2_metal liner). Partition each housing's OUTER
+    // corner into the front segment with a 1:1 material clone (base =
+    // the housing's own emissive, black): at rest the corner is
+    // pixel-identical chrome, while indicating it is a full-strength
+    // opaque amber block of Dawn-rear magnitude. The R35 carriers
+    // stay registered underneath (shell-corner wash on the Wraith,
+    // DRL strip switchback on Dawn).
+    if (def.id === 'wraith' || def.id === 'dawn') {
+      const cut = def.id === 'wraith' ? 0.65 : 0.63;
+      const housingRe = def.id === 'wraith' ? /chrome/ : /chrome|rad_ch2_metal/;
+      LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, housingRe).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= cut : c.x <= -cut) ? 'i' : null); if (segs && segs.i) { segs.i.side = THREE.DoubleSide; regSeg(car, side, 'F', segs.i, segs.i.emissive.getHex(), segs.i.emissiveIntensity); if (diag[def.id]) { diag[def.id].indHousing = diag[def.id].indHousing || {}; diag[def.id].indHousing[side] = (diag[def.id].indHousing[side] || 0) + 1; } } }); });
+      // Wraith only: the housing corner glows BEHIND the glass.005
+      // light-guide insert (alpha 0.25) and the shell (0.25) -- two
+      // pale blends wash out roughly half its amber before it reaches
+      // the screen (bench crops: a faint warm tint, not a readable
+      // indicator). So the insert's own outer corner becomes a segment
+      // too, on an OPAQUE clone of the insert material: the emissive
+      // then sits in the FRONT layer at full strength. Base = the
+      // insert's ice DRL values (it is a headMats member), restored
+      // exactly by the driver like Dawn's switchback strip; the rest
+      // of the insert keeps its translucent DRL material untouched.
+      if (def.id === 'wraith') LC.head.forEach((nm, si) => { const side = si === 0 ? 'L' : 'R'; findLampMeshes(inner, nm, /glass\.005/).forEach(mesh => { const segs = splitMeshSegs(mesh, inner, c => (side === 'L' ? c.x >= 0.62 : c.x <= -0.62) ? 'i' : null); if (segs && segs.i) { segs.i.side = THREE.DoubleSide; segs.i.transparent = false; segs.i.opacity = 1; segs.i.depthWrite = true; regSeg(car, side, 'F', segs.i, iceHex, iceInt); if (diag[def.id]) { diag[def.id].indGuide = diag[def.id].indGuide || {}; diag[def.id].indGuide[side] = (diag[def.id].indGuide[side] || 0) + 1; } } }); });
+    }
     if (diag[def.id]) diag[def.id].ind = { LF: car._ind.L.F.length, LR: car._ind.L.R.length, RF: car._ind.R.F.length, RR: car._ind.R.R.length, headMats: headMats.map(m => m.name), tailMats: tailMats.map(m => m.name) };
     car.lampTick = brk => { if (car === F.veh || car._insp) tailPtRecentre(car); car._brk = brk ? 1 : 0; const base = brk ? LC.tailBrake : LC.tailRun; const hz = car._seqActive ? 0 : (car._haz ? (car._hazLevel || 0) * 3.4 : 0); const v = Math.max(base, hz); tailMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); tailCMats.forEach(m => { m.emissiveIntensity = Math.max(v, (car._seqMap && car._seqMap.get(m)) || 0); }); }; // tailC at full value: the centre bar is part of one uniform full-width tail band
     car.lampTick(0);
