@@ -105,7 +105,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
 (function () {
   var LIST = ["gx/emb/ap1.js", "gx/emb/ap2.js", "gx/emb/ap3.js", "gx/emb/mf1.js", "gx/emb/mf2.js", "gx/emb/mf3.js", "gx/emb/mf4.js", "gx/emb/le1.js", "gx/emb/le2.js", "gx/emb/le3.js", "gx/emb/bt1.js", "gx/emb/ws1.js", "gx/emb/ws2.js", "gx/emb/wn1.js", "gx/emb/sd1.js", "gx/emb/sd2.js", "gx/emb/sw1.js", "gx/emb/wd1.js", "gx/emb/cm1.js", "gx/emb/cm2.js", "gx/emb/cm3.js", "gx/emb/cm4.js", "gx/emb/cm5.js", "gx/emb/cm6.js", "gx/emb/cm7.js", "gx/emb/cm8.js", "gx/emb/cm9.js", "gx/emb/cm10.js", "gx/emb/cm11.js", "gx/emb/cm12.js", "gx/emb/cm13.js", "gx/emb/cm14.js", "gx/emb/cm15.js", "gx/emb/al1.js", "gx/emb/al2.js", "gx/emb/al3.js", "gx/emb/al4.js", "gx/emb/al5.js", "gx/emb/al6.js", "gx/emb/al7.js", "gx/emb/al8.js", "gx/emb/al9.js", "gx/emb/al10.js", "gx/emb/al11.js", "gx/emb/al12.js", "gx/emb/al13.js", "gx/emb/al14.js", "gx/emb/al15.js", "gx/emb/al16.js", "gx/emb/al17.js", "gx/emb/al18.js", "gx/emb/ar1.js", "gx/emb/ar2.js", "gx/emb/ar3.js", "gx/emb/ar4.js", "gx/emb/ar5.js", "gx/emb/ar6.js", "gx/emb/ar7.js", "gx/emb/ar8.js", "gx/emb/ar9.js", "gx/emb/ar10.js", "gx/emb/ar11.js", "gx/emb/ar12.js", "gx/emb/ar13.js", "gx/emb/ar14.js", "gx/emb/ar15.js", "gx/emb/ar16.js", "gx/emb/ar17.js", "gx/emb/ar18.js", "gx/emb/ar19.js", "gx/emb/ar20.js", "gx/emb/ar21.js", "gx/emb/ar22.js", "gx/emb/ar23.js", "gx/emb/ar24.js", "gx/emb/ar25.js", "gx/emb/ar26.js", "gx/emb/ar27.js", "gx/emb/ar28.js", "gx/emb/ar29.js", "gx/emb/ar30.js", "gx/emb/ad1.js", "gx/emb/ad2.js", "gx/emb/ad3.js", "gx/emb/ad4.js", "gx/emb/ad5.js", "gx/emb/ad6.js", "gx/emb/ad7.js", "gx/emb/ad8.js", "gx/emb/ad9.js", "gx/emb/ad10.js", "gx/emb/ad11.js", "gx/emb/ad12.js", "gx/emb/ad13.js", "gx/emb/ad14.js", "gx/emb/bb1.js", "gx/emb/bb2.js", "gx/emb/bb3.js", "gx/emb/bb4.js", "gx/emb/bb5.js", "gx/emb/bb6.js", "gx/emb/bb7.js", "gx/emb/bb8.js", "gx/emb/an1.js", "gx/emb/an2.js", "gx/emb/an3.js", "gx/emb/an4.js", "gx/emb/an5.js", "gx/emb/an6.js", "gx/emb/an7.js", "gx/emb/an8.js", "gx/emb/an9.js", "gx/emb/an10.js", "gx/emb/an11.js", "gx/emb/an12.js", "gx/emb/an13.js", "gx/emb/an14.js", "gx/emb/an15.js", "gx/emb/an16.js", "gx/emb/an17.js", "gx/emb/an18.js", "gx/emb/an19.js", "gx/emb/an20.js", "gx/emb/an21.js", "gx/emb/an22.js", "gx/emb/an23.js", "gx/emb/an24.js", "gx/emb/an25.js", "gx/emb/an26.js", "gx/emb/c41.js", "gx/emb/c42.js", "gx/emb/c43.js", "gx/emb/c44.js", "gx/emb/c45.js", "gx/emb/c46.js", "gx/emb/c47.js", "gx/emb/c48.js", "gx/emb/c49.js", "gx/emb/c410.js", "gx/emb/c411.js", "gx/emb/c412.js", "gx/emb/c413.js", "gx/emb/c414.js", "gx/emb/c415.js", "gx/emb/c416.js", "gx/emb/dw1.js", "gx/emb/dw2.js", "gx/emb/dw3.js", "gx/emb/dw4.js", "gx/emb/dw5.js", "gx/emb/dw6.js", "gx/emb/dw7.js", "gx/emb/dw8.js", "gx/emb/dw9.js", "gx/emb/dw10.js", "gx/emb/dw11.js", "gx/emb/sp1.js", "gx/emb/sp2.js", "gx/emb/sp3.js", "gx/emb/sp4.js", "gx/emb/sp5.js", "gx/emb/sp6.js", "gx/emb/sp7.js", "gx/emb/s31.js", "gx/emb/s32.js", "gx/emb/s33.js", "gx/emb/s34.js", "gx/emb/s35.js", "gx/emb/s36.js", "gx/emb/s37.js", "gx/emb/s21.js", "gx/emb/s22.js", "gx/emb/s23.js", "gx/emb/s24.js", "gx/emb/s25.js", "gx/emb/s26.js", "gx/emb/s27.js", "gx/emb/el1.js", "gx/emb/el2.js", "gx/emb/el3.js", "gx/emb/el4.js", "gx/emb/el5.js", "gx/emb/el6.js", "gx/emb/el7.js", "gx/emb/el8.js", "gx/emb/el9.js", "gx/emb/el10.js", "gx/emb/el11.js", "gx/emb/el12.js", "gx/emb/el13.js", "gx/emb/el14.js", "gx/emb/el15.js", "gx/emb/el16.js", "gx/emb/el17.js", "gx/emb/el18.js", "gx/emb/el19.js", "gx/emb/ky1.js", "gx/emb/ky2.js", "gx/emb/ky3.js", "gx/emb/ky4.js", "gx/emb/ky5.js", "gx/emb/ky6.js", "gx/emb/ky7.js", "gx/emb/ky8.js", "gx/emb/ky9.js", "gx/emb/ky10.js", "gx/emb/ky11.js", "gx/emb/bk1.js", "gx/emb/bk2.js", "gx/emb/bk3.js", "gx/emb/bk4.js", "gx/emb/bk5.js", "gx/emb/bk6.js", "gx/emb/bk7.js", "gx/emb/bk8.js", "gx/emb/bk9.js", "gx/emb/bk10.js", "gx/emb/bk11.js", "gx/emb/bk12.js", "gx/emb/bk13.js", "gx/emb/bk14.js", "gx/emb/bk15.js", "gx/emb/bk16.js", "gx/emb/bk17.js", "gx/emb/bk18.js", "gx/emb/bk19.js", "gx/emb/bk20.js", "gx/emb/bk21.js", "gx/emb/bk22.js", "gx/emb/bk23.js", "gx/emb/bk24.js", "gx/emb/bk25.js", "gx/emb/kbc1.js", "gx/emb/kbc2.js", "gx/emb/kbs1.js", "gx/emb/kbs2.js", "gx/emb/kbs3.js", "gx/emb/kbs4.js", "gx/emb/kbh1.js", "gx/emb/kbo1.js", "gx/emb/kbo2.js", "gx/emb/ksp1.js", "gx/emb/ksq1.js", "gx/emb/kdj1.js", "gx/emb/kdj2.js", "gx/emb/kdj3.js", "gx/emb/kdj4.js", "gx/emb/ktr1.js", "gx/emb/kl11.js", "gx/emb/kl21.js", "gx/emb/kvd1.js", "gx/emb/kvs1.js", "gx/emb/kvt1.js", "gx/emb/kvt2.js", "gx/emb/kvc1.js", "gx/emb/kvh1.js", "gx/emb/kvb1.js", "gx/emb/kdf1.js", "gx/emb/kpo1.js", "gx/emb/kdb1.js", "gx/emb/kne1.js", "gx/emb/kne2.js", "gx/emb/kne3.js", "gx/emb/kcn1.js", "gx/emb/kcn2.js", "gx/emb/kch1.js", "gx/emb/kch2.js", "gx/emb/kch3.js", "gx/emb/kpl1.js", "gx/emb/kpl2.js", "gx/emb/kef1.js", "gx/emb/kef2.js", "gx/emb/kef3.js", "gx/emb/kef4.js", "gx/emb/kef5.js", "gx/emb/kac1.js", "gx/emb/klc1.js", "gx/emb/klc2.js", "gx/emb/tw1.js", "gx/emb/tw2.js", "gx/emb/tw3.js", "gx/emb/tw4.js", "gx/emb/tw5.js", "gx/emb/tw6.js", "gx/emb/tw7.js", "gx/emb/tw8.js", "gx/emb/tw9.js", "gx/emb/tw10.js", "gx/emb/tw11.js", "gx/emb/tw12.js", "gx/emb/tw13.js", "gx/emb/tw14.js", "gx/emb/tw15.js", "gx/emb/tw16.js", "gx/emb/tw17.js", "gx/emb/tw18.js", "gx/emb/tw19.js", "gx/emb/rm1.js", "gx/emb/rm2.js", "gx/emb/pt1.js", "gx/emb/pt2.js", "gx/emb/pt3.js", "gx/emb/pt4.js", "gx/emb/pt5.js", "gx/emb/pt6.js", "gx/emb/pt7.js", "gx/emb/pt8.js", "gx/emb/pt9.js", "gx/emb/pt10.js", "gx/emb/pt11.js", "gx/emb/pt12.js", "gx/emb/pt13.js", "gx/emb/pt14.js", "gx/emb/pt15.js", "gx/emb/pt16.js", "gx/emb/pt17.js", "gx/emb/pt18.js", "gx/emb/pt19.js", "gx/emb/pt20.js", "gx/emb/su1.js", "gx/emb/su2.js", "gx/emb/su3.js", "gx/emb/su4.js", "gx/emb/su5.js", "gx/emb/su6.js", "gx/emb/su7.js", "gx/emb/su8.js", "gx/emb/su9.js"];
   var TOTAL = LIST.length, TIMEOUT = 20000, PRE = 6;
-  var state = [], preloaded = {}, done = 0, nextIdx = 0, running = false, failTimeout = false;
+  var state = [], preloaded = {}, done = 0, nextIdx = 0, running = false, liveAtt = null;
   for (var i = 0; i < TOTAL; i++) state.push(0);
   var pctEl = document.getElementById('lpct'), cntEl = document.getElementById('lcnt'), barEl = document.getElementById('lbar');
   var errBox = document.getElementById('lerr'), errMsg = document.getElementById('lerrm'), retryBtn = document.getElementById('lretry');
@@ -122,10 +122,50 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
       setTimeout(f, 90);
     });
   }
-  function showErr(name, timedOut) {
-    if (errMsg) errMsg.textContent = '加载失败：' + name + (timedOut ? '（超时）' : '');
+  // ---- R38: network-resilient loading -----------------------------------
+  // A file that stalls (user switching networks mid-load) is retried in
+  // place with backoff, for up to RETRY_BUDGET of *visible* time. While the
+  // page is hidden nothing is requested at all: retries freeze, and the
+  // visible-time accounting means the budget never burns in the background.
+  // Completed files are never re-fetched (state[] only moves forward).
+  var RETRY_BUDGET = 180000;
+  var ldVis = !document.hidden, ldLatch = false, ldSoft = false;
+  function ldHidden() { return !ldVis || ldLatch || (ldSoft && !document.hasFocus()); }
+  document.addEventListener('visibilitychange', function () { ldVis = !document.hidden; });
+  addEventListener('pagehide', function () { ldLatch = true; });
+  addEventListener('pageshow', function () { ldLatch = false; });
+  addEventListener('blur', function () { ldSoft = true; });
+  addEventListener('focus', function () { ldSoft = false; });
+  function waitVisible() {
+    if (!ldHidden()) return Promise.resolve();
+    return new Promise(function (res) {
+      var iv = setInterval(function () { if (!ldHidden()) { clearInterval(iv); res(); } }, 200);
+    });
+  }
+  // Sleep that only counts time while the page is visible.
+  function visSleep(ms) {
+    return new Promise(function (res) {
+      if (ms <= 0) { res(); return; }
+      var acc = 0, last = Date.now();
+      var iv = setInterval(function () {
+        var now = Date.now();
+        if (!ldHidden()) acc += now - last;
+        last = now;
+        if (acc >= ms) { clearInterval(iv); res(); }
+      }, 100);
+    });
+  }
+  function showWait() {
+    if (errMsg) { errMsg.style.color = '#ffcf5a'; errMsg.textContent = '网络断了，正在自动重试…'; }
+    if (retryBtn) retryBtn.style.display = 'none';
     if (errBox) errBox.style.display = 'block';
     if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + TOTAL + ' 个文件';
+  }
+  function showGiveUp(name) {
+    if (errMsg) { errMsg.style.color = ''; errMsg.textContent = '网络仍未恢复：' + name; }
+    if (retryBtn) { retryBtn.textContent = '点击重试'; retryBtn.style.display = ''; }
+    if (errBox) errBox.style.display = 'block';
+    if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + TOTAL + ' 个文件 · 点「点击重试」从这里继续';
   }
   function hideErr() { if (errBox) errBox.style.display = 'none'; }
   // Warm the download cache for upcoming files (downloads only, nothing executes).
@@ -139,38 +179,58 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
   }
   // Strictly one file in flight: a successor is only inserted after its
   // predecessor has executed, so push-order and exactly-once both hold.
-  function loadOne(i) {
-    return new Promise(function (resolve) {
-      var s = document.createElement('script');
-      var settled = false;
-      var to = setTimeout(function () { finish('timeout'); }, TIMEOUT);
-      function finish(r) {
-        if (settled) return; settled = true; clearTimeout(to);
-        s.onload = s.onerror = null;
-        if (r !== 'ok') { try { s.remove(); } catch (e) {} }
-        resolve(r);
+  // One live element per file, ever. A removed <script> still executes when
+  // its response lands (bench-proven, exp_r38_slow), and the chunks are
+  // push() data -- a duplicate execution would corrupt the joined payload.
+  // So a stalled attempt is never abandoned: we keep waiting on the same
+  // element. Only an 'error' settle (the element never executed) earns a
+  // fresh element. TIMEOUT is now only the stall watchdog that switches the
+  // UI into waiting mode; it no longer kills the attempt.
+  function startAttempt(i) {
+    var att = { i: i, settled: null, stalled: false, el: null };
+    var s = document.createElement('script'); att.el = s;
+    var to = setTimeout(function () { att.stalled = true; }, TIMEOUT);
+    s.onload = function () { if (!att.settled) { att.settled = 'ok'; clearTimeout(to); } };
+    s.onerror = function () { if (!att.settled) { att.settled = 'error'; clearTimeout(to); try { s.remove(); } catch (e) {} } };
+    s.src = LIST[i];
+    document.head.appendChild(s);
+    return att;
+  }
+  // Load file i with in-place retries. Resolves true on success; false when
+  // RETRY_BUDGET of visible time is spent (the live attempt, if any, stays
+  // in liveAtt so a later resume keeps waiting on the same element).
+  async function loadFile(i) {
+    var budget = RETRY_BUDGET, delay = 1000;
+    while (true) {
+      await waitVisible();
+      if (!liveAtt || liveAtt.i !== i || liveAtt.settled === 'error') { liveAtt = null; warm(i); liveAtt = startAttempt(i); }
+      var att = liveAtt, troubled = att.stalled;
+      while (!att.settled) {
+        if (troubled) {
+          showWait();
+          budget -= 200;
+          if (budget <= 0) return false;
+        }
+        await visSleep(200);
+        if (att.stalled) troubled = true;
       }
-      s.onload = function () { finish('ok'); };
-      s.onerror = function () { finish('error'); };
-      s.src = LIST[i];
-      document.head.appendChild(s);
-    });
+      if (att.settled === 'ok') { liveAtt = null; return true; }
+      // 'error': the element never executed -- safe to retry with a fresh one.
+      liveAtt = null; showWait();
+      if (budget <= 0) return false;
+      var nap = Math.min(delay, budget);
+      await visSleep(nap); budget -= nap; delay = Math.min(delay * 2, 10000);
+    }
   }
   async function run() {
     if (running) return; running = true; hideErr();
     while (nextIdx < TOTAL) {
       if (state[nextIdx]) { nextIdx++; continue; }
-      warm(nextIdx);
-      var r = await loadOne(nextIdx);
-      if (r === 'ok') {
-        state[nextIdx] = 1; done++; nextIdx++; upd();
-        if (done % 4 === 0) await yieldFrame();
-      } else {
-        running = false;
-        failTimeout = (r === 'timeout');
-        showErr(LIST[nextIdx], failTimeout);
-        return;
-      }
+      var ok = await loadFile(nextIdx);
+      if (!ok) { running = false; showGiveUp(LIST[nextIdx]); return; }
+      hideErr();
+      state[nextIdx] = 1; done++; nextIdx++; upd();
+      if (done % 4 === 0) await yieldFrame();
     }
     running = false;
     window.__embDone = true;
@@ -184,9 +244,8 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     }
   }
   if (retryBtn) retryBtn.addEventListener('click', function () {
-    // A file that errored never executed: resume in place from it.
-    // A timed-out file may be in an unknown state: restart cleanly.
-    if (failTimeout) { location.reload(); return; }
+    // Resume in place, never reload: completed files stay loaded (state[]),
+    // and a still-pending attempt keeps its single live element (liveAtt).
     run();
   });
   upd();
@@ -4140,6 +4199,32 @@ function perfCast(ent, root, d) {
   for (const m of ent._castL) m.castShadow = !!want;
 }
 
+// ---------------- background: three stops (R38) ----------------
+// When the page goes to the background: (1) the single AudioContext is
+// suspended -- every sound in the game (engines, BGM, club, sfx) runs
+// through it, so nothing keeps droning; (2) frame() skips update/render,
+// so the world clock stops; (3) no new network requests -- frame-driven
+// lazy loads stop with the loop, and the sequential chunk loaders
+// (GXPOOL / PCX loadScriptSeq) gate every step on __waitVisible, so a
+// queued load freezes until the page returns. visibilitychange is the
+// primary signal; pagehide/blur latches cover browsers where it is
+// unreliable. Returning is automatic: audio resumes and the THREE.Clock
+// gap is flushed (frame() also clamps dt to 0.05), so the first visible
+// frame cannot lurch.
+const BG = { vis: !document.hidden, latch: false, soft: false, weSuspended: false, frames: 0,
+  get hidden() { return !this.vis || this.latch || (this.soft && !document.hasFocus()); } };
+const _bgWaiters = [];
+function _bgFlush() { if (BG.hidden) return; const w = _bgWaiters.splice(0, _bgWaiters.length); for (const f of w) f(); }
+function _bgPause() { if (AC && AC.state === 'running') { BG.weSuspended = true; try { AC.suspend(); } catch (e) {} } }
+function _bgResume() { try { clock.getDelta(); } catch (e) {} if (BG.weSuspended) { BG.weSuspended = false; if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} } } }
+document.addEventListener('visibilitychange', () => { BG.vis = !document.hidden; if (BG.hidden) _bgPause(); else _bgResume(); _bgFlush(); });
+addEventListener('pagehide', () => { BG.latch = true; _bgPause(); });
+addEventListener('pageshow', () => { BG.latch = false; if (!BG.hidden) _bgResume(); _bgFlush(); });
+addEventListener('blur', () => { BG.soft = true; _bgPause(); });
+addEventListener('focus', () => { BG.soft = false; if (!BG.hidden) _bgResume(); _bgFlush(); });
+window.__waitVisible = () => BG.hidden ? new Promise(res => _bgWaiters.push(res)) : Promise.resolve();
+window.__BG = BG;
+
 // ---------------- loop ----------------
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight); });
 loadMgr.onLoad = () => { const l = document.getElementById('loading'); if (l) { l.style.opacity = 0; setTimeout(() => l.remove(), 800); } window.__ready = true; };
@@ -4147,7 +4232,7 @@ if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoa
 let running = !CFG.paused;
 let _shF = 0;
 function render() { renderer.shadowMap.needsUpdate = (_shF++ % 2 === 0); if (composer) composer.render(); else renderer.render(scene, camera); } // PERF: shadow map refreshes every 2nd frame
-function frame() { if (!running) return; requestAnimationFrame(frame); const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); render(); }
+function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; render(); }
 // physics sub-steps: keep each step under ~1.5 m of travel so road/rail/traffic checks can't be skipped at 1000 km/h
 function subSteps(dt) { return Math.min(16, Math.max(2, Math.ceil(Math.abs(st.v) * dt / 1.5))); }
 drawDash(0, 100, '1D'); setGear(1);
@@ -6407,7 +6492,7 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
   const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ); scene.add(inner);
   let tableGrp = null, cueP = null, cueO = null, cuePRest = null;
   const balls = [];
-  function loadScriptSeq(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }; step(); }); }
+  function loadScriptSeq(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } window.__waitVisible().then(() => { const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }); }; step(); }); }
   function startLoad() {
     if (loadState !== 0) return; loadState = 1;
     const files = ['gx/emb/pl1.js', 'gx/emb/pl2.js', 'gx/emb/pl3.js', 'gx/emb/pl4.js', 'gx/emb/pp1.js'];
@@ -7744,7 +7829,7 @@ if (GXW && GX && FOOT) PCX = (function () {
   const loadEl = document.createElement('div'); loadEl.id = 'pcLoad'; loadEl.style.cssText = 'position:fixed;left:50%;top:calc(110px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(10,12,18,.78);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:8px 16px;color:#fff;font:700 13px/1.5 "PingFang SC",Arial,sans-serif;z-index:7;display:none;text-align:center;pointer-events:none';
   document.body.appendChild(loadEl);
   const loadingCars = {};
-  function loadScriptSeq(files, onP) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } const s = document.createElement('script'); s.onload = () => { i++; if (onP) onP(i, files.length); step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }; step(); }); }
+  function loadScriptSeq(files, onP) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } window.__waitVisible().then(() => { const s = document.createElement('script'); s.onload = () => { i++; if (onP) onP(i, files.length); step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }); }; step(); }); }
   function ensureCar(def) {
     if (cars[def.id]) return cars[def.id]._readyP ? cars[def.id]._readyP.then(() => cars[def.id]) : Promise.resolve(cars[def.id]);
     if (loadingCars[def.id]) return loadingCars[def.id];
