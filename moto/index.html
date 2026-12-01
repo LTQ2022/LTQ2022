@@ -1030,6 +1030,7 @@ function gxCityBuild(W) {
   // ---------- airport (east of the ring road) ----------
   gxAirport(W);
   gxClubBuilding(W); gxClubVenues(); // NEW standalone nightclub (1015,510) + its venues
+  gxPoolBuilding(W); // R37: standalone pool hall (-975,-159), real-model table site (GXPOOL plays it)
   // ---------- glTF props (grouped by model -> instanced) ----------
   const by = {}; GXPROPS.forEach(([slug, lod, t]) => { const k = slug + '|' + lod; (by[k] = by[k] || []).push(t); });
   Object.entries(by).forEach(([k, list]) => { const [slug, lod] = k.split('|'); if (list[0].special) return; GXA.place(slug, +lod, list, { cast: !/stool|cup|chair|lantern|pot/.test(slug) || !mob }); });
@@ -1256,6 +1257,141 @@ GXVEN.push({ id: 'clubbar', kind: 'club', club: 'drink', name: '夜店', icon: '
   poi: R.doorPos, staff: R.staff, staffYaw: R.staffYaw });
 GXVEN.push({ id: 'clubtip', kind: 'club', club: 'tip', name: '夜店舞台', icon: '💖',
   x: tipP.x, z: tipP.z, r: 3.2, price: 50, eat: '💖 打赏舞者 ¥50' });
+}
+
+// ===========================================================================
+// R37: STANDALONE POOL HALL -- gxPoolBuilding(W). Site (-975,-159): just west
+// of the ring road on the z=-159 connector, ~2000 m from the club. Door faces
+// EAST (+x, toward the ring road). Shell follows the club's pattern (real
+// boxes, pads slab, colQuad colliders with a door gap, canvas light-box
+// signs) but dressed from real pool-hall references: deep-green painted
+// brick, cream stone base band, glass storefront flanking an OPEN doorway,
+// wood floor, wainscot + green interior bands. The table itself is a real
+// CC0 model loaded by GXPOOL (gx/emb/pl*.js) -- no primitive table.
+// Local frame: YAW=+PI/2, local +z -> world +x (door east), local +x -> -z.
+// ===========================================================================
+function gxPoolBuilding(W) {
+  const { scene, addCol, cvs, ctex, pads, poi, mob, night } = W;
+  const CX = -975, CZ = -159, YAW = Math.PI / 2;
+  const SLAB = 0.20, H_HALL = 3.05;
+  const W_HALL = 11, D_HALL = 16;              // local x -> world z (11 m), local z -> world x (16 m)
+  const W2 = W_HALL / 2, D2 = D_HALL / 2, t = 0.35;
+  const M4 = new THREE.Matrix4().compose(
+    new THREE.Vector3(CX, 0, CZ),
+    new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), YAW),
+    new THREE.Vector3(1, 1, 1));
+  const L = (lx, lz) => new THREE.Vector3(lx, 0, lz).applyMatrix4(M4);
+
+  // ---- plinth slab + apron + connector strip to the ring road ----
+  pads.push([CX - 10, CX + 10, CZ - 7.5, CZ + 7.5, SLAB, 'poolfloor']);
+  pads.push([CX + 10, -890, CZ - 2.6, CZ + 2.6, 0.03, 'land']);
+  const slab = new THREE.Mesh(new THREE.BoxGeometry(20, SLAB, 15), new THREE.MeshStandardMaterial({ color: 0x4c4a46, roughness: 0.95 }));
+  slab.position.set(CX, SLAB / 2, CZ); slab.receiveShadow = !mob; scene.add(slab);
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(76, 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.95 }));
+  strip.position.set((CX + 10 - 890) / 2 + 0, 0.015, CZ); strip.receiveShadow = !mob; scene.add(strip);
+
+  // ---- canvas textures (painted brick / wood planks / wood panel) ----
+  const brickT = ctex(cvs(512, 512, (g) => { g.fillStyle = '#274435'; g.fillRect(0, 0, 512, 512);
+    g.strokeStyle = 'rgba(12,20,14,0.55)'; g.lineWidth = 3;
+    for (let y = 0; y <= 512; y += 32) { g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke(); for (let x = (y / 32 % 2) * 32; x <= 512; x += 64) { g.beginPath(); g.moveTo(x, y); g.lineTo(x, y + 32); g.stroke(); } }
+    for (let i = 0; i < 5200; i++) { const v = Math.random() < 0.5 ? 0 : 255; g.fillStyle = `rgba(${v},${v},${v},0.045)`; g.fillRect(Math.random() * 512, Math.random() * 512, 2, 2); } }), true, true);
+  const woodT = ctex(cvs(512, 512, (g) => { g.fillStyle = '#6d4c2f'; g.fillRect(0, 0, 512, 512);
+    for (let p = 0; p < 8; p++) { const y = p * 64; g.fillStyle = `rgba(${40 + Math.random() * 30 | 0},${24 + Math.random() * 18 | 0},10,0.25)`; g.fillRect(0, y, 512, 64);
+      g.strokeStyle = 'rgba(30,16,6,0.8)'; g.lineWidth = 3; g.beginPath(); g.moveTo(0, y); g.lineTo(512, y); g.stroke();
+      g.strokeStyle = 'rgba(52,30,12,0.35)'; g.lineWidth = 1.4; for (let k = 0; k < 5; k++) { g.beginPath(); g.moveTo(0, y + 8 + k * 12 + Math.random() * 4); g.bezierCurveTo(150, y + 12 + k * 12, 340, y + 6 + k * 12, 512, y + 10 + k * 12); g.stroke(); }
+      g.fillStyle = 'rgba(30,16,6,0.8)'; g.fillRect(Math.random() * 512, y, 3, 64); } }), true, true);
+  const extWall = new THREE.MeshStandardMaterial({ map: brickT, roughness: 0.9, metalness: 0.03 });
+  const extWall2 = new THREE.MeshStandardMaterial({ map: brickT, roughness: 0.9, metalness: 0.03, emissive: 0x0d1f14, emissiveIntensity: night ? 0.7 : 0.25 });
+  const cream = new THREE.MeshStandardMaterial({ color: 0xcfc4a5, roughness: 0.8 });
+  const innerGreen = new THREE.MeshStandardMaterial({ color: 0x1d3a2a, roughness: 0.92 });
+  const innerWood = new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.75 });
+  const ceilMat = new THREE.MeshStandardMaterial({ color: 0x232323, roughness: 0.95 });
+  const glassMat = new THREE.MeshStandardMaterial({ color: 0x2a3d46, roughness: 0.08, metalness: 0.55, transparent: true, opacity: 0.62, emissive: 0xffca7a, emissiveIntensity: night ? 0.55 : 0.12 });
+  function wallBox(lx, lz, w, d, h, y, mat) {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    const wp = L(lx, lz); m.position.set(wp.x, SLAB + y, wp.z); m.rotation.y = YAW;
+    m.castShadow = !mob; m.receiveShadow = !mob; scene.add(m); return m;
+  }
+  // structural shell (exterior brick) -- back (west), two sides, facade piers + lintel
+  wallBox(0, -D2 + t / 2, W_HALL, t, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
+  wallBox(-W2 + t / 2, 0, t, D_HALL, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
+  wallBox(W2 - t / 2, 0, t, D_HALL, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
+  const doorHalf = 1.1;
+  wallBox(-(doorHalf + (W2 - doorHalf) / 2), D2 - t / 2, W2 - doorHalf, t, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall2);
+  wallBox((doorHalf + (W2 - doorHalf) / 2), D2 - t / 2, W2 - doorHalf, t, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall2);
+  wallBox(0, D2 - t / 2, doorHalf * 2 + 0.7, t, H_HALL + 0.55 - 2.5, H_HALL + 0.55 - (H_HALL + 0.55 - 2.5) / 2, extWall2); // lintel over door
+  // cream stone base band + parapet cap (breaks the brick mass, real-hall trim)
+  wallBox(0, -D2 - 0.03, W_HALL + 0.1, 0.42, 0.85, 0.425, cream); wallBox(0, D2 + 0.03, W_HALL + 0.1, 0.42, 0.85, 0.425, cream);
+  wallBox(-W2 - 0.03, 0, 0.42, D_HALL + 0.1, 0.85, 0.425, cream); wallBox(W2 + 0.03, 0, 0.42, D_HALL + 0.1, 0.85, 0.425, cream);
+  wallBox(0, 0, W_HALL + 0.9, D_HALL + 0.9, 0.35, H_HALL + 0.72, cream);
+  // roof slab + rooftop furniture silhouette
+  wallBox(0, 0, W_HALL + 0.5, D_HALL + 0.5, 0.18, H_HALL + 0.55, new THREE.MeshStandardMaterial({ color: 0x2c2c30, roughness: 0.95 }));
+  wallBox(-2.8, -4.5, 1.6, 1.1, 0.8, H_HALL + 1.0, new THREE.MeshStandardMaterial({ color: 0x707880, roughness: 0.6, metalness: 0.5 }));
+  wallBox(3.1, 3.8, 1.2, 1.2, 0.65, H_HALL + 0.95, new THREE.MeshStandardMaterial({ color: 0x707880, roughness: 0.6, metalness: 0.5 }));
+  // glass storefront panels flanking the OPEN doorway (no pane in the gap, club pattern)
+  [-2.9, 2.9].forEach(gx => { wallBox(gx, D2 - 0.10, 3.4, 0.07, 2.5, 1.25, glassMat); wallBox(gx, D2 - 0.10, 3.4, 0.1, 0.12, 2.56, cream); wallBox(gx, D2 - 0.10, 0.1, 0.1, 2.5, 1.25, cream); });
+  // high strip windows on both long sides (dark glass, slightly proud)
+  [-4.6, 0, 4.6].forEach(lz => { wallBox(-W2 - 0.06, lz, 0.08, 2.6, 0.8, 2.2, glassMat); wallBox(W2 + 0.06, lz, 0.08, 2.6, 0.8, 2.2, glassMat); });
+  // interior finish: wainscot (wood, 0..1.1) + green upper band on every inner face
+  const iw = 0.06;
+  [[0, -D2 + t + iw / 2, W_HALL - 2 * t, iw, 0], [-W2 + t + iw / 2, 0, iw, D_HALL - 2 * t, 1], [W2 - t - iw / 2, 0, iw, D_HALL - 2 * t, 1]].forEach(([lx, lz, w, d]) => {
+    wallBox(lx, lz, w, d, 1.1, 0.55, innerWood); wallBox(lx, lz, w, d, H_HALL - 1.1, 1.1 + (H_HALL - 1.1) / 2, innerGreen); });
+  { // facade inner face (either side of the door)
+    [-1, 1].forEach(s => { const lx = s * (doorHalf + (W2 - doorHalf) / 2); wallBox(lx, D2 - t - iw / 2, W2 - doorHalf, iw, 1.1, 0.55, innerWood); wallBox(lx, D2 - t - iw / 2, W2 - doorHalf, iw, H_HALL - 1.1, 1.1 + (H_HALL - 1.1) / 2, innerGreen); }); }
+  // ceiling + beams + light-bar hanger rods (bar model itself comes with GXPOOL props)
+  wallBox(0, 0, W_HALL - 0.4, D_HALL - 0.4, 0.12, H_HALL + 0.06, ceilMat);
+  [-3.4, 0, 3.4].forEach(lz => wallBox(0, lz, W_HALL - 0.7, 0.24, 0.22, H_HALL - 0.11, innerWood));
+  { const rodM = new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.5, metalness: 0.7 });
+    [-0.9, 0.9].forEach(wx => { const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, H_HALL - 2.62, 6), rodM); rod.position.set(CX + wx, SLAB + (H_HALL + 2.62) / 2, CZ); scene.add(rod); }); }
+  // wood floor (inner area)
+  const floorMat = W.worldUV ? W.worldUV(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.7 }), 3.2, 3.2) : new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.7 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(D_HALL - 0.6, W_HALL - 0.6).rotateX(-Math.PI / 2), floorMat);
+  floor.position.set(CX, SLAB + 0.005, CZ); floor.receiveShadow = !mob; scene.add(floor);
+  // small counter by the west wall (visual anchor by the cue rack)
+  wallBox(-3.9, -D2 + 1.05, 3.4, 0.55, 0.95, 0.475, innerWood);
+  wallBox(-3.9, -D2 + 1.05, 3.6, 0.7, 0.05, 0.975, cream);
+  // framed 8-ball poster on the back (west) wall by the counter (canvas art)
+  { const pc = cvs(256, 320, (g) => { g.fillStyle = '#101216'; g.fillRect(0, 0, 256, 320); g.fillStyle = '#f2f0e8'; g.beginPath(); g.arc(128, 138, 78, 0, 6.283); g.fill(); g.fillStyle = '#141414'; g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('8', 128, 146); g.fillStyle = '#e8b13a'; g.font = '800 34px "PingFang SC",sans-serif'; g.fillText('中式八球', 128, 268); });
+    const pt = ctex(pc, true, false); const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.06), new THREE.MeshStandardMaterial({ map: pt, roughness: 0.6 }));
+    const wp = L(-2.6, -D2 + t + 0.10); pm.position.set(wp.x, SLAB + 1.95, wp.z); pm.rotation.y = YAW; scene.add(pm);
+    const fr = new THREE.Mesh(new THREE.BoxGeometry(0.95, 1.16, 0.04), innerWood); fr.position.set(wp.x, SLAB + 1.95, wp.z); fr.rotation.y = YAW; fr.translateZ(-0.025); scene.add(fr); }
+
+  // ---- signs: marquee light-box over the door + vertical blade sign ----
+  { const sc = cvs(2048, 320, (g) => { g.fillStyle = '#0e2417'; g.fillRect(0, 0, 2048, 320);
+      g.textAlign = 'center'; g.textBaseline = 'middle'; g.shadowColor = '#39d98a'; g.shadowBlur = 40; g.fillStyle = '#eafff2';
+      g.font = '900 200px "PingFang SC","Noto Sans SC",sans-serif'; g.fillText('🎱 台球厅', 1024, 122, 1900);
+      g.shadowBlur = 0; g.fillStyle = '#ffd98a'; g.font = '800 74px Arial'; g.fillText('BILLIARDS · POOL HALL', 1024, 262, 1700); });
+    const st2 = ctex(sc, true, false);
+    const grp = new THREE.Group(); const wp = L(0, D2 + 0.12); grp.position.set(wp.x, SLAB + H_HALL - 0.55, wp.z); grp.rotation.y = YAW;
+    const boxM = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.9, 0.4), new THREE.MeshStandardMaterial({ color: 0x0d0a14, roughness: 0.6 }));
+    const faceM = new THREE.Mesh(new THREE.PlaneGeometry(10.0, 1.6), new THREE.MeshStandardMaterial({ map: st2, emissive: 0xffffff, emissiveMap: st2, emissiveIntensity: night ? 1.25 : 0.55, roughness: 0.4 }));
+    faceM.position.z = 0.245; grp.add(boxM, faceM); scene.add(grp); }
+  { const sc = cvs(256, 1024, (g) => { g.fillStyle = '#0e2417'; g.fillRect(0, 0, 256, 1024); g.fillStyle = '#eafff2'; g.textAlign = 'center'; g.shadowColor = '#39d98a'; g.shadowBlur = 26;
+      g.font = '900 150px "PingFang SC","Noto Sans SC",sans-serif'; g.fillText('台', 128, 190); g.fillText('球', 128, 420); g.fillText('厅', 128, 650);
+      g.shadowBlur = 0; g.fillStyle = '#ffd98a'; g.font = '800 54px Arial'; g.fillText('POOL', 128, 880); });
+    const st2 = ctex(sc, true, false);
+    wallBox(-4.3, D2 + 0.02, 0.16, 0.55, 0.14, 2.95, ceilMat);   // bracket arm to the blade sign
+    const grp = new THREE.Group(); const wp = L(-4.3, D2 + 0.38); grp.position.set(wp.x, SLAB + 2.6, wp.z); grp.rotation.y = YAW;
+    const boxM = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.4, 0.18), new THREE.MeshStandardMaterial({ color: 0x0d0a14, roughness: 0.6 }));
+    grp.add(boxM);
+    [-1, 1].forEach(s => { const f = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 3.3), new THREE.MeshStandardMaterial({ map: st2, emissive: 0xffffff, emissiveMap: st2, emissiveIntensity: night ? 1.2 : 0.5, roughness: 0.4, side: THREE.FrontSide })); f.rotation.y = s > 0 ? 0 : Math.PI; f.position.z = s * 0.095; grp.add(f); }); scene.add(grp); }
+
+  // ---- COLLIDERS ----
+  const colQuad = (lx0, lx1, lz0, lz1, h) => { const a = L(lx0, lz0), b = L(lx1, lz1); addCol([Math.min(a.x, b.x), Math.max(a.x, b.x), Math.min(a.z, b.z), Math.max(a.z, b.z), 0, SLAB + h, 'b']); };
+  colQuad(-W2, W2, -D2, -D2 + t, H_HALL);                        // back (west)
+  colQuad(-W2, -W2 + t, -D2, D2, H_HALL);                        // north side
+  colQuad(W2 - t, W2, -D2, D2, H_HALL);                          // south side
+  colQuad(-W2, -doorHalf, D2 - 0.3, D2 + 0.3, H_HALL);           // facade left of door
+  colQuad(doorHalf, W2, D2 - 0.3, D2 + 0.3, H_HALL);             // facade right of door
+  colQuad(-5.6, -2.2, -D2, -D2 + 1.35, 0.95);                    // counter
+  addCol([CX - 1.36, CX + 1.36, CZ - 0.80, CZ + 0.80, 0, SLAB + 0.83, 'b']);   // the table (GXPOOL model footprint 2.60x1.48 + margin)
+
+  poi.pool = { id: 'pool', x: CX + 10.5, z: CZ, icon: '🎱', name: '台球厅' };
+  GXROOMS.push({
+    id: 'pool', x0: CX - D2, x1: CX + D2, z0: CZ - W2, z1: CZ + W2,
+    h: H_HALL, yaw: YAW, cx: CX, cz: CZ, W: D_HALL, D: W_HALL, M4,
+    L, doorPos: L(0, D2 + 1.6), slabY: SLAB
+  });
 }
 
 // ================= GX open world: one big city (都市), day or night =================
@@ -3946,7 +4082,7 @@ function update(dt, last = true, fdt = dt) {
   // night: move pooled lamp lights to nearest lamps
   lampT += dt; if (lampLights.length && lampT > 0.25) { lampT = 0; const ps = lampPts.map(p => [p.distanceToSquared(tgt), p]).sort((a, b) => a[0] - b[0]); lampLights.forEach((l, i) => { if (ps[i]) l.position.copy(ps[i][1]); }); }
   if (!last) return;
-  dt = fdt; superFx(dt, spd); driftFx(dt); if (GX) GX.frame(dt); if (bikeBody && !window.__mw) window.__mw = gxWatch(bikeBody); if (!window.__mrg && tGlobal > 1.2 && bikeBody) { window.__mrg = gxMergeStatic(bikeBody); } if (FOOT) FOOT.frame(dt); if (GXV) GXV.frame(dt); if (GXM) GXM.frame(dt); if (GXCLUB) GXCLUB.frame(dt);
+  dt = fdt; superFx(dt, spd); driftFx(dt); if (GX) GX.frame(dt); if (bikeBody && !window.__mw) window.__mw = gxWatch(bikeBody); if (!window.__mrg && tGlobal > 1.2 && bikeBody) { window.__mrg = gxMergeStatic(bikeBody); } if (FOOT) FOOT.frame(dt); if (GXV) GXV.frame(dt); if (GXM) GXM.frame(dt); if (GXCLUB) GXCLUB.frame(dt); if (GXPOOL) GXPOOL.frame(dt);
   // HUD
   const kmh = spd * 3.6; const mode = crashed ? '—' : (input.back && st.v <= 0.4 && !input.fwd ? 'R' : (superG ? '超级档' + (input.boost ? '·S' : '') : gear + (input.boost ? 'S' : 'D')));
   hudSpd.textContent = Math.round(kmh); hudMode.textContent = mode; hudMode.className = superG ? 'super' : /S/.test(mode) ? 'boost' : ''; hudBat.textContent = Math.round(st.batt) + '%'; hudLean.textContent = crashed ? '—' : st.pitch > 0.08 ? ('翘头 ' + Math.round(st.pitch * 57.3) + '°') : ('倾角 ' + Math.round(Math.abs(st.lean) * 57.3) + '°' + (st.off ? ' · 越野' : ''));
@@ -6206,6 +6342,327 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
+
+// ================= GXPOOL: billiards (R37 foundation round) =================
+// Standalone pool hall at (-975,-159) (gxPoolBuilding). The table, balls and
+// cues are REAL CC0 models (Grab3D pool table set + 3DAssets.dev hall props,
+// see gx/CREDITS.txt), lazy-loaded from gx/emb/pl1-4.js + pp1.js on first
+// approach -- nothing is paid at boot. Physics/rendering are separated
+// (Quick): the sim is pure 2D in table-local space and eats a wall-segment
+// array + pocket array generated from the model's MEASURED cushion noses
+// (Blender raycast at ball-centre height: A=1.138, B=0.560 -- NOT the outer
+// dimensions). Parameters are the merged GPT+Quick adjudication of
+// 2026-12-01 (archives: ~/workspace/pool_hall/{gpt,quick}_reply_pool.md).
+// State machine (Quick): idle -> entering(1 s) -> aiming <-> charging ->
+// striking (impulse at the ~0.1 s hit frame) -> rolling -> resolving ->
+// aiming / exiting. Rules / AI / 2P are NOT this round: hooks (onShot /
+// onPot / onAllStop), TurnManager and decideShot are interface stubs the
+// rules round fills in. Spin is carried in the shot params, unused.
+var GXPOOL = null;
+if (GXW && GX && FOOT) GXPOOL = (function () {
+  const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
+  const roomP = GXROOMS.find(r => r.id === 'pool'); if (!roomP) return null;
+  const CX = roomP.cx, CZ = roomP.cz, SLAB = roomP.slabY || 0.20;
+  // ---------- config ----------
+  const CFG = { R: 0.028575, A: 1.138, B: 0.560, clothY: 0.7605, ballCY: 0.789, cueLen: 1.467 };
+  const PHYS = { h: 1 / 240, maxSub: 8, maxSpeed: 8.0, corBB: 0.96, corCush: 0.78, cushTan: 0.92,
+    fric: 0.25, stopEps: 0.02, capAng: 35 * Math.PI / 180, capV0: 3.0, capV1: 1.5, jawGapC: 0.058, jawGapM: 0.055 };
+  const POCKETS = [];
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => POCKETS.push({ x: sx * (CFG.A + 0.012), z: sz * (CFG.B + 0.012), cap: 0.051, corner: true }));
+  [1, -1].forEach(sz => POCKETS.push({ x: 0, z: sz * (CFG.B + 0.018), cap: 0.046, corner: false }));
+  const WALLS = [];
+  { const A = CFG.A, B = CFG.B, gc = PHYS.jawGapC, gm = PHYS.jawGapM;
+    WALLS.push([A, -B + gc, A, B - gc], [-A, -B + gc, -A, B - gc],
+      [-A + gc, B, -gm, B], [gm, B, A - gc, B], [-A + gc, -B, -gm, -B], [gm, -B, A - gc, -B]); }
+  // ---------- hooks / turn / AI interface stubs (rules round fills these) ----------
+  const hooks = { shot: [], pot: [], allStop: [], enter: [], exit: [] };
+  function fire(name, ev) { for (const fn of hooks[name]) { try { fn(ev); } catch (e) { console.warn('pool hook', name, e); } } }
+  const TurnManager = { players: [{ id: 'P1', cue: 'Cue_P' }, { id: 'P2', cue: 'Cue_O' }], currentIndex: 0,
+    get current() { return this.players[this.currentIndex]; },
+    switchPlayer() { this.currentIndex = (this.currentIndex + 1) % this.players.length; },   // called by the rules layer in RESOLVING; the state machine never changes for turns
+    onShotResolved(ev) { /* rules round: fouls / group / win checks live here */ } };
+  async function decideShot(tableState, difficulty) { return null; }   // AI round: returns {angle, power, spin?}; difficulty presets per GPT/Quick tables
+  // ---------- DOM ----------
+  const css = `#poolBtn{position:fixed;left:0;top:0;transform:translate(-50%,-115%);padding:11px 20px;border-radius:24px;border:2px solid rgba(125,255,170,.92);background:rgba(14,46,26,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;font:800 16px "PingFang SC",sans-serif;display:none;z-index:8;touch-action:manipulation;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+#poolTouch{position:fixed;inset:0;display:none;z-index:5;touch-action:none}
+#poolUI{position:fixed;inset:0;display:none;z-index:8;pointer-events:none;font-family:"PingFang SC",sans-serif}
+#poolMsg{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(12,14,20,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:7px 14px;font-size:13.5px;font-weight:700;white-space:nowrap}
+#poolPow{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));width:56px;height:188px;border-radius:16px;background:rgba(12,14,20,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none;overflow:hidden}
+#poolPow i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(180deg,#ff5a4a,#ffb34a 45%,#3ecf6e 75%,#2f9df6);display:block}
+#poolPow b{position:absolute;left:0;right:0;top:6px;text-align:center;color:#fff;font-size:12px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)}
+#poolPow span{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:rgba(255,255,255,.85);font-size:10.5px;font-weight:700}
+#poolFine{position:absolute;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:14px;pointer-events:auto}
+#poolFine button,#poolExit{width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,14,20,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;font-size:21px;font-weight:800;touch-action:manipulation}
+#poolExit{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));width:auto;height:44px;border-radius:22px;padding:0 16px;font-size:14.5px}`;
+  document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
+  const el = h => { const d = document.createElement('div'); d.innerHTML = h.trim(); const e = d.firstChild; document.body.appendChild(e); return e; };
+  const btnEl = el('<button id="poolBtn">🎱 打台球</button>');
+  const touchEl = el('<div id="poolTouch"></div>');
+  const uiEl = el('<div id="poolUI"><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div><button id="poolExit">✕ 退出</button></div>');
+  const msgEl = uiEl.querySelector('#poolMsg'), powEl = uiEl.querySelector('#poolPow'), powFill = powEl.querySelector('i'), powPct = powEl.querySelector('b');
+  const tapB = (b, fn) => { b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); b.addEventListener('click', e => { e.stopPropagation(); fn(); }); };
+  function msg(t) { msgEl.textContent = t; }
+  // ---------- assets (lazy) ----------
+  let loadState = 0, ready = false;   // 0 idle, 1 loading, 2 done, -1 failed
+  const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ); scene.add(inner);
+  let tableGrp = null, cueP = null, cueO = null, cuePRest = null;
+  const balls = [];
+  function loadScriptSeq(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }; step(); }); }
+  function startLoad() {
+    if (loadState !== 0) return; loadState = 1;
+    const files = ['gx/emb/pl1.js', 'gx/emb/pl2.js', 'gx/emb/pl3.js', 'gx/emb/pl4.js', 'gx/emb/pp1.js'];
+    loadScriptSeq(files).then(() => Promise.all([parseEmbeddedGLB(window.__PLTB.join('')), parseEmbeddedGLB(window.__PLPB.join(''))])).then(([tb, pp]) => {
+      tableGrp = tb.scene; inner.add(tableGrp);
+      const props = pp.scene; inner.add(props);
+      tableGrp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
+      props.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+      for (let i = 0; i < 16; i++) { const m = tableGrp.getObjectByName('Ball_' + String(i).padStart(2, '0')); if (!m) throw new Error('ball missing ' + i);
+        balls.push({ i, x: 0, z: 0, vx: 0, vz: 0, on: true, sink: 0, sinkT: 0, pocket: null, mesh: m }); }
+      cueP = tableGrp.getObjectByName('Cue_P'); cueO = tableGrp.getObjectByName('Cue_O');
+      if (cueP) cuePRest = { p: cueP.position.clone(), q: cueP.quaternion.clone() };
+      // hall lights: 2 warm points over the table (the light bar) + 1 cool point by the door -- 3 real lights max
+      const l1 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l1.position.set(-0.8, 2.02, 0); inner.add(l1);
+      const l2 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l2.position.set(0.8, 2.02, 0); inner.add(l2);
+      const l3 = new THREE.PointLight(0xbfd4ff, 14, 11, 1.8); l3.position.set(6.8, 2.5, 0); inner.add(l3);
+      guide = makeGuide(); tableGrp.add(guide.g1); tableGrp.add(guide.g2);
+      rack(); loadState = 2; ready = true;
+    }).catch(e => { console.warn('pool load fail', e); loadState = -1; });
+  }
+  // ---------- rack / respot ----------
+  const RACK_ORDER = [1, 9, 2, 10, 8, 3, 11, 4, 12, 13, 5, 6, 14, 7, 15];   // apex..back rows; Ball_08 centred, back corners split solid/stripe
+  function rack() {
+    let k = 0;
+    for (let row = 0; row < 5; row++) for (let j = 0; j <= row; j++) {
+      const b = balls[RACK_ORDER[k++]]; if (!b) continue;
+      b.x = CFG.A / 2 + row * (2 * CFG.R * 0.868); b.z = (j - row / 2) * (2 * CFG.R + 0.0008);
+      b.vx = 0; b.vz = 0; b.on = true; b.sink = 0; b.mesh.visible = true;
+    }
+    const cb = balls[0]; cb.x = -CFG.A / 2; cb.z = 0; cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true;
+    pottedCount = 0; cueScratch = false; syncMeshes(0);
+  }
+  function respotCue() {
+    const cb = balls[0]; const spots = [[-CFG.A / 2, 0], [-CFG.A / 2, 0.12], [-CFG.A / 2, -0.12], [-CFG.A / 2, 0.24], [-CFG.A / 2, -0.24], [-CFG.A / 4, 0]];
+    for (const [sx, sz] of spots) { let free = true;
+      for (const b of balls) { if (b !== cb && b.on && Math.hypot(b.x - sx, b.z - sz) < 2 * CFG.R + 0.004) { free = false; break; } }
+      if (free) { cb.x = sx; cb.z = sz; break; } }
+    cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true; cb.mesh.position.set(cb.x, CFG.ballCY, cb.z);
+  }
+  // ---------- physics (fixed-step, sleeps when still) ----------
+  let moving = false, acc = 0, pottedCount = 0, cueScratch = false;
+  function pot(b, p) { b.sink = 1; b.sinkT = 0; b.pocket = p; b.vx = 0; b.vz = 0;
+    if (b.i === 0) cueScratch = true; else pottedCount++;
+    if (G.tone) G.tone(1180, 0, 0.1, 'sine', 0.16);
+    fire('pot', { ball: b.i, pocket: { x: p.x, z: p.z, corner: p.corner }, count: pottedCount }); }
+  function physStep(h) {
+    for (const b of balls) { if (!b.on || b.sink) continue;
+      const sp = Math.hypot(b.vx, b.vz); if (sp <= 0) continue;
+      const ns = sp - PHYS.fric * h;
+      if (ns <= PHYS.stopEps) { b.vx = 0; b.vz = 0; } else { const k = ns / sp; b.vx *= k; b.vz *= k; }
+      b.x += b.vx * h; b.z += b.vz * h; }
+    for (const b of balls) { if (!b.on || b.sink) continue;
+      const sp = Math.hypot(b.vx, b.vz); if (sp <= 0) continue;
+      for (const p of POCKETS) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
+        if (d < p.cap && d > 1e-6) { const th = Math.acos(clamp((b.vx * dx + b.vz * dz) / (sp * d), -1, 1));
+          const vmax = PHYS.capV0 - (PHYS.capV0 - PHYS.capV1) * Math.pow(th / PHYS.capAng, 2);
+          if (th <= PHYS.capAng && sp <= vmax) { pot(b, p); break; } } } }
+    for (let i = 0; i < balls.length; i++) { const a = balls[i]; if (!a.on || a.sink) continue;
+      for (let j = i + 1; j < balls.length; j++) { const b = balls[j]; if (!b.on || b.sink) continue;
+        const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, min = 2 * CFG.R;
+        if (d2 >= min * min || d2 === 0) continue;
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d, ov = (min - d) / 2;
+        a.x -= nx * ov; a.z -= nz * ov; b.x += nx * ov; b.z += nz * ov;
+        const rvn = (b.vx - a.vx) * nx + (b.vz - a.vz) * nz; if (rvn >= 0) continue;
+        const imp = -(1 + PHYS.corBB) * rvn / 2; a.vx -= imp * nx; a.vz -= imp * nz; b.vx += imp * nx; b.vz += imp * nz; } }
+    for (const b of balls) { if (!b.on || b.sink) continue;
+      for (const w of WALLS) { const ex = w[2] - w[0], ez = w[3] - w[1], L2 = ex * ex + ez * ez;
+        let tt = ((b.x - w[0]) * ex + (b.z - w[1]) * ez) / L2; tt = clamp(tt, 0, 1);
+        const px = w[0] + ex * tt, pz = w[1] + ez * tt, dx = b.x - px, dz = b.z - pz, d2 = dx * dx + dz * dz;
+        if (d2 >= CFG.R * CFG.R || d2 === 0) continue;
+        const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
+        b.x = px + nx * CFG.R; b.z = pz + nz * CFG.R;
+        const vn = b.vx * nx + b.vz * nz;
+        if (vn < 0) { const tx = -nz, tz = nx, vt = b.vx * tx + b.vz * tz, vn2 = -vn * PHYS.corCush, vt2 = vt * PHYS.cushTan;
+          b.vx = nx * vn2 + tx * vt2; b.vz = nz * vn2 + tz * vt2; } } }
+    moving = balls.some(b => b.on && (b.sink || b.vx || b.vz));
+  }
+  function syncMeshes(dt) {
+    for (const b of balls) { if (!b.mesh) continue;
+      if (b.sink) { b.sinkT += dt / 0.22; const k = Math.min(1, b.sinkT), p = b.pocket;
+        b.mesh.position.set(b.x + (p.x - b.x) * k, CFG.ballCY - 0.105 * k * k, b.z + (p.z - b.z) * k);
+        const s = 1 - 0.18 * k; b.mesh.scale.setScalar(s);
+        if (k >= 1) { b.on = false; b.sink = 0; b.mesh.visible = false; b.mesh.scale.setScalar(1); } continue; }
+      if (!b.on) continue;
+      b.mesh.position.set(b.x, CFG.ballCY, b.z);
+      if (dt > 0) { const sp = Math.hypot(b.vx, b.vz);
+        if (sp > 0.001) { _axis.set(b.vz / sp, 0, -b.vx / sp); b.mesh.rotateOnWorldAxis(_axis, sp * dt / CFG.R); } } }
+  }
+  const _axis = new THREE.Vector3();
+  // ---------- aim guide (Quick computeAimGuide: cue line + target extension) ----------
+  let guide = null;
+  function makeGuide() {
+    const mk = () => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.045, gapSize: 0.028, transparent: true, opacity: 0.9 })); l.frustumCulled = false; l.visible = false; return l; };
+    return { g1: mk(), g2: mk() };
+  }
+  function updateGuide() {
+    if (!guide) return; const cb = balls[0];
+    const show = (state === 'aiming' || state === 'charging') && cb && cb.on;
+    guide.g1.visible = guide.g2.visible = !!show; if (!show) return;
+    const dx = Math.cos(aim), dz = Math.sin(aim);
+    let best = null, bestT = 1e9;
+    for (const b of balls) { if (b === cb || !b.on || b.sink) continue;
+      const rx = b.x - cb.x, rz = b.z - cb.z, proj = rx * dx + rz * dz; if (proj <= 0) continue;
+      const perp2 = rx * rx + rz * rz - proj * proj, rr = 2 * CFG.R; if (perp2 >= rr * rr) continue;
+      const t = proj - Math.sqrt(rr * rr - perp2); if (t < bestT) { bestT = t; best = b; } }
+    let tC = 1e9; const ex = CFG.A - CFG.R, ez = CFG.B - CFG.R;
+    if (dx > 1e-6) tC = Math.min(tC, (ex - cb.x) / dx); if (dx < -1e-6) tC = Math.min(tC, (-ex - cb.x) / dx);
+    if (dz > 1e-6) tC = Math.min(tC, (ez - cb.z) / dz); if (dz < -1e-6) tC = Math.min(tC, (-ez - cb.z) / dz);
+    const t1 = best ? bestT : tC, hx = cb.x + dx * t1, hz = cb.z + dz * t1, y = CFG.ballCY + 0.004;
+    const p1 = guide.g1.geometry.attributes.position;
+    p1.setXYZ(0, cb.x, y, cb.z); p1.setXYZ(1, hx, y, hz); p1.needsUpdate = true; guide.g1.computeLineDistances();
+    if (best) { let ux = best.x - hx, uz = best.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
+      const p2 = guide.g2.geometry.attributes.position;
+      p2.setXYZ(0, best.x, y, best.z); p2.setXYZ(1, best.x + ux * 0.4, y, best.z + uz * 0.4); p2.needsUpdate = true; guide.g2.computeLineDistances(); guide.g2.visible = true; }
+    else guide.g2.visible = false;
+  }
+  // ---------- play state ----------
+  let state = 'idle', aim = 0, power = 0, firstShot = true, strikeT = 0, strikeFired = false, prevFp = false;
+  let orbYaw = 0, orbPitch = 0, camAnim = null, enterFrom = null;
+  const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function tableState() { return { balls: balls.map(b => ({ i: b.i, x: b.x, z: b.z, on: b.on })), pockets: POCKETS.map(p => ({ x: p.x, z: p.z, corner: p.corner })), cfg: { R: CFG.R, A: CFG.A, B: CFG.B }, turn: TurnManager.currentIndex }; }
+  function shoot() {
+    const cb = balls[0]; const v0 = 0.5 + 7.5 * Math.pow(clamp(power, 0, 1), 1.5);
+    cb.vx = Math.cos(aim) * v0; cb.vz = Math.sin(aim) * v0; moving = true; acc = 0;
+    fire('shot', { angle: aim, power, v0, spin: { x: 0, y: 0 }, turn: TurnManager.currentIndex });
+    if (G.tone) G.tone(190, 0, 0.05, 'square', 0.1);
+  }
+  function resolveShot() {
+    const ev = { potted: pottedCount, scratch: cueScratch, firstShot };
+    if (cueScratch) { respotCue(); msg('母球落袋！已复位到发球线'); }
+    else if (pottedCount > 0) msg('进了 ' + pottedCount + ' 颗！还剩 ' + countOn() + ' 颗');
+    else msg(firstShot ? '开球完成，继续击球' : '没进，继续');
+    TurnManager.onShotResolved(ev); fire('allStop', ev);
+    pottedCount = 0; cueScratch = false; firstShot = false;
+    if (countOn() === 0) { msg('🎉 清台！重新摆球'); rack(); firstShot = true; }
+    state = 'aiming'; updatePowUI();
+  }
+  function countOn() { let n = 0; for (const b of balls) if (b.i > 0 && b.on) n++; return n; }
+  // ---------- camera ----------
+  const _fp = new THREE.Vector3(), _cp = new THREE.Vector3();
+  function playFocus(out) { const cb = balls[0]; if (!cb) return out.set(CX, SLAB + 1, CZ);
+    out.set(CX + cb.x, SLAB + CFG.ballCY + 0.05, CZ + cb.z); return out; }
+  function playCamPos(out) { playFocus(_fp); const th = aim + orbYaw, ph = 0.436 + orbPitch, d = 0.83;
+    out.set(_fp.x - Math.cos(th) * Math.cos(ph) * d, _fp.y + Math.sin(ph) * d, _fp.z - Math.sin(th) * Math.cos(ph) * d); return out; }
+  function setCamOv() {
+    F.camOv = { tgt: (o) => { if (camAnim) { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); playFocus(_fp); return o.lerpVectors(camAnim.fromF, _fp, k); } return playFocus(o); },
+      want: (tg, w) => { if (camAnim) { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); playCamPos(_cp); return w.lerpVectors(camAnim.fromP, _cp, k); } return playCamPos(w); } };
+  }
+  // ---------- enter / exit ----------
+  function enter() {
+    if (state !== 'idle' || !ready || !FOOT.on || F.mode !== 'foot' || F.busy) return;
+    if (Math.hypot(F.x - CX, F.z - CZ) > 4.6) return;
+    rack(); aim = 0; power = 0; firstShot = true; orbYaw = 0; orbPitch = 0;
+    F.busy = true; prevFp = !!F.fp; F.fp = true;   // fpOvr: camWant applies even in camMode 'free' (post-drag) and camLook takes tgt exactly (no +2.5 m look-ahead) -- the R37 camera depends on both
+    if (FOOT.PL) FOOT.PL.g.visible = false;
+    enterFrom = { p: camera.position.clone(), f: new THREE.Vector3(F.x, F.y + 1.62, F.z) };
+    camAnim = { t: 0, dur: 1.0, fromP: enterFrom.p, fromF: enterFrom.f };
+    setCamOv(); state = 'entering';
+    uiEl.style.display = 'block'; touchEl.style.display = 'block'; btnEl.style.display = 'none';
+    msg('🎱 开球局 — 拖动瞄准，下拉力度条蓄力，松手出杆');
+    fire('enter', {});
+  }
+  function exit() {
+    if (state === 'idle' || state === 'exiting') return;
+    state = 'exiting';
+    const back = { p: enterFrom ? enterFrom.p.clone() : new THREE.Vector3(F.x + 2, F.y + 1.7, F.z + 2), f: new THREE.Vector3(F.x, F.y + 1.62, F.z) };
+    camAnim = { t: 0, dur: 0.8, fromP: camera.position.clone(), fromF: playFocus(new THREE.Vector3()) };
+    F.camOv = { tgt: (o) => { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); return o.lerpVectors(camAnim.fromF, back.f, k); },
+      want: (tg, w) => { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); return w.lerpVectors(camAnim.fromP, back.p, k); } };
+    uiEl.style.display = 'none'; touchEl.style.display = 'none';
+    if (cueP && cuePRest) { cueP.position.copy(cuePRest.p); cueP.quaternion.copy(cuePRest.q); cueP.visible = true; }
+    if (guide) { guide.g1.visible = false; guide.g2.visible = false; }
+    fire('exit', {});
+  }
+  function finishExit() { F.camOv = null; F.busy = false; F.fp = prevFp; camAnim = null; state = 'idle'; if (FOOT.PL) FOOT.PL.g.visible = FOOT.on && F.mode === 'foot'; }
+  tapB(btnEl, () => { if (loadState === -1) { loadState = 0; startLoad(); } else enter(); });
+  tapB(uiEl.querySelector('#poolExit'), () => exit());
+  // ---------- input: drag aim (coarse) / fine buttons / power bar (Quick gesture) ----------
+  let dragAim = null, fineDir = 0, charge = null;
+  touchEl.addEventListener('pointerdown', e => { if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
+  touchEl.addEventListener('pointermove', e => { if (!dragAim || state !== 'aiming') return;
+    const dx = e.clientX - dragAim.x, dy = e.clientY - dragAim.y; dragAim.x = e.clientX; dragAim.y = e.clientY;
+    aim -= dx * 0.0026; orbYaw = clamp(orbYaw + dx * 0.0007, -0.436, 0.436); orbPitch = clamp(orbPitch - dy * 0.0011, -0.21, 0.21); });
+  const endDrag = () => { dragAim = null; };
+  touchEl.addEventListener('pointerup', endDrag); touchEl.addEventListener('pointercancel', endDrag);
+  const holdBtn = (id, dir) => { const b = uiEl.querySelector(id);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); fineDir = dir; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (fineDir === dir) fineDir = 0; })); };
+  holdBtn('#poolFL', -1); holdBtn('#poolFR', 1);
+  function updatePowUI() { powFill.style.height = (power * 100).toFixed(0) + '%'; powPct.textContent = (power * 100).toFixed(0) + '%'; }
+  powEl.addEventListener('pointerdown', e => { if (state !== 'aiming') return; state = 'charging'; charge = { y: e.clientY }; power = 0; updatePowUI(); e.preventDefault(); });
+  powEl.addEventListener('pointermove', e => { if (!charge || state !== 'charging') return; power = clamp((e.clientY - charge.y) / 170, 0, 1); updatePowUI(); });
+  const endCharge = () => { if (!charge || state !== 'charging') return; charge = null;
+    if (power <= 0.02) { power = 0; state = 'aiming'; updatePowUI(); return; }
+    state = 'striking'; strikeT = 0; strikeFired = false; };
+  powEl.addEventListener('pointerup', endCharge); powEl.addEventListener('pointercancel', endCharge);
+  addEventListener('keydown', e => {
+    if (state === 'aiming') { if (e.code === 'ArrowLeft') aim += 0.02; else if (e.code === 'ArrowRight') aim -= 0.02;
+      else if (e.code === 'ArrowUp') { power = clamp(power + 0.05, 0, 1); updatePowUI(); }
+      else if (e.code === 'ArrowDown') { power = clamp(power - 0.05, 0, 1); updatePowUI(); }
+      else if (e.code === 'Space') { e.preventDefault(); if (power > 0.02) { state = 'striking'; strikeT = 0; strikeFired = false; } }
+      else if (e.code === 'Escape') exit(); }
+    else if (state === 'charging' && e.code === 'Escape') { power = 0; state = 'aiming'; updatePowUI(); } });
+  // ---------- cue posing ----------
+  const _q = new THREE.Quaternion(), _e = new THREE.Euler();
+  function poseCue(dt) {
+    if (!cueP) return; const cb = balls[0]; if (!cb) return;
+    if (state === 'aiming' || state === 'charging' || state === 'striking') {
+      cueP.visible = cb.on;
+      let gap = 0.055 + 0.24 * power;
+      if (state === 'striking') { const k = clamp(strikeT / 0.1, 0, 1); gap = (0.055 + 0.24 * power) * (1 - k * k) - 0.012 * k; }
+      const dx = Math.cos(aim), dz = Math.sin(aim);
+      cueP.position.set(cb.x - dx * (gap + CFG.cueLen), CFG.ballCY + 0.098, cb.z - dz * (gap + CFG.cueLen));
+      _e.set(0, Math.atan2(-dz, dx), -0.064, 'YXZ'); cueP.quaternion.setFromEuler(_e);
+    } else if (state === 'rolling' || state === 'resolving') cueP.visible = false;
+  }
+  // ---------- per-frame ----------
+  let innerShown = true;
+  const _pv = new THREE.Vector3();
+  function frame(dt) {
+    const px = FOOT.on ? F.x : st.pos.x, pz = FOOT.on ? F.z : st.pos.z;
+    const dc = Math.hypot(CX - px, CZ - pz);
+    if (loadState === 0 && dc < 60) startLoad();
+    if (innerShown && dc > 40) { innerShown = false; inner.visible = false; }
+    else if (!innerShown && dc < 25) { innerShown = true; inner.visible = true; }
+    // floating entry button (projected over the table, gentle bob)
+    if (state === 'idle' && FOOT.on && F.mode === 'foot' && !F.busy && dc < 4.95 && Math.abs(px - CX) < 7.9 && Math.abs(pz - CZ) < 5.4) {
+      _pv.set(CX, SLAB + 1.52 + Math.sin(tGlobal * 2.2) * 0.05, CZ).project(camera);
+      if (_pv.z < 1) { btnEl.style.display = 'block';
+        btnEl.style.left = ((_pv.x * 0.5 + 0.5) * innerWidth) + 'px'; btnEl.style.top = ((-_pv.y * 0.5 + 0.5) * innerHeight) + 'px';
+        btnEl.textContent = loadState === 2 ? '🎱 打台球' : loadState === -1 ? '🎱 加载失败' : '🎱 加载中…'; }
+      else btnEl.style.display = 'none';
+    } else if (state === 'idle') btnEl.style.display = 'none';
+    if (!ready) return;
+    if (fineDir && state === 'aiming') aim += fineDir * 0.0175 * dt;   // fine aim ~1 deg/s (coarse drag is 0.15 deg/px; fine ~1/6 rate class)
+    if (camAnim) { camAnim.t += dt; if (camAnim.t >= camAnim.dur) { camAnim = null; if (state === 'entering') state = 'aiming'; else if (state === 'exiting') finishExit(); } }
+    if (state === 'striking') { strikeT += dt;
+      if (!strikeFired && strikeT >= 0.1) { strikeFired = true; shoot(); }
+      if (strikeT >= 0.18 && strikeFired) state = 'rolling'; }
+    if (moving) { acc += dt; let steps = Math.min(Math.floor(acc / PHYS.h), PHYS.maxSub); acc -= steps * PHYS.h; if (steps >= PHYS.maxSub) acc = 0;
+      for (let s = 0; s < steps; s++) physStep(PHYS.h);
+      if (!moving && state === 'rolling') resolveShot(); }
+    poseCue(dt); updateGuide(); syncMeshes(dt);
+  }
+  return { frame, enter, exit, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
+    get state() { return state; }, get ready() { return ready; }, get loadState() { return loadState; },
+    get balls() { return balls; }, rack, tableState,
+    sim: { step(n) { for (let s = 0; s < n; s++) physStep(PHYS.h); syncMeshes(0.05); },
+      shootAt(angle, v) { const cb = balls[0]; cb.vx = Math.cos(angle) * v; cb.vz = Math.sin(angle) * v; moving = true; },
+      place(i, x, z, vx, vz) { const b = balls[i]; if (!b) return; b.x = x; b.z = z; b.vx = vx || 0; b.vz = vz || 0; b.on = true; b.sink = 0; b.mesh.visible = true; moving = !!(vx || vz); },
+      clear() { for (const b of balls) { b.on = b.i === 0; b.vx = 0; b.vz = 0; b.sink = 0; if (b.mesh) b.mesh.visible = b.i === 0; } },
+      snap() { return balls.map(b => ({ i: b.i, x: +b.x.toFixed(4), z: +b.z.toFixed(4), vx: +b.vx.toFixed(3), vz: +b.vz.toFixed(3), on: b.on })); } } };
+})();
+if (GXPOOL) window.GXPOOLX = GXPOOL;
 
 // ================= GXM: military base vehicles – main battle tank (drive, turret follows the camera, crushes cars) and a canard-delta fighter
 // (taxi, take off, fly, land; arcade flight model with lift, stall and landing checks). CC0 models from tevy.dev, flattened by GXA.
