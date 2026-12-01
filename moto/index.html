@@ -6428,28 +6428,32 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
-// ================= GXPOOL: billiards (R37 foundation round) =================
-// Standalone pool hall at (-975,-159) (gxPoolBuilding). The table, balls and
-// cues are REAL CC0 models (Grab3D pool table set + 3DAssets.dev hall props,
-// see gx/CREDITS.txt), lazy-loaded from gx/emb/pl1-4.js + pp1.js on first
-// approach -- nothing is paid at boot. Physics/rendering are separated
-// (Quick): the sim is pure 2D in table-local space and eats a wall-segment
-// array + pocket array generated from the model's MEASURED cushion noses
-// (Blender raycast at ball-centre height: A=1.138, B=0.560 -- NOT the outer
-// dimensions). Parameters are the merged GPT+Quick adjudication of
-// 2026-12-01 (archives: ~/workspace/pool_hall/{gpt,quick}_reply_pool.md).
-// State machine (Quick): idle -> entering(1 s) -> aiming <-> charging ->
-// striking (impulse at the ~0.1 s hit frame) -> rolling -> resolving ->
-// aiming / exiting. Rules / AI / 2P are NOT this round: hooks (onShot /
-// onPot / onAllStop), TurnManager and decideShot are interface stubs the
-// rules round fills in. Spin is carried in the shot params, unused.
+// ================= GXPOOL: billiards (R37 foundation, R39 video-copy rebuild) =================
+// Standalone pool hall at (-975,-159) (gxPoolBuilding). The 3D
+// hall + real CC0 table model (Grab3D set + 3DAssets.dev props, gx/CREDITS.txt)
+// stay as the walk-in site; PLAY itself happens on a full-screen 2D top-down
+// page copied from the user's reference video (Plato-style POOL): a mode page
+// (difficulty slider + VS BOT / VS FRIEND) and a play page (overhead table,
+// score bar, turn banner, white aim beam). Physics is the R37 sim unchanged
+// (pure 2D in table-local space, wall segments + pockets measured from the
+// model: A=1.138, B=0.560; friction 0.25 ratified). Teams per the video:
+// P1 red x7, P2 blue x7, black 8, white cue. Simplified video rules: pot your
+// colour to score, clear all 7 before the 8, early 8 loses, cue scratch is a
+// foul (turn passes, cue respotted at the head spot).
+// R40 (video-proportion rebuild, R40_PLAN.md): ball radius 0.028575 -> 0.054
+// (D = 0.0964 x playfield width, as measured in the reference video), rack
+// pitch 1.05 D, layered 2D ball rendering (offset soft shadow, 0.11 D black
+// ring, 40-degree colour band, NW-SE sphere shading, specular dot, plain
+// white "8"), larger drawn pockets, side-coloured turn banner + score
+// highlight + tinted aim beam, HUD moved clear of the rack. R37 physics
+// constants (friction / COR / substeps / capture radii) unchanged.
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
   const roomP = GXROOMS.find(r => r.id === 'pool'); if (!roomP) return null;
   const CX = roomP.cx, CZ = roomP.cz, SLAB = roomP.slabY || 0.20;
-  // ---------- config ----------
-  const CFG = { R: 0.028575, A: 1.138, B: 0.560, clothY: 0.7605, ballCY: 0.789, cueLen: 1.467 };
+  // ---------- config (R37; R40: ball radius enlarged to the video proportion, plan R40_PLAN.md) ----------
+  const CFG = { R: 0.054, A: 1.138, B: 0.560, clothY: 0.7605, ballCY: 0.789, cueLen: 1.467 };
   const PHYS = { h: 1 / 240, maxSub: 8, maxSpeed: 8.0, corBB: 0.96, corCush: 0.78, cushTan: 0.92,
     fric: 0.25, stopEps: 0.02, capAng: 35 * Math.PI / 180, capV0: 3.0, capV1: 1.5, jawGapC: 0.058, jawGapM: 0.055 };
   const POCKETS = [];
@@ -6459,38 +6463,124 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
   { const A = CFG.A, B = CFG.B, gc = PHYS.jawGapC, gm = PHYS.jawGapM;
     WALLS.push([A, -B + gc, A, B - gc], [-A, -B + gc, -A, B - gc],
       [-A + gc, B, -gm, B], [gm, B, A - gc, B], [-A + gc, -B, -gm, -B], [gm, -B, A - gc, -B]); }
-  // ---------- hooks / turn / AI interface stubs (rules round fills these) ----------
+  // ---------- teams (video rack layout, row-major: R R B / B 8 R / B R B R / R B B B R) ----------
+  const RACK_ORDER = [1, 9, 2, 10, 8, 3, 11, 4, 12, 13, 5, 6, 14, 7, 15];   // apex..back rows; Ball_08 centred
+  const TEAM_BY_SLOT = ['R', 'R', 'B', 'B', 'E', 'R', 'B', 'R', 'B', 'R', 'R', 'B', 'B', 'B', 'R'];
+  const ballTeam = new Array(16).fill('C');
+  RACK_ORDER.forEach((bi, k) => { ballTeam[bi] = TEAM_BY_SLOT[k]; });
+  const EIGHT = RACK_ORDER[4];
+  const TEAMCOL = { C: '#fde9b7', R: '#f75a55', B: '#06d0f4', E: '#151517' };
+  const BANDCOL = { R: '250,131,88', B: '0,226,241' };   // R40: diagonal band tints (video-measured)
+  // ---------- AI difficulty (GPT table, ~/workspace/pool_hall/gpt_reply_pool.md §4) ----------
+  const DIFFS = [
+    { name: '简单', col: '#3ecf6e', sig: 3.0, maxe: 8, psig: 0.20, miss: 0.20, depth: 0, posW: 0, difW: 0.2, riskW: 0.1, think: [0.3, 0.8] },
+    { name: '普通', col: '#f0a13a', sig: 1.0, maxe: 3, psig: 0.10, miss: 0.05, depth: 1, posW: 0.5, difW: 0.6, riskW: 0.4, think: [0.8, 1.5] },
+    { name: '困难', col: '#f04438', sig: 0.2, maxe: 0.8, psig: 0.03, miss: 0.005, depth: 3, posW: 1.5, difW: 0.8, riskW: 1.0, think: [1.5, 2.5] }];
+  // ---------- hooks / turns ----------
   const hooks = { shot: [], pot: [], allStop: [], enter: [], exit: [] };
   function fire(name, ev) { for (const fn of hooks[name]) { try { fn(ev); } catch (e) { console.warn('pool hook', name, e); } } }
   const TurnManager = { players: [{ id: 'P1', cue: 'Cue_P' }, { id: 'P2', cue: 'Cue_O' }], currentIndex: 0,
     get current() { return this.players[this.currentIndex]; },
-    switchPlayer() { this.currentIndex = (this.currentIndex + 1) % this.players.length; },   // called by the rules layer in RESOLVING; the state machine never changes for turns
-    onShotResolved(ev) { /* rules round: fouls / group / win checks live here */ } };
-  async function decideShot(tableState, difficulty) { return null; }   // AI round: returns {angle, power, spin?}; difficulty presets per GPT/Quick tables
+    switchPlayer() { this.currentIndex = (this.currentIndex + 1) % this.players.length; },
+    onShotResolved(ev) { /* R39: rules live in resolveShot(); kept as the rules-round hook */ } };
+  function gauss() { return Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(6.2831853 * Math.random()); }
+  function decideShot(ts, difficulty) {
+    const D = DIFFS[clamp(difficulty | 0, 0, 2)] || DIFFS[1];
+    const cue = ts.balls.find(b => b.i === 0); if (!cue || !cue.on) return null;
+    const own = (ts.turn || 0) === 0 ? 'R' : 'B';
+    let targets = ts.balls.filter(b => b.on && b.i !== 0 && ballTeam[b.i] === own);
+    if (!targets.length) targets = ts.balls.filter(b => b.on && ballTeam[b.i] === 'E');
+    if (!targets.length) return null;
+    const R = CFG.R;
+    const clear = (x1, z1, x2, z2, rad, excl) => { for (const b of ts.balls) { if (!b.on || excl.indexOf(b.i) >= 0) continue;
+        const vx = x2 - x1, vz = z2 - z1, L2 = vx * vx + vz * vz; let t = L2 ? ((b.x - x1) * vx + (b.z - z1) * vz) / L2 : 0; t = clamp(t, 0, 1);
+        const dx = b.x - (x1 + vx * t), dz = b.z - (z1 + vz * t); if (dx * dx + dz * dz < rad * rad) return false; } return true; };
+    const cands = [];
+    for (const b of targets) for (const p of ts.pockets) {
+      const dxp = p.x - b.x, dzp = p.z - b.z, dBP = Math.hypot(dxp, dzp); if (dBP < 1e-6) continue;
+      const ux = dxp / dBP, uz = dzp / dBP, gx = b.x - ux * 2 * R, gz = b.z - uz * 2 * R;
+      const dxc = gx - cue.x, dzc = gz - cue.z, dCB = Math.hypot(dxc, dzc); if (dCB < 1e-6) continue;
+      const cut = Math.acos(clamp((dxc * ux + dzc * uz) / dCB, -1, 1)); if (cut > 1.25) continue;
+      if (!clear(cue.x, cue.z, gx, gz, 2 * R * 0.92, [0, b.i])) continue;
+      if (!clear(b.x, b.z, p.x, p.z, R * 1.05, [0, b.i])) continue;
+      let score = 2.2 - cut * 1.1 + 0.9 / (1 + dBP * 1.4) + 0.5 / (1 + dCB) - D.difW * (cut * 0.9 + dBP * 0.12);
+      if (D.depth >= 1) { let bestNext = 0; for (const nb of targets) { if (nb.i === b.i) continue;
+          bestNext = Math.max(bestNext, 1 / (1 + Math.hypot(nb.x - gx, nb.z - gz))); } score += D.posW * bestNext * 0.6; }
+      cands.push({ angle: Math.atan2(dzc, dxc), dCB, dBP, score });
+    }
+    let angle, power;
+    if (cands.length) { const pick = D.depth === 0 ? cands.reduce((a, b) => b.dCB < a.dCB ? b : a) : cands.reduce((a, b) => b.score > a.score ? b : a);
+      angle = pick.angle; power = clamp(0.30 + (pick.dCB + pick.dBP) * 0.30, 0.25, 0.92); }
+    else { let nb = targets[0], bd = 1e9; for (const b of targets) { const d = Math.hypot(b.x - cue.x, b.z - cue.z); if (d < bd) { bd = d; nb = b; } }
+      angle = Math.atan2(nb.z - cue.z, nb.x - cue.x); power = 0.32; }
+    if (ts.balls.filter(b => b.on && b.i !== 0).length === 15) power = Math.max(power, 0.85);   // break
+    let ae = clamp(gauss() * D.sig, -D.maxe, D.maxe) * Math.PI / 180;
+    if (Math.random() < D.miss) ae += (Math.random() < 0.5 ? -1 : 1) * (6 + Math.random() * 8) * Math.PI / 180;
+    return { angle: angle + ae, power: clamp(power * (1 + gauss() * D.psig), 0.08, 1), spin: { x: 0, y: 0 } };
+  }
   // ---------- DOM ----------
   const css = `#poolBtn{position:fixed;left:0;top:0;transform:translate(-50%,-115%);padding:11px 20px;border-radius:24px;border:2px solid rgba(125,255,170,.92);background:rgba(14,46,26,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;font:800 16px "PingFang SC",sans-serif;display:none;z-index:8;touch-action:manipulation;box-shadow:0 6px 22px rgba(0,0,0,.45)}
-#poolTouch{position:fixed;inset:0;display:none;z-index:5;touch-action:none}
-#poolUI{position:fixed;inset:0;display:none;z-index:8;pointer-events:none;font-family:"PingFang SC",sans-serif}
-#poolMsg{position:absolute;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(12,14,20,.72);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:7px 14px;font-size:13.5px;font-weight:700;white-space:nowrap}
-#poolPow{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));width:56px;height:188px;border-radius:16px;background:rgba(12,14,20,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.22);pointer-events:auto;touch-action:none;overflow:hidden}
+body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-play #bTraffic,body.pool-play #bDN,body.pool-play #gxMini,body.pool-play #gxMis,body.pool-play #gxHudR,body.pool-play #dash,body.pool-play #fHud,body.pool-play .btn,body.pool-play .fb,body.pool-play #fJoy,body.pool-play #clubLoad,body.pool-play #pcLoad,body.pool-play #clubVeil,body.pool-play #msg,body.pool-play #driftHud,body.pool-play .top,body.pool-play #vHud,body.pool-play .mb{display:none!important}
+#poolMenu{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;font-family:"PingFang SC",sans-serif;background:#f6ead3}
+.pmTop{background:linear-gradient(180deg,#2c9448,#3d9849);padding:calc(34px + env(safe-area-inset-top)) 22px 66px;color:#fff;text-align:center;position:relative}
+.pmTitle{font-size:42px;font-weight:900;letter-spacing:3px;text-shadow:0 3px 0 rgba(0,0,0,.15)}
+.pmSub{margin-top:10px;font-size:14.5px;font-weight:600;opacity:.94;line-height:1.55}
+#pmBack{position:absolute;left:14px;top:calc(12px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:none;background:#fff;color:#26303c;font-size:30px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,.25);touch-action:manipulation;line-height:1}
+.pmCard{margin:0 16px 0;background:#fdf3e0;border-radius:22px;box-shadow:0 12px 32px rgba(60,35,10,.25);padding:24px 20px calc(22px + env(safe-area-inset-bottom));animation:pmUp .38s cubic-bezier(.2,.9,.3,1.15)}
+@keyframes pmUp{from{transform:translateY(46px);opacity:0}to{transform:none;opacity:1}}
+#pmDiffName{text-align:center;font-size:31px;font-weight:900;color:#f0a13a;letter-spacing:4px}
+#pmSlider{position:relative;height:34px;margin:18px 4px 8px;background:#fff;border-radius:17px;box-shadow:inset 0 2px 6px rgba(0,0,0,.18);touch-action:none}
+#pmFill{position:absolute;left:0;top:0;bottom:0;width:50%;border-radius:17px;background:#f0a13a}
+#pmKnob{position:absolute;top:50%;left:50%;width:46px;height:46px;border-radius:50%;background:#fff;box-shadow:0 3px 10px rgba(0,0,0,.3);transform:translate(-50%,-50%);border:4px solid #f0a13a;pointer-events:none}
+.pmHint{text-align:center;color:#8a7a5f;font-size:12.5px;font-weight:700;margin-bottom:8px}
+#pmBot,#pmFriend{display:block;width:100%;padding:17px 0;border:none;border-radius:16px;color:#fff;font-size:21px;font-weight:900;letter-spacing:1px;margin-top:14px;touch-action:manipulation;box-shadow:0 6px 16px rgba(0,0,0,.22)}
+#pmBot{background:linear-gradient(180deg,#ff6a5e,#f04438)}
+#pmFriend{background:linear-gradient(180deg,#9b59c9,#7d3fb0)}
+#poolUI{position:fixed;inset:0;display:none;z-index:9;background:#476b94;font-family:"PingFang SC",sans-serif}
+#poolCv{position:absolute;inset:0;touch-action:none}
+#poolScore{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:rgba(16,20,28,.93);border-radius:16px;padding:7px 20px 9px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+.psSide{display:flex;flex-direction:column;align-items:center;min-width:52px;opacity:.45;border-bottom:3px solid transparent;padding-bottom:1px}
+.psSide.act{opacity:1}
+#psL.act{border-bottom-color:#f75a55}#psR.act{border-bottom-color:#06d0f4}
+.psName{font-size:12.5px;font-weight:800;letter-spacing:1px}
+#psNameL{color:#ff7a72}#psNameR{color:#4fd2ff}
+.psNum{font-size:25px;font-weight:900;color:#fff;line-height:1.05}
+.psVs{font-size:17px;font-weight:900;color:#fff;border-bottom:3px solid #fff;padding-bottom:1px}
+#poolBanner{position:absolute;left:50%;top:19%;transform:translate(-50%,-14px);text-align:center;font-size:29px;font-weight:900;color:#fff;padding:11px 30px;border-radius:999px;background:rgba(240,68,56,.94);box-shadow:0 6px 22px rgba(0,0,0,.35);opacity:0;transition:opacity .3s,transform .3s;pointer-events:none;letter-spacing:3px;white-space:nowrap}
+#poolBanner.bB{background:rgba(10,162,232,.94)}
+#poolBanner.show{opacity:1;transform:translate(-50%,0)}
+#poolBack{position:absolute;left:calc(12px + env(safe-area-inset-left));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:none;background:#fff;color:#26303c;font-size:30px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,.3);touch-action:manipulation;line-height:1;z-index:3}
+#poolMsg{position:absolute;left:50%;top:calc(92px + env(safe-area-inset-top));transform:translateX(-50%);background:rgba(12,14,20,.72);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:14px;padding:7px 14px;font-size:13.5px;font-weight:700;white-space:nowrap;pointer-events:none}
+#poolPow{position:absolute;right:calc(14px + env(safe-area-inset-right));bottom:calc(118px + env(safe-area-inset-bottom));width:56px;height:188px;border-radius:16px;background:rgba(12,14,20,.66);border:1px solid rgba(255,255,255,.22);touch-action:none;overflow:hidden;z-index:3}
 #poolPow i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(180deg,#ff5a4a,#ffb34a 45%,#3ecf6e 75%,#2f9df6);display:block}
 #poolPow b{position:absolute;left:0;right:0;top:6px;text-align:center;color:#fff;font-size:12px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #poolPow span{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:rgba(255,255,255,.85);font-size:10.5px;font-weight:700}
-#poolFine{position:absolute;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;gap:14px;pointer-events:auto}
-#poolFine button,#poolExit{width:52px;height:52px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,14,20,.66);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:#fff;font-size:21px;font-weight:800;touch-action:manipulation}
-#poolExit{position:absolute;right:calc(14px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));width:auto;height:44px;border-radius:22px;padding:0 16px;font-size:14.5px}`;
+#poolFine{position:absolute;left:0;right:0;bottom:calc(44px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 12px;z-index:3;pointer-events:none}
+#poolFine button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,14,20,.66);color:#fff;font-size:21px;font-weight:800;touch-action:manipulation;pointer-events:auto}`;
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
   const el = h => { const d = document.createElement('div'); d.innerHTML = h.trim(); const e = d.firstChild; document.body.appendChild(e); return e; };
   const btnEl = el('<button id="poolBtn">🎱 打台球</button>');
-  const touchEl = el('<div id="poolTouch"></div>');
-  const uiEl = el('<div id="poolUI"><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div><button id="poolExit">✕ 退出</button></div>');
+  const menuEl = el('<div id="poolMenu"><div class="pmTop"><button id="pmBack">‹</button><div class="pmTitle">🎱 台球</div><div class="pmSub">打进自己颜色的球，最后打进黑 8 获胜<br>红方先开球</div></div><div class="pmCard"><div id="pmDiffName">普通</div><div id="pmSlider"><div id="pmFill"></div><div id="pmKnob"></div></div><div class="pmHint">拖动选择难度 · 简单 / 普通 / 困难</div><button id="pmBot">🤖 和电脑打</button><button id="pmFriend">👥 和朋友打</button></div></div>');
+  const uiEl = el('<div id="poolUI"><canvas id="poolCv"></canvas><div id="poolScore"><div class="psSide act" id="psL"><span class="psName" id="psNameL">你</span><span class="psNum" id="psNumL">0</span></div><div class="psVs">VS</div><div class="psSide" id="psR"><span class="psName" id="psNameR">电脑</span><span class="psNum" id="psNumR">0</span></div></div><div id="poolBanner"></div><button id="poolBack">‹</button><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div></div>');
   const msgEl = uiEl.querySelector('#poolMsg'), powEl = uiEl.querySelector('#poolPow'), powFill = powEl.querySelector('i'), powPct = powEl.querySelector('b');
+  const bannerEl = uiEl.querySelector('#poolBanner'), cv2d = uiEl.querySelector('#poolCv'), ctx = cv2d.getContext('2d');
+  const psL = uiEl.querySelector('#psL'), psR = uiEl.querySelector('#psR'), psNameL = uiEl.querySelector('#psNameL'), psNameR = uiEl.querySelector('#psNameR'), psNumL = uiEl.querySelector('#psNumL'), psNumR = uiEl.querySelector('#psNumR');
   const tapB = (b, fn) => { b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); b.addEventListener('click', e => { e.stopPropagation(); fn(); }); };
   function msg(t) { msgEl.textContent = t; }
+  let bannerT = 0;
+  function banner(t, dur, side) { if (t == null) { bannerEl.classList.remove('show'); bannerT = 0; return; }
+    bannerEl.textContent = t; bannerEl.classList.toggle('bB', (side == null ? turn : side) === 1);
+    bannerEl.classList.add('show'); bannerT = dur || 0; }
+  // ---------- game state ----------
+  let state = 'idle', aim = 0, power = 0, firstShot = true, strikeT = 0, strikeFired = false;
+  let mode = 'bot', diff = 1, scores = [0, 0], turn = 0, shotPotted = [], botPlan = null, botT = 0, overT = 0, lastBot = null;
+  const nameOf = i => mode === 'bot' ? (i === 0 ? '你' : '电脑') : '玩家' + (i + 1);
+  function updateScore() { psNumL.textContent = scores[0]; psNumR.textContent = scores[1];
+    psL.classList.toggle('act', turn === 0); psR.classList.toggle('act', turn === 1); }
   // ---------- assets (lazy) ----------
   let loadState = 0, ready = false;   // 0 idle, 1 loading, 2 done, -1 failed
   const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ); scene.add(inner);
-  let tableGrp = null, cueP = null, cueO = null, cuePRest = null;
+  let tableGrp = null, cueP = null, cueO = null, decal8 = null;
   const balls = [];
   function loadScriptSeq(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } window.__waitVisible().then(() => { const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }); }; step(); }); }
   function startLoad() {
@@ -6504,26 +6594,61 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       for (let i = 0; i < 16; i++) { const m = tableGrp.getObjectByName('Ball_' + String(i).padStart(2, '0')); if (!m) throw new Error('ball missing ' + i);
         balls.push({ i, x: 0, z: 0, vx: 0, vz: 0, on: true, sink: 0, sinkT: 0, pocket: null, mesh: m }); }
       cueP = tableGrp.getObjectByName('Cue_P'); cueO = tableGrp.getObjectByName('Cue_O');
-      if (cueP) cuePRest = { p: cueP.position.clone(), q: cueP.quaternion.clone() };
-      // hall lights: 2 warm points over the table (the light bar) + 1 cool point by the door -- 3 real lights max
+      recolor();
       const l1 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l1.position.set(-0.8, 2.02, 0); inner.add(l1);
       const l2 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l2.position.set(0.8, 2.02, 0); inner.add(l2);
       const l3 = new THREE.PointLight(0xbfd4ff, 14, 11, 1.8); l3.position.set(6.8, 2.5, 0); inner.add(l3);
-      guide = makeGuide(); tableGrp.add(guide.g1); tableGrp.add(guide.g2);
       rack(); loadState = 2; ready = true;
     }).catch(e => { console.warn('pool load fail', e); loadState = -1; });
   }
+  // ---------- R39 recolor: video palette on the 3D model too ----------
+  function recolor() {
+    for (const b of balls) { const col = new THREE.Color(TEAMCOL[ballTeam[b.i]]);
+      b.mesh.material = new THREE.MeshStandardMaterial({ color: col, roughness: 0.22, metalness: 0.0 }); }
+    { const dc = document.createElement('canvas'); dc.width = dc.height = 128; const g = dc.getContext('2d');
+      g.fillStyle = '#ffffff'; g.beginPath(); g.arc(64, 64, 60, 0, 6.29); g.fill();
+      g.fillStyle = '#141414'; g.font = '900 82px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('8', 64, 70);
+      const dtex = new THREE.CanvasTexture(dc); dtex.colorSpace = THREE.SRGBColorSpace;
+      decal8 = new THREE.Mesh(new THREE.PlaneGeometry(0.037, 0.037), new THREE.MeshBasicMaterial({ map: dtex, transparent: true, depthWrite: false }));
+      decal8.rotation.x = -Math.PI / 2; decal8.renderOrder = 5; decal8.visible = false; inner.add(decal8); }
+    const tm = tableGrp.getObjectByName('PoolTable'); if (!tm) return;
+    const mat = Array.isArray(tm.material) ? tm.material[0] : tm.material; if (!mat || !mat.map || !mat.map.image) return;
+    try {
+      const img = mat.map.image, cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+      const idd = g.getImageData(0, 0, cv.width, cv.height), d = idd.data;
+      for (let i = 0; i < d.length; i += 4) {
+        const r = d[i] / 255, gg = d[i + 1] / 255, b = d[i + 2] / 255;
+        const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), df = mx - mn; if (df < 0.02) continue;
+        let h = 0; if (mx === r) h = ((gg - b) / df) % 6; else if (mx === gg) h = (b - r) / df + 2; else h = (r - gg) / df + 4; h *= 60; if (h < 0) h += 360;
+        const l = (mx + mn) / 2, s = df / (1 - Math.abs(2 * l - 1) + 1e-6);
+        let nh = -1, ns = 0, nl = 0;
+        if (h >= 60 && h <= 175 && s < 0.62) { nh = 133; ns = 0.52; nl = clamp(0.30 + (l - 0.3) * 0.35, 0.17, 0.52); }        // cloth -> saturated video green
+        else if (h >= 10 && h <= 52 && s >= 0.12 && l > 0.2) { nh = 18 + (h - 10) * 0.2; ns = Math.min(0.55, s + 0.12); nl = l * 0.66; }  // wood -> deep brown
+        if (nh < 0) continue;
+        const c = (1 - Math.abs(2 * nl - 1)) * ns, x = c * (1 - Math.abs((nh / 60) % 2 - 1)), m = nl - c / 2;
+        let rr = 0, rg = 0, rb = 0;
+        if (nh < 60) { rr = c; rg = x; } else if (nh < 120) { rr = x; rg = c; } else if (nh < 180) { rg = c; rb = x; }
+        else if (nh < 240) { rg = x; rb = c; } else if (nh < 300) { rr = x; rb = c; } else { rr = c; rb = x; }
+        d[i] = (rr + m) * 255; d[i + 1] = (rg + m) * 255; d[i + 2] = (rb + m) * 255;
+      }
+      g.putImageData(idd, 0, 0);
+      const nt = new THREE.CanvasTexture(cv); nt.colorSpace = THREE.SRGBColorSpace;
+      nt.wrapS = mat.map.wrapS; nt.wrapT = mat.map.wrapT; nt.flipY = mat.map.flipY; nt.anisotropy = mat.map.anisotropy;
+      mat.map = nt; mat.color.set(0xffffff); mat.needsUpdate = true;
+    } catch (e) { console.warn('pool table remap fail', e); }
+  }
   // ---------- rack / respot ----------
-  const RACK_ORDER = [1, 9, 2, 10, 8, 3, 11, 4, 12, 13, 5, 6, 14, 7, 15];   // apex..back rows; Ball_08 centred, back corners split solid/stripe
   function rack() {
     let k = 0;
     for (let row = 0; row < 5; row++) for (let j = 0; j <= row; j++) {
       const b = balls[RACK_ORDER[k++]]; if (!b) continue;
-      b.x = CFG.A / 2 + row * (2 * CFG.R * 0.868); b.z = (j - row / 2) * (2 * CFG.R + 0.0008);
+      const RP = 2 * CFG.R * 1.05;   // R40: rack pitch 1.05 D (R40_PLAN.md)
+      b.x = CFG.A / 2 + row * (RP * 0.868); b.z = (j - row / 2) * RP;
       b.vx = 0; b.vz = 0; b.on = true; b.sink = 0; b.mesh.visible = true;
     }
     const cb = balls[0]; cb.x = -CFG.A / 2; cb.z = 0; cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true;
-    pottedCount = 0; cueScratch = false; syncMeshes(0);
+    pottedCount = 0; cueScratch = false; shotPotted = []; syncMeshes(0);
   }
   function respotCue() {
     const cb = balls[0]; const spots = [[-CFG.A / 2, 0], [-CFG.A / 2, 0.12], [-CFG.A / 2, -0.12], [-CFG.A / 2, 0.24], [-CFG.A / 2, -0.24], [-CFG.A / 4, 0]];
@@ -6532,10 +6657,10 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       if (free) { cb.x = sx; cb.z = sz; break; } }
     cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true; cb.mesh.position.set(cb.x, CFG.ballCY, cb.z);
   }
-  // ---------- physics (fixed-step, sleeps when still) ----------
+  // ---------- physics (R37, fixed-step, sleeps when still) ----------
   let moving = false, acc = 0, pottedCount = 0, cueScratch = false;
   function pot(b, p) { b.sink = 1; b.sinkT = 0; b.pocket = p; b.vx = 0; b.vz = 0;
-    if (b.i === 0) cueScratch = true; else pottedCount++;
+    if (b.i === 0) cueScratch = true; else { pottedCount++; shotPotted.push(b.i); }
     if (G.tone) G.tone(1180, 0, 0.1, 'sine', 0.16);
     fire('pot', { ball: b.i, pocket: { x: p.x, z: p.z, corner: p.corner }, count: pottedCount }); }
   function physStep(h) {
@@ -6549,7 +6674,7 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       for (const p of POCKETS) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
         if (d < p.cap && d > 1e-6) { const th = Math.acos(clamp((b.vx * dx + b.vz * dz) / (sp * d), -1, 1));
           const vmax = PHYS.capV0 - (PHYS.capV0 - PHYS.capV1) * Math.pow(th / PHYS.capAng, 2);
-          if (th <= PHYS.capAng && sp <= vmax) { pot(b, p); break; } } } }
+          if (d < 0.025 || (th <= PHYS.capAng && sp <= vmax)) { pot(b, p); break; } } } }
     for (let i = 0; i < balls.length; i++) { const a = balls[i]; if (!a.on || a.sink) continue;
       for (let j = i + 1; j < balls.length; j++) { const b = balls[j]; if (!b.on || b.sink) continue;
         const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, min = 2 * CFG.R;
@@ -6568,6 +6693,11 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
         const vn = b.vx * nx + b.vz * nz;
         if (vn < 0) { const tx = -nz, tz = nx, vt = b.vx * tx + b.vz * tz, vn2 = -vn * PHYS.corCush, vt2 = vt * PHYS.cushTan;
           b.vx = nx * vn2 + tx * vt2; b.vz = nz * vn2 + tz * vt2; } } }
+    for (const b of balls) { if (!b.on || b.sink) continue;
+      if (Math.abs(b.x) > CFG.A + 0.075 || Math.abs(b.z) > CFG.B + 0.075) {   // escaped the cushion box through a pocket mouth (jaw rattle): never strand a ball off-table
+        let bp = null, bd = 1e9; for (const p of POCKETS) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; bp = p; } }
+        if (bd < 0.17) pot(b, bp);
+        else { b.x = clamp(b.x, -CFG.A - 0.07, CFG.A + 0.07); b.z = clamp(b.z, -CFG.B - 0.07, CFG.B + 0.07); b.vx = 0; b.vz = 0; } } }
     moving = balls.some(b => b.on && (b.sink || b.vx || b.vz));
   }
   function syncMeshes(dt) {
@@ -6580,19 +6710,17 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       b.mesh.position.set(b.x, CFG.ballCY, b.z);
       if (dt > 0) { const sp = Math.hypot(b.vx, b.vz);
         if (sp > 0.001) { _axis.set(b.vz / sp, 0, -b.vx / sp); b.mesh.rotateOnWorldAxis(_axis, sp * dt / CFG.R); } } }
+    if (decal8) { const b8 = balls[EIGHT];
+      if (b8 && (b8.on || b8.sink)) { decal8.visible = true;
+        if (b8.sink) { const k = Math.min(1, b8.sinkT), p = b8.pocket;
+          decal8.position.set(b8.x + (p.x - b8.x) * k, CFG.ballCY + CFG.R + 0.0015 - 0.105 * k * k, b8.z + (p.z - b8.z) * k); }
+        else decal8.position.set(b8.x, CFG.ballCY + CFG.R + 0.0015, b8.z); }
+      else decal8.visible = false; }
   }
   const _axis = new THREE.Vector3();
-  // ---------- aim guide (Quick computeAimGuide: cue line + target extension) ----------
-  let guide = null;
-  function makeGuide() {
-    const mk = () => { const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-      const l = new THREE.Line(g, new THREE.LineDashedMaterial({ color: 0xffffff, dashSize: 0.045, gapSize: 0.028, transparent: true, opacity: 0.9 })); l.frustumCulled = false; l.visible = false; return l; };
-    return { g1: mk(), g2: mk() };
-  }
-  function updateGuide() {
-    if (!guide) return; const cb = balls[0];
-    const show = (state === 'aiming' || state === 'charging') && cb && cb.on;
-    guide.g1.visible = guide.g2.visible = !!show; if (!show) return;
+  // ---------- aim guide math (shared by the 2D beam) ----------
+  function computeGuide() {
+    const cb = balls[0]; if (!cb || !cb.on) return null;
     const dx = Math.cos(aim), dz = Math.sin(aim);
     let best = null, bestT = 1e9;
     for (const b of balls) { if (b === cb || !b.on || b.sink) continue;
@@ -6602,83 +6730,97 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
     let tC = 1e9; const ex = CFG.A - CFG.R, ez = CFG.B - CFG.R;
     if (dx > 1e-6) tC = Math.min(tC, (ex - cb.x) / dx); if (dx < -1e-6) tC = Math.min(tC, (-ex - cb.x) / dx);
     if (dz > 1e-6) tC = Math.min(tC, (ez - cb.z) / dz); if (dz < -1e-6) tC = Math.min(tC, (-ez - cb.z) / dz);
-    const t1 = best ? bestT : tC, hx = cb.x + dx * t1, hz = cb.z + dz * t1, y = CFG.ballCY + 0.004;
-    const p1 = guide.g1.geometry.attributes.position;
-    p1.setXYZ(0, cb.x, y, cb.z); p1.setXYZ(1, hx, y, hz); p1.needsUpdate = true; guide.g1.computeLineDistances();
-    if (best) { let ux = best.x - hx, uz = best.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul;
-      const p2 = guide.g2.geometry.attributes.position;
-      p2.setXYZ(0, best.x, y, best.z); p2.setXYZ(1, best.x + ux * 0.4, y, best.z + uz * 0.4); p2.needsUpdate = true; guide.g2.computeLineDistances(); guide.g2.visible = true; }
-    else guide.g2.visible = false;
+    const t1 = best ? bestT : tC, hx = cb.x + dx * t1, hz = cb.z + dz * t1;
+    let ux = 0, uz = 0; if (best) { ux = best.x - hx; uz = best.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; }
+    return { hx, hz, best, ux, uz };
   }
-  // ---------- play state ----------
-  let state = 'idle', aim = 0, power = 0, firstShot = true, strikeT = 0, strikeFired = false, prevFp = false;
-  let orbYaw = 0, orbPitch = 0, camAnim = null, enterFrom = null;
-  const easeIO = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
   function tableState() { return { balls: balls.map(b => ({ i: b.i, x: b.x, z: b.z, on: b.on })), pockets: POCKETS.map(p => ({ x: p.x, z: p.z, corner: p.corner })), cfg: { R: CFG.R, A: CFG.A, B: CFG.B }, turn: TurnManager.currentIndex }; }
+  // ---------- shooting / rules ----------
   function shoot() {
     const cb = balls[0]; const v0 = 0.5 + 7.5 * Math.pow(clamp(power, 0, 1), 1.5);
     cb.vx = Math.cos(aim) * v0; cb.vz = Math.sin(aim) * v0; moving = true; acc = 0;
-    fire('shot', { angle: aim, power, v0, spin: { x: 0, y: 0 }, turn: TurnManager.currentIndex });
+    shotPotted = []; pottedCount = 0; cueScratch = false;
+    fire('shot', { angle: aim, power, v0, spin: { x: 0, y: 0 }, turn });
     if (G.tone) G.tone(190, 0, 0.05, 'square', 0.1);
   }
+  function setTurn(n) {
+    turn = n; TurnManager.currentIndex = n; updateScore();
+    if (mode === 'bot' && n === 1) { state = 'botwait'; botT = 0; botPlan = decideShot(tableState(), diff) || { angle: aim + 2.1, power: 0.25 };
+      lastBot = botPlan ? { angle: +botPlan.angle.toFixed(4), power: +botPlan.power.toFixed(3) } : null;
+      banner('电脑思考中…', 0, 1); }
+    else { state = 'aiming'; banner(mode === 'bot' ? '你的回合' : nameOf(n) + ' 的回合', 1.4, n); }
+  }
+  function endGame(w) {
+    state = 'over'; overT = 0; updateScore();
+    banner(mode === 'bot' ? (w === 0 ? '🎉 你赢了！' : '电脑赢了') : '🎉 ' + nameOf(w) + ' 赢了！', 0, w);
+    msg('对局结束'); fire('allStop', { potted: pottedCount, scratch: cueScratch, winner: w });
+  }
   function resolveShot() {
+    power = 0; updatePowUI();
+    const shooter = turn, other = 1 - turn;
     const ev = { potted: pottedCount, scratch: cueScratch, firstShot };
-    if (cueScratch) { respotCue(); msg('母球落袋！已复位到发球线'); }
-    else if (pottedCount > 0) msg('进了 ' + pottedCount + ' 颗！还剩 ' + countOn() + ' 颗');
-    else msg(firstShot ? '开球完成，继续击球' : '没进，继续');
     TurnManager.onShotResolved(ev); fire('allStop', ev);
-    pottedCount = 0; cueScratch = false; firstShot = false;
-    if (countOn() === 0) { msg('🎉 清台！重新摆球'); rack(); firstShot = true; }
-    state = 'aiming'; updatePowUI();
+    const teams = shotPotted.map(i => ballTeam[i]);
+    for (const t of teams) { if (t === 'R') scores[0]++; else if (t === 'B') scores[1]++; }
+    const got8 = teams.indexOf('E') >= 0;
+    const wasFirst = firstShot; firstShot = false;
+    if (got8) { endGame(scores[shooter] >= 7 ? shooter : other); return; }
+    if (cueScratch) respotCue();
+    const ownTeam = shooter === 0 ? 'R' : 'B', ownPot = teams.filter(t => t === ownTeam).length;
+    updateScore();
+    if (cueScratch) { msg('母球落袋，犯规！'); setTurn(other); }
+    else if (ownPot > 0) { msg(wasFirst ? '开球进了 ' + ownPot + ' 颗！' : '进了 ' + ownPot + ' 颗，连杆！'); setTurn(shooter); }
+    else { if (wasFirst) msg('开球完成'); setTurn(other); }
+    if (!got8 && scores[shooter] >= 7 && state !== 'over') msg(nameOf(shooter) + ' 已打完自己的球，可以打黑 8！');
   }
-  function countOn() { let n = 0; for (const b of balls) if (b.i > 0 && b.on) n++; return n; }
-  // ---------- camera ----------
-  const _fp = new THREE.Vector3(), _cp = new THREE.Vector3();
-  function playFocus(out) { const cb = balls[0]; if (!cb) return out.set(CX, SLAB + 1, CZ);
-    out.set(CX + cb.x, SLAB + CFG.ballCY + 0.05, CZ + cb.z); return out; }
-  function playCamPos(out) { playFocus(_fp); const th = aim + orbYaw, ph = 0.436 + orbPitch, d = 0.83;
-    out.set(_fp.x - Math.cos(th) * Math.cos(ph) * d, _fp.y + Math.sin(ph) * d, _fp.z - Math.sin(th) * Math.cos(ph) * d); return out; }
-  function setCamOv() {
-    F.camOv = { tgt: (o) => { if (camAnim) { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); playFocus(_fp); return o.lerpVectors(camAnim.fromF, _fp, k); } return playFocus(o); },
-      want: (tg, w) => { if (camAnim) { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); playCamPos(_cp); return w.lerpVectors(camAnim.fromP, _cp, k); } return playCamPos(w); } };
+  // ---------- page flow ----------
+  function canEnter() { return ready && FOOT.on && F.mode === 'foot' && !F.busy && Math.hypot(F.x - CX, F.z - CZ) <= 4.6; }
+  function openMenu() {
+    if (state !== 'idle' || !canEnter()) return;
+    F.busy = true; if (FOOT.PL) FOOT.PL.g.visible = false;
+    document.body.classList.add('pool-play');
+    menuEl.style.display = 'flex'; uiEl.style.display = 'none';
+    setDiff(diff); state = 'menu'; fire('enter', {});
   }
-  // ---------- enter / exit ----------
-  function enter() {
-    if (state !== 'idle' || !ready || !FOOT.on || F.mode !== 'foot' || F.busy) return;
-    if (Math.hypot(F.x - CX, F.z - CZ) > 4.6) return;
-    rack(); aim = 0; power = 0; firstShot = true; orbYaw = 0; orbPitch = 0;
-    F.busy = true; prevFp = !!F.fp; F.fp = true;   // fpOvr: camWant applies even in camMode 'free' (post-drag) and camLook takes tgt exactly (no +2.5 m look-ahead) -- the R37 camera depends on both
-    if (FOOT.PL) FOOT.PL.g.visible = false;
-    enterFrom = { p: camera.position.clone(), f: new THREE.Vector3(F.x, F.y + 1.62, F.z) };
-    camAnim = { t: 0, dur: 1.0, fromP: enterFrom.p, fromF: enterFrom.f };
-    setCamOv(); state = 'entering';
-    uiEl.style.display = 'block'; touchEl.style.display = 'block'; btnEl.style.display = 'none';
-    msg('🎱 开球局 — 拖动瞄准，下拉力度条蓄力，松手出杆');
-    fire('enter', {});
+  function startGame(m, d) {
+    mode = m; diff = d; scores = [0, 0]; turn = 0; TurnManager.currentIndex = 0;
+    psNameL.textContent = nameOf(0); psNameR.textContent = nameOf(1);
+    rack(); aim = 0; power = 0; firstShot = true; lastBot = null; updatePowUI(); updateScore();
+    menuEl.style.display = 'none'; uiEl.style.display = 'block'; fitCanvas();
+    state = 'aiming'; banner('🎱 开球！' + (mode === 'bot' ? '你的回合' : '玩家1 先手'), 1.6, 0);
+    msg('拖动瞄准 · 下拉力度条蓄力，松手出杆');
   }
-  function exit() {
-    if (state === 'idle' || state === 'exiting') return;
-    state = 'exiting';
-    const back = { p: enterFrom ? enterFrom.p.clone() : new THREE.Vector3(F.x + 2, F.y + 1.7, F.z + 2), f: new THREE.Vector3(F.x, F.y + 1.62, F.z) };
-    camAnim = { t: 0, dur: 0.8, fromP: camera.position.clone(), fromF: playFocus(new THREE.Vector3()) };
-    F.camOv = { tgt: (o) => { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); return o.lerpVectors(camAnim.fromF, back.f, k); },
-      want: (tg, w) => { const k = easeIO(clamp(camAnim.t / camAnim.dur, 0, 1)); return w.lerpVectors(camAnim.fromP, back.p, k); } };
-    uiEl.style.display = 'none'; touchEl.style.display = 'none';
-    if (cueP && cuePRest) { cueP.position.copy(cuePRest.p); cueP.quaternion.copy(cuePRest.q); cueP.visible = true; }
-    if (guide) { guide.g1.visible = false; guide.g2.visible = false; }
+  function closeAll() {
+    if (state === 'idle') return;
+    menuEl.style.display = 'none'; uiEl.style.display = 'none';
+    document.body.classList.remove('pool-play');
+    banner(null); state = 'idle'; F.busy = false;
+    if (FOOT.PL) FOOT.PL.g.visible = FOOT.on && F.mode === 'foot';
     fire('exit', {});
   }
-  function finishExit() { F.camOv = null; F.busy = false; F.fp = prevFp; camAnim = null; state = 'idle'; if (FOOT.PL) FOOT.PL.g.visible = FOOT.on && F.mode === 'foot'; }
-  tapB(btnEl, () => { if (loadState === -1) { loadState = 0; startLoad(); } else enter(); });
-  tapB(uiEl.querySelector('#poolExit'), () => exit());
-  // ---------- input: drag aim (coarse) / fine buttons / power bar (Quick gesture) ----------
+  tapB(btnEl, () => { if (loadState === -1) { loadState = 0; startLoad(); } else openMenu(); });
+  tapB(uiEl.querySelector('#poolBack'), () => closeAll());
+  tapB(menuEl.querySelector('#pmBack'), () => closeAll());
+  tapB(menuEl.querySelector('#pmBot'), () => startGame('bot', diff));
+  tapB(menuEl.querySelector('#pmFriend'), () => startGame('friend', diff));
+  // ---------- difficulty slider (video: 3-stop drag slider) ----------
+  const pmSlider = menuEl.querySelector('#pmSlider'), pmFill = menuEl.querySelector('#pmFill'), pmKnob = menuEl.querySelector('#pmKnob'), pmDiffName = menuEl.querySelector('#pmDiffName');
+  function setDiff(i) { diff = clamp(i | 0, 0, 2); const D = DIFFS[diff], pos = [12, 50, 88][diff];
+    pmFill.style.width = pos + '%'; pmFill.style.background = D.col; pmKnob.style.left = pos + '%'; pmKnob.style.borderColor = D.col;
+    pmDiffName.textContent = D.name; pmDiffName.style.color = D.col; }
+  { let sliding = false;
+    const slideTo = e => { const r = pmSlider.getBoundingClientRect(); const ratio = clamp((e.clientX - r.left) / r.width, 0, 1); setDiff(Math.round(ratio * 2)); };
+    pmSlider.addEventListener('pointerdown', e => { sliding = true; slideTo(e); e.preventDefault(); });
+    pmSlider.addEventListener('pointermove', e => { if (sliding) slideTo(e); });
+    ['pointerup', 'pointercancel'].forEach(ev => pmSlider.addEventListener(ev, () => { sliding = false; })); }
+  setDiff(1);
+  // ---------- play input: drag aim on canvas / fine buttons / power bar (R37 gestures) ----------
   let dragAim = null, fineDir = 0, charge = null;
-  touchEl.addEventListener('pointerdown', e => { if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
-  touchEl.addEventListener('pointermove', e => { if (!dragAim || state !== 'aiming') return;
-    const dx = e.clientX - dragAim.x, dy = e.clientY - dragAim.y; dragAim.x = e.clientX; dragAim.y = e.clientY;
-    aim -= dx * 0.0026; orbYaw = clamp(orbYaw + dx * 0.0007, -0.436, 0.436); orbPitch = clamp(orbPitch - dy * 0.0011, -0.21, 0.21); });
+  cv2d.addEventListener('pointerdown', e => { if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
+  cv2d.addEventListener('pointermove', e => { if (!dragAim || state !== 'aiming') return;
+    const dx = e.clientX - dragAim.x; dragAim.x = e.clientX; dragAim.y = e.clientY; aim -= dx * 0.0026; });
   const endDrag = () => { dragAim = null; };
-  touchEl.addEventListener('pointerup', endDrag); touchEl.addEventListener('pointercancel', endDrag);
+  cv2d.addEventListener('pointerup', endDrag); cv2d.addEventListener('pointercancel', endDrag);
   const holdBtn = (id, dir) => { const b = uiEl.querySelector(id);
     b.addEventListener('pointerdown', e => { e.preventDefault(); fineDir = dir; });
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (fineDir === dir) fineDir = 0; })); };
@@ -6695,20 +6837,97 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       else if (e.code === 'ArrowUp') { power = clamp(power + 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'ArrowDown') { power = clamp(power - 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'Space') { e.preventDefault(); if (power > 0.02) { state = 'striking'; strikeT = 0; strikeFired = false; } }
-      else if (e.code === 'Escape') exit(); }
-    else if (state === 'charging' && e.code === 'Escape') { power = 0; state = 'aiming'; updatePowUI(); } });
-  // ---------- cue posing ----------
-  const _q = new THREE.Quaternion(), _e = new THREE.Euler();
-  function poseCue(dt) {
-    if (!cueP) return; const cb = balls[0]; if (!cb) return;
-    if (state === 'aiming' || state === 'charging' || state === 'striking') {
-      cueP.visible = cb.on;
+      else if (e.code === 'Escape') closeAll(); }
+    else if (state === 'charging' && e.code === 'Escape') { power = 0; state = 'aiming'; updatePowUI(); }
+    else if (state === 'menu' && e.code === 'Escape') closeAll(); });
+  addEventListener('resize', () => { if (uiEl.style.display !== 'none') fitCanvas(); });
+  // ---------- 2D top-down rendering (copied from the reference video) ----------
+  const view = { s: 100, cx: 0, cy: 0 };
+  function fitCanvas() { const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+    cv2d.width = Math.round(w * dpr); cv2d.height = Math.round(h * dpr);
+    const topBar = 84, availW = w - 14, availH = h - topBar - 14;
+    view.s = Math.min(availW / (2 * (CFG.B + 0.185)), availH / (2 * (CFG.A + 0.185)));
+    view.cx = w / 2; view.cy = topBar + availH / 2; }
+  const MX = z => view.cx + z * view.s, MY = x => view.cy + x * view.s;
+  function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  function draw() {
+    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.fillStyle = '#476b94'; ctx.fillRect(0, 0, w, h);
+    const s = view.s, RD = CFG.R * s;
+    const fw = 2 * (CFG.B + 0.185) * s, fh = 2 * (CFG.A + 0.185) * s;
+    ctx.fillStyle = 'rgba(0,0,0,.28)'; rr(view.cx - fw / 2 + 5, view.cy - fh / 2 + 9, fw, fh, 26); ctx.fill();
+    ctx.fillStyle = '#8e503b'; rr(view.cx - fw / 2, view.cy - fh / 2, fw, fh, 26); ctx.fill();
+    const bw = 2 * (CFG.B + 0.075) * s, bh = 2 * (CFG.A + 0.075) * s;
+    ctx.fillStyle = '#0c0e11'; rr(view.cx - bw / 2, view.cy - bh / 2, bw, bh, 18); ctx.fill();
+    const cw = 2 * (CFG.B + 0.026) * s, ch = 2 * (CFG.A + 0.026) * s;
+    ctx.fillStyle = '#3d9849'; rr(view.cx - cw / 2, view.cy - ch / 2, cw, ch, 10); ctx.fill();
+    for (const p of POCKETS) { ctx.fillStyle = '#000'; ctx.beginPath();
+      ctx.arc(MX(p.z), MY(p.x), (p.corner ? 0.096 : 0.090) * s, 0, 6.2832); ctx.fill(); }
+    const cb = balls[0];
+    const aimingNow = (state === 'aiming' || state === 'charging' || state === 'striking' || state === 'botaim') && cb && cb.on;
+    if (aimingNow) {
+      ctx.save(); rr(view.cx - fw / 2, view.cy - fh / 2, fw, fh, 26); ctx.clip();   // R40: beam/cue stay inside the table frame
+      const gd = computeGuide();
+      if (gd) { const dx = Math.cos(aim), dz = Math.sin(aim);
+        const sx = MX(cb.z), sy = MY(cb.x), exx = MX(gd.hz), eyy = MY(gd.hx);
+        const cdx = dz, cdy = dx, px = -cdy, py = cdx;
+        const gr = ctx.createLinearGradient(sx, sy, exx, eyy);
+        gr.addColorStop(0, 'rgba(255,255,255,.78)'); gr.addColorStop(1, 'rgba(255,255,255,.12)');   // R40: white wedge beam (video)
+        ctx.fillStyle = gr; ctx.beginPath();
+        ctx.moveTo(sx + px * RD * 0.32 + cdx * RD * 0.3, sy + py * RD * 0.32 + cdy * RD * 0.3);
+        ctx.lineTo(exx + px * RD * 1.12, eyy + py * RD * 1.12);
+        ctx.lineTo(exx - px * RD * 1.12, eyy - py * RD * 1.12);
+        ctx.lineTo(sx - px * RD * 0.32 + cdx * RD * 0.3, sy - py * RD * 0.32 + cdy * RD * 0.3);
+        ctx.closePath(); ctx.fill();
+        if (gd.best) { ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 2.4; ctx.beginPath();
+          ctx.arc(exx, eyy, RD, 0, 6.2832); ctx.stroke();   // R40: ghost-ball circle at the contact point
+          const bx = MX(gd.best.z), by = MY(gd.best.x);
+          ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + gd.uz * 0.4 * s, by + gd.ux * 0.4 * s); ctx.stroke(); } }
+      // cue stick (two colours by side, R37 cue formula)
       let gap = 0.055 + 0.24 * power;
       if (state === 'striking') { const k = clamp(strikeT / 0.1, 0, 1); gap = (0.055 + 0.24 * power) * (1 - k * k) - 0.012 * k; }
-      const dx = Math.cos(aim), dz = Math.sin(aim);
-      cueP.position.set(cb.x - dx * (gap + CFG.cueLen), CFG.ballCY + 0.098, cb.z - dz * (gap + CFG.cueLen));
-      _e.set(0, Math.atan2(-dz, dx), -0.064, 'YXZ'); cueP.quaternion.setFromEuler(_e);
-    } else if (state === 'rolling' || state === 'resolving') cueP.visible = false;
+      const dx = Math.cos(aim), dz = Math.sin(aim), cdx = dz, cdy = dx, px = -cdy, py = cdx;
+      const bx = MX(cb.z), by = MY(cb.x);
+      const tipD = (CFG.R + Math.max(0.004, gap)) * s, wrapD = tipD + 0.60 * s, buttD = tipD + 0.92 * s;
+      const P = (d, wd) => [bx - cdx * d + px * wd, by - cdy * d + py * wd, bx - cdx * d - px * wd, by - cdy * d - py * wd];
+      const seg = (d1, d2, w1, w2, fill) => { const a = P(d1, w1), b2 = P(d2, w2); ctx.fillStyle = fill; ctx.beginPath();
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b2[2], b2[3]); ctx.lineTo(a[2], a[3]); ctx.closePath(); ctx.fill(); };
+      const cols = turn === 0 ? ['#d9b078', '#e75480'] : ['#43484f', '#d43a2f'];
+      seg(tipD, wrapD, RD * 0.30, RD * 0.44, cols[0]); seg(wrapD, buttD, RD * 0.44, RD * 0.54, cols[1]);
+      ctx.restore();
+    }
+    // ---------- R40 ball rendering (R40_PLAN.md §2): shadow pass, then layered balls ----------
+    const drawList = [];
+    for (const b of balls) { if (!b.on && !b.sink) continue;
+      let x = b.x, z = b.z, rad = RD, alpha = 1;
+      if (b.sink) { const k = Math.min(1, b.sinkT), p = b.pocket; x += (p.x - x) * k; z += (p.z - z) * k; rad = RD * (1 - 0.22 * k); alpha = 1 - 0.3 * k; }
+      drawList.push({ b, cxp: MX(z), cyp: MY(x), rad, alpha }); }
+    for (const o of drawList) { const Dp = o.rad * 2, sx = o.cxp + 0.15 * Dp, sy = o.cyp + 0.14 * Dp, sr = 0.54 * Dp;
+      const gr = ctx.createRadialGradient(sx, sy, sr * 0.1, sx, sy, sr);
+      gr.addColorStop(0, 'rgba(10,40,16,0.52)'); gr.addColorStop(0.75, 'rgba(10,40,16,0.42)'); gr.addColorStop(1, 'rgba(10,40,16,0)');
+      ctx.globalAlpha = o.alpha; ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, 6.2832); ctx.fill(); }
+    ctx.globalAlpha = 1;
+    for (const o of drawList) { const team = ballTeam[o.b.i], Dp = o.rad * 2, cxp = o.cxp, cyp = o.cyp, rad = o.rad;
+      ctx.globalAlpha = o.alpha;
+      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cxp, cyp, rad, 0, 6.2832); ctx.fill();
+      const ir = rad * 0.78;
+      ctx.save(); ctx.beginPath(); ctx.arc(cxp, cyp, ir, 0, 6.2832); ctx.clip();
+      ctx.fillStyle = TEAMCOL[team]; ctx.fillRect(cxp - ir, cyp - ir, ir * 2, ir * 2);
+      if (team === 'R' || team === 'B') { ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(0.7);
+        const bg = ctx.createLinearGradient(0, -0.175 * Dp, 0, 0.175 * Dp), bc = BANDCOL[team];
+        bg.addColorStop(0, `rgba(${bc},0)`); bg.addColorStop(0.18, `rgba(${bc},0.95)`); bg.addColorStop(0.82, `rgba(${bc},0.95)`); bg.addColorStop(1, `rgba(${bc},0)`);
+        ctx.fillStyle = bg; ctx.fillRect(-rad * 1.25, -0.175 * Dp, rad * 2.5, 0.35 * Dp); ctx.restore(); }
+      const sg = ctx.createRadialGradient(cxp - 0.35 * rad, cyp - 0.35 * rad, rad * 0.1, cxp, cyp, rad * 1.05);
+      sg.addColorStop(0, 'rgba(255,255,255,0.26)'); sg.addColorStop(0.5, 'rgba(255,255,255,0)'); sg.addColorStop(0.82, 'rgba(0,0,0,0.10)'); sg.addColorStop(1, 'rgba(0,0,0,0.28)');
+      ctx.fillStyle = sg; ctx.fillRect(cxp - ir, cyp - ir, ir * 2, ir * 2);
+      ctx.restore();
+      if (team === 'E') { ctx.fillStyle = '#fff'; ctx.font = '900 ' + (Dp * 0.38) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8', cxp, cyp + Dp * 0.02); }
+      else { const hx = cxp - 0.16 * Dp, hy = cyp - 0.15 * Dp, hr = 0.105 * Dp;
+        const hg = ctx.createRadialGradient(hx, hy, hr * 0.1, hx, hy, hr);
+        hg.addColorStop(0, 'rgba(255,255,255,0.98)'); hg.addColorStop(0.75, 'rgba(255,255,255,0.95)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
+        ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 6.2832); ctx.fill(); }
+      ctx.globalAlpha = 1; }
   }
   // ---------- per-frame ----------
   let innerShown = true;
@@ -6719,7 +6938,6 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
     if (loadState === 0 && dc < 60) startLoad();
     if (innerShown && dc > 40) { innerShown = false; inner.visible = false; }
     else if (!innerShown && dc < 25) { innerShown = true; inner.visible = true; }
-    // floating entry button (projected over the table, gentle bob)
     if (state === 'idle' && FOOT.on && F.mode === 'foot' && !F.busy && dc < 4.95 && Math.abs(px - CX) < 7.9 && Math.abs(pz - CZ) < 5.4) {
       _pv.set(CX, SLAB + 1.52 + Math.sin(tGlobal * 2.2) * 0.05, CZ).project(camera);
       if (_pv.z < 1) { btnEl.style.display = 'block';
@@ -6728,19 +6946,27 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
       else btnEl.style.display = 'none';
     } else if (state === 'idle') btnEl.style.display = 'none';
     if (!ready) return;
-    if (fineDir && state === 'aiming') aim += fineDir * 0.0175 * dt;   // fine aim ~1 deg/s (coarse drag is 0.15 deg/px; fine ~1/6 rate class)
-    if (camAnim) { camAnim.t += dt; if (camAnim.t >= camAnim.dur) { camAnim = null; if (state === 'entering') state = 'aiming'; else if (state === 'exiting') finishExit(); } }
+    if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) bannerEl.classList.remove('show'); }
+    if (fineDir && state === 'aiming') aim += fineDir * 0.0175 * dt;
     if (state === 'striking') { strikeT += dt;
       if (!strikeFired && strikeT >= 0.1) { strikeFired = true; shoot(); }
       if (strikeT >= 0.18 && strikeFired) state = 'rolling'; }
+    if (state === 'botwait' && botPlan) { botT += dt;
+      const D = DIFFS[diff], need = D.think[0] + (D.think[1] - D.think[0]) * 0.5;
+      if (botT >= need) { aim = botPlan.angle; power = botPlan.power; updatePowUI(); banner(null); state = 'botaim'; botT = 0; } }
+    else if (state === 'botaim') { botT += dt; if (botT >= 0.55) { state = 'striking'; strikeT = 0; strikeFired = false; botT = 0; } }
+    else if (state === 'over') { overT += dt; if (overT >= 2.6) { uiEl.style.display = 'none'; banner(null); menuEl.style.display = 'flex'; state = 'menu'; } }
     if (moving) { acc += dt; let steps = Math.min(Math.floor(acc / PHYS.h), PHYS.maxSub); acc -= steps * PHYS.h; if (steps >= PHYS.maxSub) acc = 0;
       for (let s = 0; s < steps; s++) physStep(PHYS.h);
       if (!moving && state === 'rolling') resolveShot(); }
-    poseCue(dt); updateGuide(); syncMeshes(dt);
+    syncMeshes(dt);
+    if (uiEl.style.display !== 'none') draw();
   }
-  return { frame, enter, exit, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
+  return { frame, enter: openMenu, exit: closeAll, openMenu, startGame, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
     get state() { return state; }, get ready() { return ready; }, get loadState() { return loadState; },
     get balls() { return balls; }, rack, tableState,
+    debug() { return { mode, diff, turn, scores: [scores[0], scores[1]], state, lastBot, ballTeam: ballTeam.slice(), firstShot }; },
+    testShoot(a, p) { if (state !== 'aiming') return false; aim = a; power = clamp(p, 0, 1); updatePowUI(); state = 'striking'; strikeT = 0; strikeFired = false; return true; },
     sim: { step(n) { for (let s = 0; s < n; s++) physStep(PHYS.h); syncMeshes(0.05); },
       shootAt(angle, v) { const cb = balls[0]; cb.vx = Math.cos(angle) * v; cb.vz = Math.sin(angle) * v; moving = true; },
       place(i, x, z, vx, vz) { const b = balls[i]; if (!b) return; b.x = x; b.z = z; b.vx = vx || 0; b.vz = vz || 0; b.on = true; b.sink = 0; b.mesh.visible = true; moving = !!(vx || vz); },
