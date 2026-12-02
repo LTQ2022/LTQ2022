@@ -1089,7 +1089,7 @@ function gxCityBuild(W) {
   // ---------- airport (east of the ring road) ----------
   gxAirport(W);
   gxClubBuilding(W); gxClubVenues(); // NEW standalone nightclub (1015,510) + its venues
-  gxPoolBuilding(W); // R37: standalone pool hall (-975,-159), real-model table site (GXPOOL plays it)
+  gxPoolBuilding(W); // R37: standalone pool hall (R43: relocated to (948,-420), in front of the airport), real-model table site (GXPOOL plays it)
   // ---------- glTF props (grouped by model -> instanced) ----------
   const by = {}; GXPROPS.forEach(([slug, lod, t]) => { const k = slug + '|' + lod; (by[k] = by[k] || []).push(t); });
   Object.entries(by).forEach(([k, list]) => { const [slug, lod] = k.split('|'); if (list[0].special) return; GXA.place(slug, +lod, list, { cast: !/stool|cup|chair|lantern|pot/.test(slug) || !mob }); });
@@ -1319,9 +1319,14 @@ GXVEN.push({ id: 'clubtip', kind: 'club', club: 'tip', name: '夜店舞台', ico
 }
 
 // ===========================================================================
-// R37: STANDALONE POOL HALL -- gxPoolBuilding(W). Site (-975,-159): just west
-// of the ring road on the z=-159 connector, ~2000 m from the club. Door faces
-// EAST (+x, toward the ring road). Shell follows the club's pattern (real
+// R37: STANDALONE POOL HALL -- gxPoolBuilding(W). Site (948,-420) (R43
+// relocation, user order 2026-12-02): open land in front of the airport
+// terminal (its west / forecourt side), ~156 m from the airport POI and
+// ~932 m from the club (1015,510) -- far enough to never conflict. Door
+// faces EAST (+x, toward the terminal); the connector runs east to the
+// airport forecourt (x=1000). The old west site (-975,-159) is fully
+// un-built: nothing else referenced it, so it reverts to open ground.
+// Shell follows the club's pattern (real
 // boxes, pads slab, colQuad colliders with a door gap, canvas light-box
 // signs) but dressed from real pool-hall references: deep-green painted
 // brick, cream stone base band, glass storefront flanking an OPEN doorway,
@@ -1331,7 +1336,7 @@ GXVEN.push({ id: 'clubtip', kind: 'club', club: 'tip', name: '夜店舞台', ico
 // ===========================================================================
 function gxPoolBuilding(W) {
   const { scene, addCol, cvs, ctex, pads, poi, mob, night } = W;
-  const CX = -975, CZ = -159, YAW = Math.PI / 2;
+  const CX = 948, CZ = -420, YAW = Math.PI / 2;
   const SLAB = 0.20, H_HALL = 3.05;
   const W_HALL = 11, D_HALL = 16;              // local x -> world z (11 m), local z -> world x (16 m)
   const W2 = W_HALL / 2, D2 = D_HALL / 2, t = 0.35;
@@ -1341,13 +1346,13 @@ function gxPoolBuilding(W) {
     new THREE.Vector3(1, 1, 1));
   const L = (lx, lz) => new THREE.Vector3(lx, 0, lz).applyMatrix4(M4);
 
-  // ---- plinth slab + apron + connector strip to the ring road ----
+  // ---- plinth slab + apron + connector strip east to the airport forecourt ----
   pads.push([CX - 10, CX + 10, CZ - 7.5, CZ + 7.5, SLAB, 'poolfloor']);
-  pads.push([CX + 10, -890, CZ - 2.6, CZ + 2.6, 0.03, 'land']);
+  pads.push([CX + 10, 1000, CZ - 2.6, CZ + 2.6, 0.03, 'land']);
   const slab = new THREE.Mesh(new THREE.BoxGeometry(20, SLAB, 15), new THREE.MeshStandardMaterial({ color: 0x4c4a46, roughness: 0.95 }));
   slab.position.set(CX, SLAB / 2, CZ); slab.receiveShadow = !mob; scene.add(slab);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(76, 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.95 }));
-  strip.position.set((CX + 10 - 890) / 2 + 0, 0.015, CZ); strip.receiveShadow = !mob; scene.add(strip);
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry(1000 - (CX + 10), 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.95 }));
+  strip.position.set((CX + 10 + 1000) / 2, 0.015, CZ); strip.receiveShadow = !mob; scene.add(strip);
 
   // ---- canvas textures (painted brick / wood planks / wood panel) ----
   const brickT = ctex(cvs(512, 512, (g) => { g.fillStyle = '#274435'; g.fillRect(0, 0, 512, 512);
@@ -4231,8 +4236,10 @@ loadMgr.onLoad = () => { const l = document.getElementById('loading'); if (l) { 
 if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoad(); }, 100);
 let running = !CFG.paused;
 let _shF = 0;
-function render() { renderer.shadowMap.needsUpdate = (_shF++ % 2 === 0); if (composer) composer.render(); else renderer.render(scene, camera); } // PERF: shadow map refreshes every 2nd frame
-function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; render(); }
+let _forceShadow = false; // R43: set on the pool-page resume frame so the first render back refreshes shadows deterministically
+function render() { renderer.shadowMap.needsUpdate = _forceShadow || (_shF++ % 2 === 0); _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); } // PERF: shadow map refreshes every 2nd frame
+let _poolWasOpen = false; // R43 render gating state
+function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; const _poolOpen = document.body.classList.contains('pool-play'); if (!_poolOpen) { if (_poolWasOpen) _forceShadow = true; render(); } _poolWasOpen = _poolOpen; } // R43: while the pool page (opaque full-screen 2D overlay) is open, skip the 3D render -- it burned the whole GPU budget behind the overlay and starved aim input on mid-range phones. Gated ONLY at this call site (never the renderer itself): GXCLUB offscreen warmup/probe renders and __g.cam/__g.step evidence renders stay live; BG.frames++ stays unconditional; orthogonal to the R38 hidden-freeze above.
 // physics sub-steps: keep each step under ~1.5 m of travel so road/rail/traffic checks can't be skipped at 1000 km/h
 function subSteps(dt) { return Math.min(16, Math.max(2, Math.ceil(Math.abs(st.v) * dt / 1.5))); }
 drawDash(0, 100, '1D'); setGear(1);
@@ -6429,7 +6436,8 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
 // ================= GXPOOL: billiards (R37 foundation, R39 video-copy rebuild) =================
-// Standalone pool hall at (-975,-159) (gxPoolBuilding). The 3D
+// Standalone pool hall at (948,-420) (gxPoolBuilding; R43 relocation to the
+// open land in front of the airport terminal). The 3D
 // hall + real CC0 table model (Grab3D set + 3DAssets.dev props, gx/CREDITS.txt)
 // stay as the walk-in site; PLAY itself happens on a full-screen 2D top-down
 // page copied from the user's reference video (Plato-style POOL): a mode page
@@ -6467,6 +6475,17 @@ if (GXCLUB) window.GXCLUBX = GXCLUB;
 // bot-labelled replay state on the bot's turn; aim input rebuilt as
 // capture + coalesced accumulation applied once per frame with a 30 ms
 // ease (fine buttons ramp 3->10 deg/s). R37 constants stay frozen.
+// R43 (user phone rejection of R42 feel + relocation order, R43_PLAN.md):
+// aim gain was 3-6x below mainstream (0.149 deg/px = 57 deg per screen
+// width) -- now velocity-sensitive g(v)=0.22+0.63(1-exp(-v/450)) deg/px
+// with an 80 ms EMA speed estimate, and the 30 ms ease is GONE (aim snaps
+// to aimGoal: input-to-picture <= 1 frame, no post-release crawl). Fine
+// buttons retuned for pure trim duty (3->8 deg/s, ramp tau 0.7 s). Ghost
+// guide gets angular hysteresis (delta 0.35 deg) + target lock + 45 ms
+// debounce (deep hits u<0.92 enter instantly) so the circle no longer
+// flickers at the critical angle. Score bar no longer eats drags
+// (pointer-events:none); a second finger can no longer hijack an aim
+// drag. The hall itself moved to (948,-420), in front of the airport.
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
@@ -6587,7 +6606,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
 #poolAdjBar{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;background:rgba(12,14,20,.85);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 9px;z-index:4}
 #poolAdjBar button{min-width:44px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:800;touch-action:manipulation;padding:0 13px;white-space:nowrap}
 #poolAdjBar #adjDone{background:#2c9448;border-color:#2c9448}
-#poolScore{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:rgba(16,20,28,.93);border-radius:16px;padding:7px 20px 9px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
+#poolScore{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:rgba(16,20,28,.93);border-radius:16px;padding:7px 20px 9px;box-shadow:0 4px 14px rgba(0,0,0,.35);pointer-events:none}
 .psSide{display:flex;flex-direction:column;align-items:center;min-width:52px;opacity:.45;border-bottom:3px solid transparent;padding-bottom:1px}
 .psSide.act{opacity:1}
 #psL.act{border-bottom-color:#f75a55}#psR.act{border-bottom-color:#06d0f4}
@@ -6847,6 +6866,58 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     let ux = 0, uz = 0; if (best) { ux = best.x - hx; uz = best.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; }
     return { hx, hz, best, ux, uz };
   }
+  // ---------- R43 ghost-guide hysteresis (R43_PLAN.md section 3) ----------
+  // computeGuide() above is the pure geometry (hard threshold, no memory);
+  // updateGuide() wraps it with state so the ghost circle cannot flicker at
+  // the critical angle: angular hysteresis delta=0.35deg (enter/exit), a
+  // locked target that only yields to a challenger closer by >= 0.054 m,
+  // and a 45 ms time debounce (waived for deep hits u<0.92 and for fast
+  // sweeps >25 deg/s). The beam endpoint follows the LOCKED ball's live t,
+  // so beam length stays continuous while identity is debounced.
+  const GH = { delta: 0.35 * Math.PI / 180, tLock: 0.045, deep: 0.92, margin: 0.054 };
+  let guideLock = null, guideCandKey = -2, guideCandT = 0, guideNow = null, prevAimVel = 0, aimVelSm = 0;
+  function uThresh(d, sgn) { const phic = Math.asin(Math.min(1, 2 * CFG.R / d));
+    const ph = phic + sgn * GH.delta; return ph <= 0 ? 0.5 : Math.sin(ph) / Math.sin(phic); }
+  function guideGeom(dx, dz) { const cb = balls[0], gs = [];
+    for (const b of balls) { if (b === cb || !b.on || b.sink) continue;
+      const rx = b.x - cb.x, rz = b.z - cb.z, proj = rx * dx + rz * dz; if (proj <= 0) continue;
+      const d = Math.hypot(rx, rz), perp = Math.sqrt(Math.max(0, rx * rx + rz * rz - proj * proj)), rr = 2 * CFG.R;
+      gs.push({ b, d, u: perp / rr, t: proj - Math.sqrt(Math.max(0, rr * rr - perp * perp)) }); }
+    return gs; }
+  function guideFrom(gs, dx, dz) { const cb = balls[0];
+    let tC = 1e9; const ex = CFG.A - CFG.R, ez = CFG.B - CFG.R;
+    if (dx > 1e-6) tC = Math.min(tC, (ex - cb.x) / dx); if (dx < -1e-6) tC = Math.min(tC, (-ex - cb.x) / dx);
+    if (dz > 1e-6) tC = Math.min(tC, (ez - cb.z) / dz); if (dz < -1e-6) tC = Math.min(tC, (-ez - cb.z) / dz);
+    const lg = guideLock ? gs.find(g => g.b === guideLock) : null;
+    const t1 = lg ? lg.t : tC, hx = cb.x + dx * t1, hz = cb.z + dz * t1;
+    let ux = 0, uz = 0; if (lg) { ux = lg.b.x - hx; uz = lg.b.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; }
+    return { hx, hz, best: lg ? lg.b : null, ux, uz, u: lg ? lg.u : null }; }
+  function updateGuide(dt) {
+    const cb = balls[0]; if (!cb || !cb.on) { guideLock = null; guideCandKey = -2; guideCandT = 0; return null; }
+    const dx = Math.cos(aim), dz = Math.sin(aim);
+    let da = aim - prevAimVel; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+    prevAimVel = aim;
+    const inst = dt > 0 ? Math.abs(da) / dt : 0;
+    aimVelSm += (inst - aimVelSm) * (dt > 0 ? 1 - Math.exp(-dt / 0.03) : 0);
+    const need = aimVelSm > 25 * Math.PI / 180 ? 0 : GH.tLock;
+    const gs = guideGeom(dx, dz);
+    const lockG = guideLock ? gs.find(g => g.b === guideLock) : null;
+    let cand = null, candDeep = false;
+    if (lockG && lockG.u < uThresh(lockG.d, 1)) { cand = guideLock;
+      let best = null;
+      for (const g of gs) { if (g.b === guideLock) continue;
+        if ((g.u < uThresh(g.d, -1) || g.u < GH.deep) && g.t < lockG.t - GH.margin && (!best || g.t < best.t)) best = g; }
+      if (best) { cand = best.b; candDeep = best.u < GH.deep; } }
+    else { let best = null;
+      for (const g of gs) { if ((g.u < uThresh(g.d, -1) || g.u < GH.deep) && (!best || g.t < best.t)) best = g; }
+      if (best) { cand = best.b; candDeep = best.u < GH.deep; } }
+    if (cand === guideLock) { guideCandKey = -2; guideCandT = 0; }
+    else if (candDeep && !guideLock) { guideLock = cand; guideCandKey = -2; guideCandT = 0; }   // deep hit, no lock yet: 1-frame entry
+    else { const key = cand ? cand.i : -1;
+      if (guideCandKey !== key) { guideCandKey = key; guideCandT = 0; }
+      guideCandT += dt; if (guideCandT >= need) { guideLock = cand; guideCandKey = -2; guideCandT = 0; } }
+    return guideFrom(gs, dx, dz);
+  }
   function tableState() { return { balls: balls.map(b => ({ i: b.i, x: b.x, z: b.z, on: b.on })), pockets: POCKETS.map(p => ({ x: p.cx, z: p.cz, corner: p.corner })), cfg: { R: CFG.R, A: CFG.A, B: CFG.B }, turn: TurnManager.currentIndex }; }   // R42: pockets report capture centres C'
   // ---------- shooting / rules ----------
   function shoot() {
@@ -6936,7 +7007,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   // only accumulates coalesced deltas into pendingDx; frame() applies them
   // once per frame and eases aim toward aimGoal (tau 30ms). No per-event
   // application -- that mismatch with the render rate was the judder.
-  let aimGoal = 0, pendingDx = 0, lastPtrX = 0, fineL = false, fineR = false, fineHoldT = 0;
+  let aimGoal = 0, pendingDx = 0, lastPtrX = 0, fineL = false, fineR = false, fineHoldT = 0, aimVel = 0;
   function setAimSnap(a) { aim = a; aimGoal = a; }
   function setPowBot(on) { powEl.classList.toggle('bot', !!on);
     if (!powEl.classList.contains('cancel')) powLab.innerHTML = on ? '电脑<br>蓄力' : '力度<br>上滑'; }
@@ -6948,7 +7019,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       else if (adjPtrs.size === 2) { const p = [...adjPtrs.values()];
         adjPinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 }; adjPan = null; }
       return; }
-    if (state === 'aiming') { dragAim = { id: e.pointerId }; lastPtrX = e.clientX; try { cv2d.setPointerCapture(e.pointerId); } catch (err) {} } });
+    if (state === 'aiming') { if (dragAim) return; dragAim = { id: e.pointerId }; lastPtrX = e.clientX; try { cv2d.setPointerCapture(e.pointerId); } catch (err) {} } });   // R43: a second finger must not hijack the drag (it also reset lastPtrX -> 1-frame jump)
   cv2d.addEventListener('pointermove', e => {
     if (adjMode) { if (!adjPtrs.has(e.pointerId)) return;
       adjPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -6986,7 +7057,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   powEl.addEventListener('pointerup', endCharge); powEl.addEventListener('pointercancel', endCharge);
   addEventListener('keydown', e => {
     if (adjMode) { if (e.code === 'Escape') setAdj(false); else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(view.vw / 2, view.vh / 2, 1.15); else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(view.vw / 2, view.vh / 2, 1 / 1.15); return; }
-    if (state === 'aiming') { if (e.code === 'ArrowLeft') setAimSnap(aimGoal + 0.02); else if (e.code === 'ArrowRight') setAimSnap(aimGoal - 0.02);
+    if (state === 'aiming') { if (e.code === 'ArrowLeft') setAimSnap(aimGoal + 0.005); else if (e.code === 'ArrowRight') setAimSnap(aimGoal - 0.005);
       else if (e.code === 'ArrowUp') { power = clamp(power + 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'ArrowDown') { power = clamp(power - 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'Space') { e.preventDefault(); if (power > 0.02) { state = 'striking'; strikeT = 0; strikeFired = false; } }
@@ -7123,7 +7194,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     const aimingNow = (state === 'aiming' || state === 'charging' || state === 'striking' || state === 'botaim') && cb && cb.on;
     if (aimingNow) {
       ctx.save(); rr(view.cx - fw / 2, view.cy - fh / 2, fw, fh, 26); ctx.clip();   // R40: beam/cue stay inside the table frame
-      const gd = computeGuide();
+      const gd = guideNow || computeGuide();
       if (gd) { const dx = Math.cos(aim), dz = Math.sin(aim);
         const sx = MX(cb.z), sy = MY(cb.x), exx = MX(gd.hz), eyy = MY(gd.hx);
         const cdx = dz, cdy = dx, px = -cdy, py = cdx;
@@ -7224,14 +7295,20 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     } else if (state === 'idle') btnEl.style.display = 'none';
     if (!ready) return;
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) bannerEl.classList.remove('show'); }
-    if (state === 'aiming') {   // R42: single per-frame aim application (drag deltas + fine-button ramp + 30ms ease)
-      if (pendingDx) { aimGoal -= pendingDx * 0.0026; pendingDx = 0; }
+    if (state === 'aiming') {   // R43 (R43_PLAN.md sections 1-2, consultant A): velocity-sensitive gain
+      // g(v)=0.22+0.63(1-exp(-v/450)) deg/px over an 80 ms EMA speed estimate;
+      // NO ease any more -- aim is applied in full the same frame (the 30 ms
+      // tau was ~30 ms of group delay plus a post-release crawl of ~70 ms).
+      const gain = (0.22 + 0.63 * (1 - Math.exp(-aimVel / 450))) * Math.PI / 180;
+      if (pendingDx) { aimGoal -= pendingDx * gain;
+        aimVel += (Math.abs(pendingDx) / clamp(dt, 1 / 240, 1 / 20) - aimVel) * (1 - Math.exp(-dt / 0.080)); pendingDx = 0; }
+      else aimVel *= Math.exp(-dt / 0.080);
+      aimVel = Math.min(aimVel, 2500);
       const fd = (fineR ? 1 : 0) - (fineL ? 1 : 0);
-      if (fd) { fineHoldT += dt; aimGoal += fd * (3 + 7 * (1 - Math.exp(-fineHoldT / 0.45))) * Math.PI / 180 * dt; }
+      if (fd) { fineHoldT += dt; aimGoal += fd * (3 + 5 * (1 - Math.exp(-fineHoldT / 0.7))) * Math.PI / 180 * dt; }   // R43: trim duty 3->8 deg/s, ramp tau 0.7 s
       else fineHoldT = 0;
-      let da = aimGoal - aim; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
-      aim += da * (1 - Math.exp(-dt / 0.030)); if (Math.abs(da) < 1e-5) aim = aimGoal; }
-    else { pendingDx = 0; fineHoldT = 0; }
+      aim = aimGoal; }
+    else { pendingDx = 0; fineHoldT = 0; aimVel = 0; }
     if (state === 'striking') { strikeT += dt;
       if (!strikeFired && strikeT >= 0.1) { strikeFired = true; shoot(); }
       if (strikeT >= 0.18 && strikeFired) state = 'rolling'; }
@@ -7246,6 +7323,9 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       for (let s = 0; s < steps; s++) physStep(PHYS.h);
       if (!moving && state === 'rolling') resolveShot(); }
     syncMeshes(dt);
+    // R43: ghost-guide hysteresis advances with frame dt; draw() only reads it
+    if (state === 'aiming' || state === 'charging' || state === 'striking' || state === 'botaim') guideNow = updateGuide(dt);
+    else { guideNow = null; guideLock = null; guideCandKey = -2; guideCandT = 0; }
     if (uiEl.style.display !== 'none') draw();
   }
   return { frame, enter: openMenu, exit: closeAll, openMenu, startGame, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
@@ -7254,6 +7334,8 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     debug() { return { mode, diff, turn, scores: [scores[0], scores[1]], state, lastBot, ballTeam: ballTeam.slice(), firstShot }; },
     testShoot(a, p) { if (state !== 'aiming') return false; setAimSnap(a); power = clamp(p, 0, 1); updatePowUI(); state = 'striking'; strikeT = 0; strikeFired = false; return true; },
     inputState() { return { state, aim: +aim.toFixed(5), aimGoal: +aimGoal.toFixed(5), power: +power.toFixed(4) }; },
+    guideState() { return { locked: guideLock ? guideLock.i : -1, u: guideNow && guideNow.u != null ? +guideNow.u.toFixed(3) : null, aimVel: +aimVel.toFixed(0) }; },   // R43 probe surface
+    debugAim(a) { if (state !== 'aiming') return false; setAimSnap(a); return true; },   // R43 probe surface: jitter injection for the ghost-hysteresis suite
     pocketInfo() { return POCKETS.map(p => ({ x: p.x, z: p.z, cx: p.cx, cz: p.cz, capR: p.capR, dropR: p.dropR, dStatic: p.dStatic, missMax: p.missMax, corner: p.corner })); },
     powState() { const r = powEl.getBoundingClientRect(); return { bot: powEl.classList.contains('bot'), cancel: powEl.classList.contains('cancel'), lab: powLab.textContent, l: r.left, t: r.top, r: r.right, b: r.bottom }; },
     sim: { step(n) { for (let s = 0; s < n; s++) physStep(PHYS.h); syncMeshes(0.05); },
