@@ -6486,6 +6486,19 @@ if (GXCLUB) window.GXCLUBX = GXCLUB;
 // flickers at the critical angle. Score bar no longer eats drags
 // (pointer-events:none); a second finger can no longer hijack an aim
 // drag. The hall itself moved to (948,-420), in front of the airport.
+// R44 (user phone rejection of R43: with the beam pointing into the
+// lower half the 1D dx mapping ran BACKWARDS -- the far end moved
+// opposite the finger, and a 90 deg turn took a ~270 deg detour,
+// R44_PLAN.md): the drag mapping is now a TANGENT PROJECTION -- each
+// coalesced delta d is projected onto the beam end's tangent direction
+// t=(cos aim, -sin aim) in screen space, p += dx*cos(aim) - dy*sin(aim),
+// and frame() applies aimGoal += p * g(v) with the UNCHANGED R43 gain
+// curve (the speed estimate now uses the full net drag vector, radial
+// component included, which refunds part of the diagonal cos loss).
+// The beam end now follows the finger at every heading: the horizontal
+// response is cos^2(aim) >= 0 and the vertical sin^2(aim) >= 0, never
+// reversed; purely radial drags correctly rotate nothing. At aim=PI
+// (beam up-screen) p == -dx, byte-identical to the R43 mapping.
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
@@ -7004,10 +7017,12 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   // pinch zooms (anchored at the pinch centre); aiming is frozen meanwhile.
   let dragAim = null, charge = null;
   // R42 aim pipeline (R42_PLAN.md section 3, consultant-B ruling): pointermove
-  // only accumulates coalesced deltas into pendingDx; frame() applies them
-  // once per frame and eases aim toward aimGoal (tau 30ms). No per-event
-  // application -- that mismatch with the render rate was the judder.
-  let aimGoal = 0, pendingDx = 0, lastPtrX = 0, fineL = false, fineR = false, fineHoldT = 0, aimVel = 0;
+  // only accumulates coalesced deltas; frame() applies them once per frame.
+  // No per-event application -- that mismatch with the render rate was the
+  // judder. R43 dropped the 30 ms ease (aim snaps to aimGoal). R44: the
+  // accumulator is the TANGENT PROJECTION pendingTan (see header), plus the
+  // net drag vector (pendingVX/VY) for the full-speed estimate.
+  let aimGoal = 0, pendingTan = 0, pendingVX = 0, pendingVY = 0, lastPtrX = 0, lastPtrY = 0, fineL = false, fineR = false, fineHoldT = 0, aimVel = 0;
   function setAimSnap(a) { aim = a; aimGoal = a; }
   function setPowBot(on) { powEl.classList.toggle('bot', !!on);
     if (!powEl.classList.contains('cancel')) powLab.innerHTML = on ? '电脑<br>蓄力' : '力度<br>上滑'; }
@@ -7019,7 +7034,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       else if (adjPtrs.size === 2) { const p = [...adjPtrs.values()];
         adjPinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 }; adjPan = null; }
       return; }
-    if (state === 'aiming') { if (dragAim) return; dragAim = { id: e.pointerId }; lastPtrX = e.clientX; try { cv2d.setPointerCapture(e.pointerId); } catch (err) {} } });   // R43: a second finger must not hijack the drag (it also reset lastPtrX -> 1-frame jump)
+    if (state === 'aiming') { if (dragAim) return; dragAim = { id: e.pointerId }; lastPtrX = e.clientX; lastPtrY = e.clientY; try { cv2d.setPointerCapture(e.pointerId); } catch (err) {} } });   // R43: a second finger must not hijack the drag (it also reset lastPtrX -> 1-frame jump)
   cv2d.addEventListener('pointermove', e => {
     if (adjMode) { if (!adjPtrs.has(e.pointerId)) return;
       adjPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -7032,7 +7047,11 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       return; }
     if (!dragAim || state !== 'aiming' || e.pointerId !== dragAim.id) return;
     const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
-    for (const ev of evs) { pendingDx += ev.clientX - lastPtrX; lastPtrX = ev.clientX; } });
+    // R44 tangent projection: aim is constant between frames, so every
+    // coalesced delta in the batch projects onto the same tangent
+    // t=(cos aim, -sin aim) (screen space; derivation in R44_PLAN.md s.1).
+    for (const ev of evs) { const dx = ev.clientX - lastPtrX, dy = ev.clientY - lastPtrY; lastPtrX = ev.clientX; lastPtrY = ev.clientY;
+      pendingTan += dx * Math.cos(aim) - dy * Math.sin(aim); pendingVX += dx; pendingVY += dy; } });
   const endDrag = e => { if (dragAim && (!e || e.pointerId === dragAim.id)) dragAim = null;
     if (e && e.pointerId !== undefined && adjPtrs.delete(e.pointerId) && adjPtrs.size < 2) adjPinch = null;
     if (adjPtrs.size === 1) { const p = [...adjPtrs.values()][0]; adjPan = { x: p.x, y: p.y }; } else if (adjPtrs.size === 0) adjPan = null; };
@@ -7299,16 +7318,19 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       // g(v)=0.22+0.63(1-exp(-v/450)) deg/px over an 80 ms EMA speed estimate;
       // NO ease any more -- aim is applied in full the same frame (the 30 ms
       // tau was ~30 ms of group delay plus a post-release crawl of ~70 ms).
+      // R44: the batch applied here is the tangent projection pendingTan
+      // (sign included, so this is += where R43 had -= on raw dx), and the
+      // speed estimate uses the full net drag vector |（pendingVX,pendingVY)|.
       const gain = (0.22 + 0.63 * (1 - Math.exp(-aimVel / 450))) * Math.PI / 180;
-      if (pendingDx) { aimGoal -= pendingDx * gain;
-        aimVel += (Math.abs(pendingDx) / clamp(dt, 1 / 240, 1 / 20) - aimVel) * (1 - Math.exp(-dt / 0.080)); pendingDx = 0; }
+      if (pendingVX || pendingVY) { aimGoal += pendingTan * gain;
+        aimVel += (Math.hypot(pendingVX, pendingVY) / clamp(dt, 1 / 240, 1 / 20) - aimVel) * (1 - Math.exp(-dt / 0.080)); pendingTan = 0; pendingVX = 0; pendingVY = 0; }
       else aimVel *= Math.exp(-dt / 0.080);
       aimVel = Math.min(aimVel, 2500);
       const fd = (fineR ? 1 : 0) - (fineL ? 1 : 0);
       if (fd) { fineHoldT += dt; aimGoal += fd * (3 + 5 * (1 - Math.exp(-fineHoldT / 0.7))) * Math.PI / 180 * dt; }   // R43: trim duty 3->8 deg/s, ramp tau 0.7 s
       else fineHoldT = 0;
       aim = aimGoal; }
-    else { pendingDx = 0; fineHoldT = 0; aimVel = 0; }
+    else { pendingTan = 0; pendingVX = 0; pendingVY = 0; fineHoldT = 0; aimVel = 0; }
     if (state === 'striking') { strikeT += dt;
       if (!strikeFired && strikeT >= 0.1) { strikeFired = true; shoot(); }
       if (strikeT >= 0.18 && strikeFired) state = 'rolling'; }
