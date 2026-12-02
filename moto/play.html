@@ -6447,6 +6447,19 @@ if (GXCLUB) window.GXCLUBX = GXCLUB;
 // white "8"), larger drawn pockets, side-coloured turn banner + score
 // highlight + tinted aim beam, HUD moved clear of the rack. R37 physics
 // constants (friction / COR / substeps / capture radii) unchanged.
+// R41 (user phone verdict on R40 + critic leftovers, R41_PLAN.md): the play
+// overlay is pinned to the VISUAL viewport (CSS vars --vvw/--vvh/--vvl/--vvt
+// + transform), fit reserves TOP 76 / BOT 68 / SIDE 8 so the whole table is
+// always in frame; a manual adjust mode (pan / pinch / wheel / +- buttons,
+// k in [0.75,1.8], 35%-visible clamp, normalized localStorage pool.view.v1)
+// lets the user resize/move the table per device; balls carry a real 3D
+// rolling pose q (integrated in physStep, world-axis premultiply) and the 2D
+// renderer projects surface features (sampled great-circle band, dual "8"
+// glyphs, weak dot anchor) through q -- features rotate/foreshorten/fade
+// like a real ball instead of translating as stickers; cue rebuilt to spec
+// (1.13 m, true half-widths, cylinder shading, tip/ferrule/shaft/ring/wrap/
+// butt/cap segments); side pockets drawn equal to corners (0.096, capture
+// radii still frozen).
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
@@ -6521,7 +6534,7 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
   // ---------- DOM ----------
   const css = `#poolBtn{position:fixed;left:0;top:0;transform:translate(-50%,-115%);padding:11px 20px;border-radius:24px;border:2px solid rgba(125,255,170,.92);background:rgba(14,46,26,.78);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#fff;font:800 16px "PingFang SC",sans-serif;display:none;z-index:8;touch-action:manipulation;box-shadow:0 6px 22px rgba(0,0,0,.45)}
 body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-play #bTraffic,body.pool-play #bDN,body.pool-play #gxMini,body.pool-play #gxMis,body.pool-play #gxHudR,body.pool-play #dash,body.pool-play #fHud,body.pool-play .btn,body.pool-play .fb,body.pool-play #fJoy,body.pool-play #clubLoad,body.pool-play #pcLoad,body.pool-play #clubVeil,body.pool-play #msg,body.pool-play #driftHud,body.pool-play .top,body.pool-play #vHud,body.pool-play .mb{display:none!important}
-#poolMenu{position:fixed;inset:0;z-index:9;display:none;flex-direction:column;font-family:"PingFang SC",sans-serif;background:#f6ead3}
+#poolMenu{position:fixed;left:0;top:0;width:var(--vvw,100vw);height:var(--vvh,100vh);transform:translate(var(--vvl,0px),var(--vvt,0px));z-index:9;display:none;flex-direction:column;font-family:"PingFang SC",sans-serif;background:#f6ead3}
 .pmTop{background:linear-gradient(180deg,#2c9448,#3d9849);padding:calc(34px + env(safe-area-inset-top)) 22px 66px;color:#fff;text-align:center;position:relative}
 .pmTitle{font-size:42px;font-weight:900;letter-spacing:3px;text-shadow:0 3px 0 rgba(0,0,0,.15)}
 .pmSub{margin-top:10px;font-size:14.5px;font-weight:600;opacity:.94;line-height:1.55}
@@ -6536,8 +6549,13 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
 #pmBot,#pmFriend{display:block;width:100%;padding:17px 0;border:none;border-radius:16px;color:#fff;font-size:21px;font-weight:900;letter-spacing:1px;margin-top:14px;touch-action:manipulation;box-shadow:0 6px 16px rgba(0,0,0,.22)}
 #pmBot{background:linear-gradient(180deg,#ff6a5e,#f04438)}
 #pmFriend{background:linear-gradient(180deg,#9b59c9,#7d3fb0)}
-#poolUI{position:fixed;inset:0;display:none;z-index:9;background:#476b94;font-family:"PingFang SC",sans-serif}
-#poolCv{position:absolute;inset:0;touch-action:none}
+#poolUI{position:fixed;left:0;top:0;width:var(--vvw,100vw);height:var(--vvh,100vh);transform:translate(var(--vvl,0px),var(--vvt,0px));display:none;z-index:9;background:#476b94;font-family:"PingFang SC",sans-serif;overflow:hidden}
+#poolCv{position:absolute;left:0;top:0;touch-action:none}
+#poolAdj{position:absolute;right:calc(12px + env(safe-area-inset-right));top:calc(10px + env(safe-area-inset-top));width:46px;height:46px;border-radius:50%;border:none;background:#fff;color:#26303c;font-size:21px;font-weight:900;box-shadow:0 3px 10px rgba(0,0,0,.3);touch-action:manipulation;line-height:1;z-index:3}
+#poolAdj.on{background:#ffd94a}
+#poolAdjBar{position:absolute;left:50%;bottom:calc(64px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;align-items:center;gap:8px;background:rgba(12,14,20,.85);border:1px solid rgba(255,255,255,.25);border-radius:999px;padding:7px 9px;z-index:4}
+#poolAdjBar button{min-width:44px;height:40px;border-radius:999px;border:1px solid rgba(255,255,255,.25);background:rgba(255,255,255,.12);color:#fff;font-size:16px;font-weight:800;touch-action:manipulation;padding:0 13px;white-space:nowrap}
+#poolAdjBar #adjDone{background:#2c9448;border-color:#2c9448}
 #poolScore{position:absolute;left:50%;top:calc(10px + env(safe-area-inset-top));transform:translateX(-50%);display:flex;align-items:center;gap:18px;background:rgba(16,20,28,.93);border-radius:16px;padding:7px 20px 9px;box-shadow:0 4px 14px rgba(0,0,0,.35)}
 .psSide{display:flex;flex-direction:column;align-items:center;min-width:52px;opacity:.45;border-bottom:3px solid transparent;padding-bottom:1px}
 .psSide.act{opacity:1}
@@ -6555,16 +6573,17 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
 #poolPow i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(180deg,#ff5a4a,#ffb34a 45%,#3ecf6e 75%,#2f9df6);display:block}
 #poolPow b{position:absolute;left:0;right:0;top:6px;text-align:center;color:#fff;font-size:12px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #poolPow span{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:rgba(255,255,255,.85);font-size:10.5px;font-weight:700}
-#poolFine{position:absolute;left:0;right:0;bottom:calc(44px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 12px;z-index:3;pointer-events:none}
+#poolFine{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 12px;z-index:3;pointer-events:none}
 #poolFine button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,14,20,.66);color:#fff;font-size:21px;font-weight:800;touch-action:manipulation;pointer-events:auto}`;
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
   const el = h => { const d = document.createElement('div'); d.innerHTML = h.trim(); const e = d.firstChild; document.body.appendChild(e); return e; };
   const btnEl = el('<button id="poolBtn">🎱 打台球</button>');
   const menuEl = el('<div id="poolMenu"><div class="pmTop"><button id="pmBack">‹</button><div class="pmTitle">🎱 台球</div><div class="pmSub">打进自己颜色的球，最后打进黑 8 获胜<br>红方先开球</div></div><div class="pmCard"><div id="pmDiffName">普通</div><div id="pmSlider"><div id="pmFill"></div><div id="pmKnob"></div></div><div class="pmHint">拖动选择难度 · 简单 / 普通 / 困难</div><button id="pmBot">🤖 和电脑打</button><button id="pmFriend">👥 和朋友打</button></div></div>');
-  const uiEl = el('<div id="poolUI"><canvas id="poolCv"></canvas><div id="poolScore"><div class="psSide act" id="psL"><span class="psName" id="psNameL">你</span><span class="psNum" id="psNumL">0</span></div><div class="psVs">VS</div><div class="psSide" id="psR"><span class="psName" id="psNameR">电脑</span><span class="psNum" id="psNumR">0</span></div></div><div id="poolBanner"></div><button id="poolBack">‹</button><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div></div>');
+  const uiEl = el('<div id="poolUI"><canvas id="poolCv"></canvas><div id="poolScore"><div class="psSide act" id="psL"><span class="psName" id="psNameL">你</span><span class="psNum" id="psNumL">0</span></div><div class="psVs">VS</div><div class="psSide" id="psR"><span class="psName" id="psNameR">电脑</span><span class="psNum" id="psNumR">0</span></div></div><div id="poolBanner"></div><button id="poolBack">‹</button><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div><button id="poolAdj">⛶</button><div id="poolAdjBar"><button id="adjMinus">－</button><button id="adjPlus">＋</button><button id="adjReset">重置</button><button id="adjDone">完成</button></div></div>');
   const msgEl = uiEl.querySelector('#poolMsg'), powEl = uiEl.querySelector('#poolPow'), powFill = powEl.querySelector('i'), powPct = powEl.querySelector('b');
   const bannerEl = uiEl.querySelector('#poolBanner'), cv2d = uiEl.querySelector('#poolCv'), ctx = cv2d.getContext('2d');
   const psL = uiEl.querySelector('#psL'), psR = uiEl.querySelector('#psR'), psNameL = uiEl.querySelector('#psNameL'), psNameR = uiEl.querySelector('#psNameR'), psNumL = uiEl.querySelector('#psNumL'), psNumR = uiEl.querySelector('#psNumR');
+  const scoreEl = uiEl.querySelector('#poolScore'), adjBtn = uiEl.querySelector('#poolAdj'), adjBar = uiEl.querySelector('#poolAdjBar'), fineEl = uiEl.querySelector('#poolFine');
   const tapB = (b, fn) => { b.addEventListener('touchstart', e => { e.preventDefault(); e.stopPropagation(); fn(); }, { passive: false }); b.addEventListener('click', e => { e.stopPropagation(); fn(); }); };
   function msg(t) { msgEl.textContent = t; }
   let bannerT = 0;
@@ -6592,7 +6611,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       tableGrp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } });
       props.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
       for (let i = 0; i < 16; i++) { const m = tableGrp.getObjectByName('Ball_' + String(i).padStart(2, '0')); if (!m) throw new Error('ball missing ' + i);
-        balls.push({ i, x: 0, z: 0, vx: 0, vz: 0, on: true, sink: 0, sinkT: 0, pocket: null, mesh: m }); }
+        balls.push({ i, x: 0, z: 0, vx: 0, vz: 0, on: true, sink: 0, sinkT: 0, pocket: null, mesh: m, q: new THREE.Quaternion() }); }
       cueP = tableGrp.getObjectByName('Cue_P'); cueO = tableGrp.getObjectByName('Cue_O');
       recolor();
       const l1 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l1.position.set(-0.8, 2.02, 0); inner.add(l1);
@@ -6638,6 +6657,28 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       mat.map = nt; mat.color.set(0xffffff); mat.needsUpdate = true;
     } catch (e) { console.warn('pool table remap fail', e); }
   }
+  // ---------- R41 ball rolling pose (render-only; physics constants untouched) ----------
+  // Local surface features (ball frame): glyph anchor A_L=(0,1,0) with tangent
+  // T_L=(-1,0,0) (identity pose = "8" upright at disc centre, verified), band
+  // normal N_L (identity pose = R40's 40-degree diagonal stripe), dot anchor
+  // D_L=(0,0,1). Pose q is integrated from velocity in physStep (world-axis
+  // premultiply, same axis convention as the 3D hall meshes used in R39).
+  const A_L = new THREE.Vector3(0, 1, 0), T_L = new THREE.Vector3(-1, 0, 0), D_L = new THREE.Vector3(0, 0, 1);
+  const N_L = new THREE.Vector3(0.726, 0.313, -0.612).normalize();
+  const _dq = new THREE.Quaternion(), _v3 = new THREE.Vector3(), _Y = new THREE.Vector3(0, 1, 0), _Z = new THREE.Vector3(0, 0, 1);
+  function initPose(b) {
+    if (!b.q) b.q = new THREE.Quaternion();
+    if (b.i === EIGHT) { b.q.setFromAxisAngle(_Z, 6 * Math.PI / 180); return; }   // 8 starts upright, tilted 6 deg toward screen top
+    const yaw = Math.random() * Math.PI * 2, tilt = (3 + Math.random() * 11) * Math.PI / 180, chi = Math.random() * Math.PI * 2;
+    b.q.setFromAxisAngle(_Y, yaw);
+    _dq.setFromAxisAngle(_v3.set(Math.cos(chi), 0, Math.sin(chi)), tilt); b.q.premultiply(_dq);
+  }
+  function integratePose(b, h) {
+    const sp = Math.hypot(b.vx, b.vz); if (sp < 1e-4) return;
+    const th = sp * h / CFG.R; if (th < 1e-7) return;
+    const s2 = Math.sin(th / 2) / sp, c2 = Math.cos(th / 2);
+    _dq.set(b.vz * s2, 0, -b.vx * s2, c2); b.q.premultiply(_dq).normalize();
+  }
   // ---------- rack / respot ----------
   function rack() {
     let k = 0;
@@ -6645,9 +6686,9 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       const b = balls[RACK_ORDER[k++]]; if (!b) continue;
       const RP = 2 * CFG.R * 1.05;   // R40: rack pitch 1.05 D (R40_PLAN.md)
       b.x = CFG.A / 2 + row * (RP * 0.868); b.z = (j - row / 2) * RP;
-      b.vx = 0; b.vz = 0; b.on = true; b.sink = 0; b.mesh.visible = true;
+      b.vx = 0; b.vz = 0; b.on = true; b.sink = 0; b.mesh.visible = true; initPose(b);
     }
-    const cb = balls[0]; cb.x = -CFG.A / 2; cb.z = 0; cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true;
+    const cb = balls[0]; cb.x = -CFG.A / 2; cb.z = 0; cb.vx = 0; cb.vz = 0; cb.on = true; cb.sink = 0; cb.mesh.visible = true; initPose(cb);
     pottedCount = 0; cueScratch = false; shotPotted = []; syncMeshes(0);
   }
   function respotCue() {
@@ -6698,6 +6739,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
         let bp = null, bd = 1e9; for (const p of POCKETS) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; bp = p; } }
         if (bd < 0.17) pot(b, bp);
         else { b.x = clamp(b.x, -CFG.A - 0.07, CFG.A + 0.07); b.z = clamp(b.z, -CFG.B - 0.07, CFG.B + 0.07); b.vx = 0; b.vz = 0; } } }
+    for (const b of balls) { if (b.on && !b.sink) integratePose(b, h); }   // R41: rolling pose from final velocities
     moving = balls.some(b => b.on && (b.sink || b.vx || b.vz));
   }
   function syncMeshes(dt) {
@@ -6708,8 +6750,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
         if (k >= 1) { b.on = false; b.sink = 0; b.mesh.visible = false; b.mesh.scale.setScalar(1); } continue; }
       if (!b.on) continue;
       b.mesh.position.set(b.x, CFG.ballCY, b.z);
-      if (dt > 0) { const sp = Math.hypot(b.vx, b.vz);
-        if (sp > 0.001) { _axis.set(b.vz / sp, 0, -b.vx / sp); b.mesh.rotateOnWorldAxis(_axis, sp * dt / CFG.R); } } }
+      if (b.q) b.mesh.quaternion.copy(b.q); }   // R41: 3D mesh follows the same integrated pose
     if (decal8) { const b8 = balls[EIGHT];
       if (b8 && (b8.on || b8.sink)) { decal8.visible = true;
         if (b8.sink) { const k = Math.min(1, b8.sinkT), p = b8.pocket;
@@ -6783,6 +6824,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     setDiff(diff); state = 'menu'; fire('enter', {});
   }
   function startGame(m, d) {
+    document.body.classList.add('pool-play');   // R41: keep the HUD-hidden invariant local to startGame too (openMenu already adds it)
     mode = m; diff = d; scores = [0, 0]; turn = 0; TurnManager.currentIndex = 0;
     psNameL.textContent = nameOf(0); psNameR.textContent = nameOf(1);
     rack(); aim = 0; power = 0; firstShot = true; lastBot = null; updatePowUI(); updateScore();
@@ -6815,11 +6857,33 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     ['pointerup', 'pointercancel'].forEach(ev => pmSlider.addEventListener(ev, () => { sliding = false; })); }
   setDiff(1);
   // ---------- play input: drag aim on canvas / fine buttons / power bar (R37 gestures) ----------
+  // R41: in adjust mode the same canvas drags pan the table and two-finger
+  // pinch zooms (anchored at the pinch centre); aiming is frozen meanwhile.
   let dragAim = null, fineDir = 0, charge = null;
-  cv2d.addEventListener('pointerdown', e => { if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
-  cv2d.addEventListener('pointermove', e => { if (!dragAim || state !== 'aiming') return;
+  const adjPtrs = new Map(); let adjPan = null, adjPinch = null;
+  cv2d.addEventListener('pointerdown', e => {
+    if (adjMode) { try { cv2d.setPointerCapture(e.pointerId); } catch (err) {}
+      adjPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (adjPtrs.size === 1) { adjPan = { x: e.clientX, y: e.clientY }; adjPinch = null; }
+      else if (adjPtrs.size === 2) { const p = [...adjPtrs.values()];
+        adjPinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 }; adjPan = null; }
+      return; }
+    if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
+  cv2d.addEventListener('pointermove', e => {
+    if (adjMode) { if (!adjPtrs.has(e.pointerId)) return;
+      adjPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (adjPtrs.size === 2 && adjPinch) { const p = [...adjPtrs.values()];
+        const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), mx = (p[0].x + p[1].x) / 2, my = (p[0].y + p[1].y) / 2;
+        const r = cv2d.getBoundingClientRect();
+        if (adjPinch.d > 0) zoomAt(mx - r.left, my - r.top, d / adjPinch.d);
+        panBy(mx - adjPinch.cx, my - adjPinch.cy); adjPinch = { d, cx: mx, cy: my }; }
+      else if (adjPan) { panBy(e.clientX - adjPan.x, e.clientY - adjPan.y); adjPan = { x: e.clientX, y: e.clientY }; }
+      return; }
+    if (!dragAim || state !== 'aiming') return;
     const dx = e.clientX - dragAim.x; dragAim.x = e.clientX; dragAim.y = e.clientY; aim -= dx * 0.0026; });
-  const endDrag = () => { dragAim = null; };
+  const endDrag = e => { dragAim = null;
+    if (e && e.pointerId !== undefined && adjPtrs.delete(e.pointerId) && adjPtrs.size < 2) adjPinch = null;
+    if (adjPtrs.size === 1) { const p = [...adjPtrs.values()][0]; adjPan = { x: p.x, y: p.y }; } else if (adjPtrs.size === 0) adjPan = null; };
   cv2d.addEventListener('pointerup', endDrag); cv2d.addEventListener('pointercancel', endDrag);
   const holdBtn = (id, dir) => { const b = uiEl.querySelector(id);
     b.addEventListener('pointerdown', e => { e.preventDefault(); fineDir = dir; });
@@ -6833,6 +6897,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     state = 'striking'; strikeT = 0; strikeFired = false; };
   powEl.addEventListener('pointerup', endCharge); powEl.addEventListener('pointercancel', endCharge);
   addEventListener('keydown', e => {
+    if (adjMode) { if (e.code === 'Escape') setAdj(false); else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(view.vw / 2, view.vh / 2, 1.15); else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(view.vw / 2, view.vh / 2, 1 / 1.15); return; }
     if (state === 'aiming') { if (e.code === 'ArrowLeft') aim += 0.02; else if (e.code === 'ArrowRight') aim -= 0.02;
       else if (e.code === 'ArrowUp') { power = clamp(power + 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'ArrowDown') { power = clamp(power - 0.05, 0, 1); updatePowUI(); }
@@ -6840,18 +6905,120 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       else if (e.code === 'Escape') closeAll(); }
     else if (state === 'charging' && e.code === 'Escape') { power = 0; state = 'aiming'; updatePowUI(); }
     else if (state === 'menu' && e.code === 'Escape') closeAll(); });
-  addEventListener('resize', () => { if (uiEl.style.display !== 'none') fitCanvas(); });
-  // ---------- 2D top-down rendering (copied from the reference video) ----------
-  const view = { s: 100, cx: 0, cy: 0 };
-  function fitCanvas() { const dpr = Math.min(devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  // ---------- R41 viewport: everything sizes off the VISUAL viewport ----------
+  // The R40 fit used innerWidth/innerHeight (layout viewport); in browsers
+  // with their own top/bottom bars the layout viewport is larger than the
+  // visible one and the table was centred off-screen (user phone verdict).
+  // Now: --vv* CSS vars pin #poolUI/#poolMenu onto the visual viewport, and
+  // fitCanvas reads only vv metrics. Reserves: TOP 76 (score bar ~60 + gap),
+  // BOT 68 (fine buttons now sit at bottom:10), SIDE 8.
+  const FIT = { top: 76, bot: 68, side: 8 };
+  const FRAME_W = 2 * (CFG.B + 0.185), FRAME_H = 2 * (CFG.A + 0.185);
+  const view = { s: 100, cx: 0, cy: 0, vw: 0, vh: 0, sA: 100, cx0: 0, cy0: 0, k: 1, nx: 0, ny: 0 };
+  let vwCSS = { w: 0, h: 0 }, adjMode = false, adjDirty = false;
+  function readVV() { const vv = window.visualViewport;
+    const w = vv ? vv.width : innerWidth, h = vv ? vv.height : innerHeight;
+    vwCSS = { w, h }; const st = document.documentElement.style;
+    st.setProperty('--vvw', w + 'px'); st.setProperty('--vvh', h + 'px');
+    st.setProperty('--vvl', (vv ? vv.offsetLeft : 0) + 'px'); st.setProperty('--vvt', (vv ? vv.offsetTop : 0) + 'px');
+    return vwCSS; }
+  function syncViewport() { readVV(); if (uiEl.style.display !== 'none' || menuEl.style.display !== 'none') fitCanvas(); }
+  function clampPan(cx, cy, s) { const Wt = FRAME_W * s, Ht = FRAME_H * s;
+    const L = FIT.side, R = vwCSS.w - FIT.side, T = FIT.top, B = vwCSS.h - FIT.bot;
+    const kx = Math.min(0.35 * Wt, Math.max(0, R - L)), ky = Math.min(0.35 * Ht, Math.max(0, B - T));
+    return [clamp(cx, L + kx - Wt / 2, R - kx + Wt / 2), clamp(cy, T + ky - Ht / 2, B - ky + Ht / 2)]; }
+  function setView(s2, cx2, cy2) { const c = clampPan(cx2, cy2, s2);
+    view.s = s2; view.cx = c[0]; view.cy = c[1]; view.k = view.sA ? s2 / view.sA : 1;
+    view.nx = (c[0] - view.cx0) / (FRAME_W * s2); view.ny = (c[1] - view.cy0) / (FRAME_H * s2);
+    adjDirty = true; layoutControls(); }
+  function layoutControls() { if (!view.vw) return;
+    scoreEl.style.left = view.cx + 'px';
+    const fR = view.cx + (CFG.B + 0.185) * view.s;
+    if (fR + 14 + 56 <= view.vw - 8) { powEl.style.left = (fR + 14) + 'px'; powEl.style.right = 'auto'; }
+    else { powEl.style.left = 'auto'; powEl.style.right = '8px'; }
+    powEl.style.bottom = 'auto'; powEl.style.top = clamp(view.cy - 94, 8, Math.max(8, view.vh - 196)) + 'px'; }
+  function fitCanvas() { const { w, h } = readVV(); const dpr = Math.min(devicePixelRatio || 1, 2);
     cv2d.width = Math.round(w * dpr); cv2d.height = Math.round(h * dpr);
-    const topBar = 84, availW = w - 14, availH = h - topBar - 14;
-    view.s = Math.min(availW / (2 * (CFG.B + 0.185)), availH / (2 * (CFG.A + 0.185)));
-    view.cx = w / 2; view.cy = topBar + availH / 2; }
+    cv2d.style.width = w + 'px'; cv2d.style.height = h + 'px';
+    view.vw = w; view.vh = h;
+    const availW = w - FIT.side * 2, availH = h - FIT.top - FIT.bot;
+    view.sA = Math.min(availW / FRAME_W, availH / FRAME_H);
+    view.cx0 = w / 2; view.cy0 = FIT.top + availH / 2;
+    setView(view.sA * view.k, view.cx0 + view.nx * FRAME_W * view.sA * view.k, view.cy0 + view.ny * FRAME_H * view.sA * view.k);
+    adjDirty = false; }
+  function saveViewStore() { try { localStorage.setItem('pool.view.v1', JSON.stringify({ k: +view.k.toFixed(4), nx: +view.nx.toFixed(4), ny: +view.ny.toFixed(4) })); } catch (e) {} adjDirty = false; }
+  function loadViewStore() { try { const d = JSON.parse(localStorage.getItem('pool.view.v1'));
+    if (d && isFinite(d.k)) { view.k = clamp(d.k, 0.75, 1.8); view.nx = clamp(d.nx || 0, -0.9, 0.9); view.ny = clamp(d.ny || 0, -0.9, 0.9); } } catch (e) {} }
+  function resetView() { view.k = 1; view.nx = 0; view.ny = 0; try { localStorage.removeItem('pool.view.v1'); } catch (e) {} fitCanvas(); }
+  function zoomAt(gx, gy, f) { const k2 = clamp(view.k * f, 0.75, 1.8); if (k2 === view.k) return;
+    const s2 = view.sA * k2; setView(s2, gx - (gx - view.cx) * (s2 / view.s), gy - (gy - view.cy) * (s2 / view.s)); }
+  function panBy(dx, dy) { setView(view.s, view.cx + dx, view.cy + dy); }
+  function setAdj(on) { adjMode = on; adjBar.style.display = on ? 'flex' : 'none'; adjBtn.classList.toggle('on', on);
+    powEl.style.visibility = on ? 'hidden' : ''; fineEl.style.visibility = on ? 'hidden' : '';
+    if (on) msg('拖动平移 · 双指/滚轮缩放，调好点「完成」'); else { saveViewStore(); msg('画面设置已保存'); } }
+  loadViewStore();
+  addEventListener('resize', syncViewport);
+  if (window.visualViewport) { visualViewport.addEventListener('resize', syncViewport); visualViewport.addEventListener('scroll', syncViewport); }
+  addEventListener('orientationchange', () => { syncViewport(); setTimeout(syncViewport, 120); setTimeout(syncViewport, 350); });
+  if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', syncViewport);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncViewport(); });
+  addEventListener('pagehide', () => { if (adjDirty) saveViewStore(); });
+  tapB(adjBtn, () => setAdj(!adjMode));
+  tapB(uiEl.querySelector('#adjDone'), () => setAdj(false));
+  tapB(uiEl.querySelector('#adjReset'), () => { resetView(); msg('已重置为自动适配'); });
+  { const holdZoom = (id, f) => { const b = uiEl.querySelector(id); let iv = null, to = null;
+      const go = () => zoomAt(view.vw / 2, view.vh / 2, f);
+      b.addEventListener('pointerdown', e => { e.preventDefault(); go(); to = setTimeout(() => { iv = setInterval(go, 130); }, 380); });
+      ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { clearTimeout(to); clearInterval(iv); iv = to = null; })); };
+    holdZoom('#adjPlus', 1.15); holdZoom('#adjMinus', 1 / 1.15); }
+  cv2d.addEventListener('wheel', e => { if (!adjMode) return; e.preventDefault();
+    const r = cv2d.getBoundingClientRect(); zoomAt(e.clientX - r.left, e.clientY - r.top, e.deltaY < 0 ? 1.1 : 1 / 1.1); }, { passive: false });
+  syncViewport();
+  // ---------- 2D top-down rendering (copied from the reference video) ----------
   const MX = z => view.cx + z * view.s, MY = x => view.cy + x * view.s;
   function rr(x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+  // ---------- R41 surface-feature projection (band / glyph / dot via pose q) ----------
+  const _aW = new THREE.Vector3(), _tW = new THREE.Vector3(), _nW = new THREE.Vector3(), _dW = new THREE.Vector3();
+  const _e1 = new THREE.Vector3(), _e2 = new THREE.Vector3();
+  const BAND_BETA = 20 * Math.PI / 180;
+  const smooth01 = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+  const featFade = ay => ay >= 0.25 ? 1 : smooth01((ay - 0.02) / 0.23);
+  function drawBand(cxp, cyp, ir, q, colRGB) {
+    _nW.copy(N_L).applyQuaternion(q);
+    _e1.set(0, 1, 0); if (Math.abs(_nW.y) > 0.9) _e1.set(1, 0, 0);
+    _e1.crossVectors(_nW, _e1).normalize(); _e2.crossVectors(_nW, _e1);
+    const N = 48;
+    for (const [beta, al] of [[BAND_BETA, 0.5], [BAND_BETA * 0.62, 0.95]]) {
+      const sb = Math.sin(beta), cb = Math.cos(beta);
+      ctx.fillStyle = `rgba(${colRGB},${al})`;
+      for (let k = 0; k < N; k++) {
+        const p0 = k / N * 6.2832, p1 = (k + 1) / N * 6.2832, pts = [];
+        for (const [sgn, ph] of [[1, p0], [1, p1], [-1, p1], [-1, p0]]) {
+          const c = Math.cos(ph) * cb, sn = Math.sin(ph) * cb, o = sgn * sb;
+          pts.push([cxp + ir * (o * _nW.z + c * _e1.z + sn * _e2.z), cyp + ir * (o * _nW.x + c * _e1.x + sn * _e2.x), o * _nW.y + c * _e1.y + sn * _e2.y]); }
+        if ((pts[0][2] + pts[1][2] + pts[2][2] + pts[3][2]) / 4 < -0.05) continue;
+        ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); ctx.lineTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]); ctx.closePath(); ctx.fill(); } }
+  }
+  function drawGlyph(cxp, cyp, ir, rad, q, sgn) {
+    _aW.copy(A_L).multiplyScalar(sgn).applyQuaternion(q); _tW.copy(T_L).multiplyScalar(sgn).applyQuaternion(q);
+    if (_aW.y <= 0.02) return;
+    const fade = featFade(_aW.y); if (fade <= 0.01) return;
+    const px = cxp + ir * _aW.z, py = cyp + ir * _aW.x;
+    const al = Math.atan2(_aW.x, _aW.z), ga = Math.atan2(_tW.z, -_tW.x);
+    ctx.save(); ctx.globalAlpha *= fade;
+    ctx.translate(px, py); ctx.rotate(al); ctx.scale(Math.max(_aW.y, 0.12), 1); ctx.rotate(ga - al);
+    ctx.fillStyle = '#fff'; ctx.font = '900 ' + (rad * 2 * 0.38) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('8', 0, rad * 2 * 0.02); ctx.restore();
+  }
+  function drawDot(cxp, cyp, ir, rad, q) {
+    _dW.copy(D_L).applyQuaternion(q);
+    if (_dW.y <= 0.02) return;
+    const fade = featFade(_dW.y); if (fade <= 0.01) return;
+    ctx.save(); ctx.globalAlpha *= 0.30 * fade;
+    ctx.fillStyle = '#1a1206'; ctx.beginPath(); ctx.arc(cxp + ir * _dW.z, cyp + ir * _dW.x, rad * 0.10, 0, 6.2832); ctx.fill(); ctx.restore();
+  }
   function draw() {
-    const w = innerWidth, h = innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+    const w = view.vw || innerWidth, h = view.vh || innerHeight, dpr = Math.min(devicePixelRatio || 1, 2);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.fillStyle = '#476b94'; ctx.fillRect(0, 0, w, h);
     const s = view.s, RD = CFG.R * s;
@@ -6863,7 +7030,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     const cw = 2 * (CFG.B + 0.026) * s, ch = 2 * (CFG.A + 0.026) * s;
     ctx.fillStyle = '#3d9849'; rr(view.cx - cw / 2, view.cy - ch / 2, cw, ch, 10); ctx.fill();
     for (const p of POCKETS) { ctx.fillStyle = '#000'; ctx.beginPath();
-      ctx.arc(MX(p.z), MY(p.x), (p.corner ? 0.096 : 0.090) * s, 0, 6.2832); ctx.fill(); }
+      ctx.arc(MX(p.z), MY(p.x), 0.096 * s, 0, 6.2832); ctx.fill(); }   // R41: side pockets drawn equal to corners (capture radii frozen)
     const cb = balls[0];
     const aimingNow = (state === 'aiming' || state === 'charging' || state === 'striking' || state === 'botaim') && cb && cb.on;
     if (aimingNow) {
@@ -6884,17 +7051,37 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
           ctx.arc(exx, eyy, RD, 0, 6.2832); ctx.stroke();   // R40: ghost-ball circle at the contact point
           const bx = MX(gd.best.z), by = MY(gd.best.x);
           ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + gd.uz * 0.4 * s, by + gd.ux * 0.4 * s); ctx.stroke(); } }
-      // cue stick (two colours by side, R37 cue formula)
+      // cue stick (R41 spec rebuild, R41_PLAN.md): 1.13 m in 9 segments, true
+      // half-widths (RD units: tip .11 -> cap .27), per-segment cylinder
+      // shading; players differ only in wrap + butt colours.
       let gap = 0.055 + 0.24 * power;
       if (state === 'striking') { const k = clamp(strikeT / 0.1, 0, 1); gap = (0.055 + 0.24 * power) * (1 - k * k) - 0.012 * k; }
       const dx = Math.cos(aim), dz = Math.sin(aim), cdx = dz, cdy = dx, px = -cdy, py = cdx;
       const bx = MX(cb.z), by = MY(cb.x);
-      const tipD = (CFG.R + Math.max(0.004, gap)) * s, wrapD = tipD + 0.60 * s, buttD = tipD + 0.92 * s;
       const P = (d, wd) => [bx - cdx * d + px * wd, by - cdy * d + py * wd, bx - cdx * d - px * wd, by - cdy * d - py * wd];
-      const seg = (d1, d2, w1, w2, fill) => { const a = P(d1, w1), b2 = P(d2, w2); ctx.fillStyle = fill; ctx.beginPath();
-        ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b2[2], b2[3]); ctx.lineTo(a[2], a[3]); ctx.closePath(); ctx.fill(); };
-      const cols = turn === 0 ? ['#d9b078', '#e75480'] : ['#43484f', '#d43a2f'];
-      seg(tipD, wrapD, RD * 0.30, RD * 0.44, cols[0]); seg(wrapD, buttD, RD * 0.44, RD * 0.54, cols[1]);
+      const CSEG = [[0.011, 0.110, 'tip'], [0.028, 0.115, 'fer'], [0.175, 0.132, 'shaft'], [0.175, 0.149, 'shaft'], [0.175, 0.170, 'shaft'],
+        [0.011, 0.180, 'ring'], [0.305, 0.240, 'wrap'], [0.215, 0.260, 'butt'], [0.034, 0.270, 'cap']];
+      const CCOL = { tip: '#7a8a99', fer: '#efe9dc', shaft: '#d9b078', ring: '#191919',
+        wrap: turn === 0 ? '#e75480' : '#d43a2f', butt: turn === 0 ? '#6e4f30' : '#33373d', cap: '#141414' };
+      const shadeCache = {};
+      const shade = (hex, f) => { const key = hex + '|' + f; if (shadeCache[key]) return shadeCache[key];
+        const n = parseInt(hex.slice(1), 16);
+        return shadeCache[key] = `rgb(${Math.min(255, ((n >> 16) & 255) * f) | 0},${Math.min(255, ((n >> 8) & 255) * f) | 0},${Math.min(255, (n & 255) * f) | 0})`; };
+      let cd = (CFG.R + Math.max(0.004, gap)) * s, cwPrev = 0.110 * RD;
+      const edgeL = [], edgeR = [];
+      for (const [lenM, wEnd, ckey] of CSEG) { const d1 = cd, d2 = cd + lenM * s, w1 = cwPrev, w2 = wEnd * RD;
+        const a = P(d1, w1), b2 = P(d2, w2), mid = (d1 + d2) / 2, wm = (w1 + w2) / 2;
+        const gA = P(mid, -wm), gB = P(mid, wm), base = CCOL[ckey];
+        const gr = ctx.createLinearGradient(gA[0], gA[1], gB[0], gB[1]);
+        gr.addColorStop(0, shade(base, 0.55)); gr.addColorStop(0.30, shade(base, 1)); gr.addColorStop(0.46, shade(base, 1.25)); gr.addColorStop(0.70, shade(base, 1)); gr.addColorStop(1, shade(base, 0.55));
+        ctx.fillStyle = gr; ctx.beginPath();
+        ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.lineTo(b2[2], b2[3]); ctx.lineTo(a[2], a[3]); ctx.closePath(); ctx.fill();
+        edgeL.push([a[0], a[1]]); edgeR.push([a[2], a[3]]);
+        if (ckey === 'cap') { edgeL.push([b2[0], b2[1]]); edgeR.push([b2[2], b2[3]]); }
+        cd = d2; cwPrev = w2; }
+      ctx.strokeStyle = 'rgba(25,16,8,0.55)'; ctx.lineWidth = 1; ctx.beginPath();
+      edgeL.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
+      ctx.beginPath(); edgeR.forEach((p, i) => i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1])); ctx.stroke();
       ctx.restore();
     }
     // ---------- R40 ball rendering (R40_PLAN.md §2): shadow pass, then layered balls ----------
@@ -6911,19 +7098,21 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     for (const o of drawList) { const team = ballTeam[o.b.i], Dp = o.rad * 2, cxp = o.cxp, cyp = o.cyp, rad = o.rad;
       ctx.globalAlpha = o.alpha;
       ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(cxp, cyp, rad, 0, 6.2832); ctx.fill();
-      const ir = rad * 0.78;
+      const ir = rad * 0.78, q = o.b.q;
       ctx.save(); ctx.beginPath(); ctx.arc(cxp, cyp, ir, 0, 6.2832); ctx.clip();
       ctx.fillStyle = TEAMCOL[team]; ctx.fillRect(cxp - ir, cyp - ir, ir * 2, ir * 2);
-      if (team === 'R' || team === 'B') { ctx.save(); ctx.translate(cxp, cyp); ctx.rotate(0.7);
-        const bg = ctx.createLinearGradient(0, -0.175 * Dp, 0, 0.175 * Dp), bc = BANDCOL[team];
-        bg.addColorStop(0, `rgba(${bc},0)`); bg.addColorStop(0.18, `rgba(${bc},0.95)`); bg.addColorStop(0.82, `rgba(${bc},0.95)`); bg.addColorStop(1, `rgba(${bc},0)`);
-        ctx.fillStyle = bg; ctx.fillRect(-rad * 1.25, -0.175 * Dp, rad * 2.5, 0.35 * Dp); ctx.restore(); }
+      // R41: surface features projected through the rolling pose q (they used
+      // to be glued-on decals). Band = sampled great-circle band, "8" = dual
+      // projected glyphs, other balls get a weak dot anchor. Sphere shading
+      // and the specular stay view-fixed (physically correct, consultant B).
+      if (q) { if (team === 'R' || team === 'B') drawBand(cxp, cyp, ir, q, BANDCOL[team]);
+        if (team === 'E') { drawGlyph(cxp, cyp, ir, rad, q, 1); drawGlyph(cxp, cyp, ir, rad, q, -1); }
+        else drawDot(cxp, cyp, ir, rad, q); }
       const sg = ctx.createRadialGradient(cxp - 0.35 * rad, cyp - 0.35 * rad, rad * 0.1, cxp, cyp, rad * 1.05);
       sg.addColorStop(0, 'rgba(255,255,255,0.26)'); sg.addColorStop(0.5, 'rgba(255,255,255,0)'); sg.addColorStop(0.82, 'rgba(0,0,0,0.10)'); sg.addColorStop(1, 'rgba(0,0,0,0.28)');
       ctx.fillStyle = sg; ctx.fillRect(cxp - ir, cyp - ir, ir * 2, ir * 2);
       ctx.restore();
-      if (team === 'E') { ctx.fillStyle = '#fff'; ctx.font = '900 ' + (Dp * 0.38) + 'px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('8', cxp, cyp + Dp * 0.02); }
-      else { const hx = cxp - 0.16 * Dp, hy = cyp - 0.15 * Dp, hr = 0.105 * Dp;
+      if (team !== 'E') { const hx = cxp - 0.16 * Dp, hy = cyp - 0.15 * Dp, hr = 0.105 * Dp;
         const hg = ctx.createRadialGradient(hx, hy, hr * 0.1, hx, hy, hr);
         hg.addColorStop(0, 'rgba(255,255,255,0.98)'); hg.addColorStop(0.75, 'rgba(255,255,255,0.95)'); hg.addColorStop(1, 'rgba(255,255,255,0)');
         ctx.fillStyle = hg; ctx.beginPath(); ctx.arc(hx, hy, hr, 0, 6.2832); ctx.fill(); }
@@ -6971,7 +7160,15 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       shootAt(angle, v) { const cb = balls[0]; cb.vx = Math.cos(angle) * v; cb.vz = Math.sin(angle) * v; moving = true; },
       place(i, x, z, vx, vz) { const b = balls[i]; if (!b) return; b.x = x; b.z = z; b.vx = vx || 0; b.vz = vz || 0; b.on = true; b.sink = 0; b.mesh.visible = true; moving = !!(vx || vz); },
       clear() { for (const b of balls) { b.on = b.i === 0; b.vx = 0; b.vz = 0; b.sink = 0; if (b.mesh) b.mesh.visible = b.i === 0; } },
-      snap() { return balls.map(b => ({ i: b.i, x: +b.x.toFixed(4), z: +b.z.toFixed(4), vx: +b.vx.toFixed(3), vz: +b.vz.toFixed(3), on: b.on })); } } };
+      snap() { return balls.map(b => ({ i: b.i, x: +b.x.toFixed(4), z: +b.z.toFixed(4), vx: +b.vx.toFixed(3), vz: +b.vz.toFixed(3), on: b.on, q: b.q ? [+b.q.x.toFixed(3), +b.q.y.toFixed(3), +b.q.z.toFixed(3), +b.q.w.toFixed(3)] : null })); } },
+    // R41 probe surface: viewport/fit state, projected feature state, adjust mode
+    viewInfo() { return { vw: view.vw, vh: view.vh, s: +view.s.toFixed(2), sA: +view.sA.toFixed(2), cx: +view.cx.toFixed(1), cy: +view.cy.toFixed(1), k: +view.k.toFixed(3), nx: +view.nx.toFixed(3), ny: +view.ny.toFixed(3),
+      frame: { l: +(view.cx - (CFG.B + 0.185) * view.s).toFixed(1), t: +(view.cy - (CFG.A + 0.185) * view.s).toFixed(1), r: +(view.cx + (CFG.B + 0.185) * view.s).toFixed(1), b: +(view.cy + (CFG.A + 0.185) * view.s).toFixed(1) } }; },
+    feat(i) { const b = balls[i]; if (!b || !b.q) return null;
+      const a = A_L.clone().applyQuaternion(b.q), t = T_L.clone().applyQuaternion(b.q), ir = CFG.R * view.s * 0.78;
+      return { ay: +a.y.toFixed(3), off: [+(ir * a.z).toFixed(1), +(ir * a.x).toFixed(1)], gam: +Math.atan2(t.z, -t.x).toFixed(3), x: +b.x.toFixed(3), z: +b.z.toFixed(3) }; },
+    setAdjMode(on) { setAdj(!!on); }, adjState() { return { adjMode, k: +view.k.toFixed(3), nx: +view.nx.toFixed(3), ny: +view.ny.toFixed(3) }; },
+    zoomStep(f) { zoomAt(view.vw / 2, view.vh / 2, f); }, resetView() { resetView(); } };
 })();
 if (GXPOOL) window.GXPOOLX = GXPOOL;
 
