@@ -6460,6 +6460,13 @@ if (GXCLUB) window.GXCLUBX = GXCLUB;
 // (1.13 m, true half-widths, cylinder shading, tip/ferrule/shaft/ring/wrap/
 // butt/cap segments); side pockets drawn equal to corners (0.096, capture
 // radii still frozen).
+// R42 (user phone rejection of R41, 2026-12-02): pocket capture rebuilt --
+// miss-distance gate + suction + jaw ghosting around capture centres C'
+// (R42_PLAN.md; the lip-resting ball fault is closed geometrically);
+// power bar is swipe-UP to charge with drag-back/side-slip cancel and a
+// bot-labelled replay state on the bot's turn; aim input rebuilt as
+// capture + coalesced accumulation applied once per frame with a 30 ms
+// ease (fine buttons ramp 3->10 deg/s). R37 constants stay frozen.
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
@@ -6468,14 +6475,38 @@ if (GXW && GX && FOOT) GXPOOL = (function () {
   // ---------- config (R37; R40: ball radius enlarged to the video proportion, plan R40_PLAN.md) ----------
   const CFG = { R: 0.054, A: 1.138, B: 0.560, clothY: 0.7605, ballCY: 0.789, cueLen: 1.467 };
   const PHYS = { h: 1 / 240, maxSub: 8, maxSpeed: 8.0, corBB: 0.96, corCush: 0.78, cushTan: 0.92,
-    fric: 0.25, stopEps: 0.02, capAng: 35 * Math.PI / 180, capV0: 3.0, capV1: 1.5, jawGapC: 0.058, jawGapM: 0.055 };
+    fric: 0.25, stopEps: 0.02, jawGapC: 0.058, jawGapM: 0.055,
+    // R42 capture (R42_PLAN.md; consultant-A miss-distance model): the R39
+    // cap 0.051/0.046 + 35deg/vmax gate is abolished -- a ball resting on the
+    // lip at (0.03,0.52) had d=0.0653 to the side centre, outside cap AND
+    // outside the angle gate, so it could sit on the drawn hole forever.
+    vSlow: 0.60, vFast: 2.20, fastDrop: 0.060, suckCapV: 1.2, ghostR: 0.17, jawZone: 0.075 };
+    // ghostR/jawZone sized by probe_r42 run 1: corner diagonal entries touch
+    // the flat rail up to 0.055 from the jaw tip while still 0.13 from C',
+    // before the mouth is reached -- the ghost corridor must cover that
+    // whole entry path or the frozen COR deflects true-line corner shots.
+  // x/z = drawn centre C (render + sink target); cx/cz = capture centre C'
+  // (micro-shifted toward the cloth, R42_PLAN.md section 1).
   const POCKETS = [];
-  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => POCKETS.push({ x: sx * (CFG.A + 0.012), z: sz * (CFG.B + 0.012), cap: 0.051, corner: true }));
-  [1, -1].forEach(sz => POCKETS.push({ x: 0, z: sz * (CFG.B + 0.018), cap: 0.046, corner: false }));
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => POCKETS.push({ x: sx * (CFG.A + 0.012), z: sz * (CFG.B + 0.012),
+    cx: sx * (CFG.A + 0.004), cz: sz * (CFG.B + 0.004), capR: 0.092, dropR: 0.058, dStatic: 0.082, missMax: 0.046, suckA0: 3.5, corner: true }));
+  [1, -1].forEach(sz => POCKETS.push({ x: 0, z: sz * (CFG.B + 0.018),
+    cx: 0, cz: sz * (CFG.B + 0.008), capR: 0.086, dropR: 0.052, dStatic: 0.076, missMax: 0.040, suckA0: 3.0, corner: false }));
+  for (const p of POCKETS) { const gc = PHYS.jawGapC, gm = PHYS.jawGapM;
+    if (p.corner) { const sx = Math.sign(p.x), sz = Math.sign(p.z);
+      p.tips = [[sx * CFG.A, sz * (CFG.B - gc)], [sx * (CFG.A - gc), sz * CFG.B]]; }
+    else { const sz = Math.sign(p.z); p.tips = [[-gm, sz * CFG.B], [gm, sz * CFG.B]]; }
+    const [t1, t2] = p.tips; let nx = -(t2[1] - t1[1]), nz = (t2[0] - t1[0]);
+    const nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+    if (nx * (p.cx - t1[0]) + nz * (p.cz - t1[1]) < 0) { nx = -nx; nz = -nz; }
+    p.jnx = nx; p.jnz = nz; }   // jaw-line outward unit normal (table -> pocket)
   const WALLS = [];
   { const A = CFG.A, B = CFG.B, gc = PHYS.jawGapC, gm = PHYS.jawGapM;
     WALLS.push([A, -B + gc, A, B - gc], [-A, -B + gc, -A, B - gc],
-      [-A + gc, B, -gm, B], [gm, B, A - gc, B], [-A + gc, -B, -gm, -B], [gm, -B, A - gc, -B]); }
+      [-A + gc, B, -gm, B], [gm, B, A - gc, B], [-A + gc, -B, -gm, -B], [gm, -B, A - gc, -B]);
+    for (const w of WALLS) w.pe = [0, 1].map(e => { const ex = w[e * 2], ez = w[e * 2 + 1];
+      let bi = -1, bd = 1e9; POCKETS.forEach((p, pi) => { for (const t of p.tips) { const d = Math.hypot(t[0] - ex, t[1] - ez); if (d < bd) { bd = d; bi = pi; } } });
+      return bd < 0.01 ? bi : -1; }); }   // segment end -> pocket whose jaw tip it is (R42 ghosting)
   // ---------- teams (video rack layout, row-major: R R B / B 8 R / B R B R / R B B B R) ----------
   const RACK_ORDER = [1, 9, 2, 10, 8, 3, 11, 4, 12, 13, 5, 6, 14, 7, 15];   // apex..back rows; Ball_08 centred
   const TEAM_BY_SLOT = ['R', 'R', 'B', 'B', 'E', 'R', 'B', 'R', 'B', 'R', 'R', 'B', 'B', 'B', 'R'];
@@ -6573,14 +6604,18 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
 #poolPow i{position:absolute;left:0;right:0;bottom:0;height:0%;background:linear-gradient(180deg,#ff5a4a,#ffb34a 45%,#3ecf6e 75%,#2f9df6);display:block}
 #poolPow b{position:absolute;left:0;right:0;top:6px;text-align:center;color:#fff;font-size:12px;font-weight:800;text-shadow:0 1px 3px rgba(0,0,0,.7)}
 #poolPow span{position:absolute;left:0;right:0;bottom:5px;text-align:center;color:rgba(255,255,255,.85);font-size:10.5px;font-weight:700}
+#poolPow.bot{opacity:.88;filter:saturate(.55)}
+#poolPow.bot i{background:linear-gradient(180deg,#3b82f6,#64748b)}
+#poolPow.cancel i{background:#5a6068}
+#poolPow.cancel{border-color:rgba(255,120,110,.8)}
 #poolFine{position:absolute;left:0;right:0;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding:0 12px;z-index:3;pointer-events:none}
 #poolFine button{width:48px;height:48px;border-radius:50%;border:1px solid rgba(255,255,255,.25);background:rgba(12,14,20,.66);color:#fff;font-size:21px;font-weight:800;touch-action:manipulation;pointer-events:auto}`;
   document.head.appendChild(Object.assign(document.createElement('style'), { textContent: css }));
   const el = h => { const d = document.createElement('div'); d.innerHTML = h.trim(); const e = d.firstChild; document.body.appendChild(e); return e; };
   const btnEl = el('<button id="poolBtn">🎱 打台球</button>');
   const menuEl = el('<div id="poolMenu"><div class="pmTop"><button id="pmBack">‹</button><div class="pmTitle">🎱 台球</div><div class="pmSub">打进自己颜色的球，最后打进黑 8 获胜<br>红方先开球</div></div><div class="pmCard"><div id="pmDiffName">普通</div><div id="pmSlider"><div id="pmFill"></div><div id="pmKnob"></div></div><div class="pmHint">拖动选择难度 · 简单 / 普通 / 困难</div><button id="pmBot">🤖 和电脑打</button><button id="pmFriend">👥 和朋友打</button></div></div>');
-  const uiEl = el('<div id="poolUI"><canvas id="poolCv"></canvas><div id="poolScore"><div class="psSide act" id="psL"><span class="psName" id="psNameL">你</span><span class="psNum" id="psNumL">0</span></div><div class="psVs">VS</div><div class="psSide" id="psR"><span class="psName" id="psNameR">电脑</span><span class="psNum" id="psNumR">0</span></div></div><div id="poolBanner"></div><button id="poolBack">‹</button><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span>力度<br>下拉</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div><button id="poolAdj">⛶</button><div id="poolAdjBar"><button id="adjMinus">－</button><button id="adjPlus">＋</button><button id="adjReset">重置</button><button id="adjDone">完成</button></div></div>');
-  const msgEl = uiEl.querySelector('#poolMsg'), powEl = uiEl.querySelector('#poolPow'), powFill = powEl.querySelector('i'), powPct = powEl.querySelector('b');
+  const uiEl = el('<div id="poolUI"><canvas id="poolCv"></canvas><div id="poolScore"><div class="psSide act" id="psL"><span class="psName" id="psNameL">你</span><span class="psNum" id="psNumL">0</span></div><div class="psVs">VS</div><div class="psSide" id="psR"><span class="psName" id="psNameR">电脑</span><span class="psNum" id="psNumR">0</span></div></div><div id="poolBanner"></div><button id="poolBack">‹</button><div id="poolMsg">🎱 台球厅</div><div id="poolPow"><i></i><b>0%</b><span id="powLab">力度<br>上滑</span></div><div id="poolFine"><button id="poolFL">◀</button><button id="poolFR">▶</button></div><button id="poolAdj">⛶</button><div id="poolAdjBar"><button id="adjMinus">－</button><button id="adjPlus">＋</button><button id="adjReset">重置</button><button id="adjDone">完成</button></div></div>');
+  const msgEl = uiEl.querySelector('#poolMsg'), powEl = uiEl.querySelector('#poolPow'), powFill = powEl.querySelector('i'), powPct = powEl.querySelector('b'), powLab = powEl.querySelector('#powLab');
   const bannerEl = uiEl.querySelector('#poolBanner'), cv2d = uiEl.querySelector('#poolCv'), ctx = cv2d.getContext('2d');
   const psL = uiEl.querySelector('#psL'), psR = uiEl.querySelector('#psR'), psNameL = uiEl.querySelector('#psNameL'), psNameR = uiEl.querySelector('#psNameR'), psNumL = uiEl.querySelector('#psNumL'), psNumR = uiEl.querySelector('#psNumR');
   const scoreEl = uiEl.querySelector('#poolScore'), adjBtn = uiEl.querySelector('#poolAdj'), adjBar = uiEl.querySelector('#poolAdjBar'), fineEl = uiEl.querySelector('#poolFine');
@@ -6704,18 +6739,40 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     if (b.i === 0) cueScratch = true; else { pottedCount++; shotPotted.push(b.i); }
     if (G.tone) G.tone(1180, 0, 0.1, 'sine', 0.16);
     fire('pot', { ball: b.i, pocket: { x: p.x, z: p.z, corner: p.corner }, count: pottedCount }); }
+  // R42 pocket geometry vs capture centre C': approach speed along the
+  // centre line, miss distance of the velocity line, and past-the-jaw-line.
+  function pocketGeom(b, p) { const dx = p.cx - b.x, dz = p.cz - b.z, d = Math.hypot(dx, dz);
+    const sp = Math.hypot(b.vx, b.vz); let approach = 0, miss = 1e9;
+    if (d > 1e-9 && sp > 1e-6) { approach = (b.vx * dx + b.vz * dz) / d; miss = Math.abs(dx * b.vz - dz * b.vx) / sp; }
+    const past = (b.x - p.tips[0][0]) * p.jnx + (b.z - p.tips[0][1]) * p.jnz > -0.004;
+    return { dx, dz, d, sp, approach, miss, past }; }
+  function ghostFor(b) { const g = new Set();
+    for (let pi = 0; pi < POCKETS.length; pi++) { const p = POCKETS[pi], gm = pocketGeom(b, p);
+      if (gm.d < PHYS.ghostR && ((gm.approach > 0 && gm.miss < p.missMax * 1.5) || gm.past)) g.add(pi); }
+    return g; }
   function physStep(h) {
-    for (const b of balls) { if (!b.on || b.sink) continue;
+    for (const b of balls) { if (!b.on || b.sink) continue; b._ghost = ghostFor(b); b._sucked = false;
+      // R42 suction (before friction, and it exempts the ball from the
+      // stopEps zeroing so a lip-resting ball creeps in instead of dying):
+      // gated by miss distance so a rail-hugging graze is never vacuumed.
+      for (const p of POCKETS) { const gm = pocketGeom(b, p); if (gm.d >= p.capR || gm.d < 1e-6) continue;
+        if (gm.sp >= PHYS.vFast) continue;
+        if (!(gm.sp < 0.05 || (gm.miss < p.missMax && gm.approach > 0))) continue;
+        if (gm.past && gm.approach < 0) continue;
+        const a = p.suckA0 * (1.3 - gm.d / p.capR), ux = gm.dx / gm.d, uz = gm.dz / gm.d;
+        b.vx += ux * a * h; b.vz += uz * a * h;
+        const ap2 = b.vx * ux + b.vz * uz;
+        if (ap2 > PHYS.suckCapV) { b.vx -= ux * (ap2 - PHYS.suckCapV); b.vz -= uz * (ap2 - PHYS.suckCapV); }
+        b._sucked = true; }
       const sp = Math.hypot(b.vx, b.vz); if (sp <= 0) continue;
       const ns = sp - PHYS.fric * h;
-      if (ns <= PHYS.stopEps) { b.vx = 0; b.vz = 0; } else { const k = ns / sp; b.vx *= k; b.vz *= k; }
+      if (ns <= PHYS.stopEps && !b._sucked) { b.vx = 0; b.vz = 0; } else if (ns > 0) { const k = ns / sp; b.vx *= k; b.vz *= k; }
       b.x += b.vx * h; b.z += b.vz * h; }
+    // R42 capture: every on-table ball incl. stopped ones -- drop radius,
+    // static-lip rule, fast-ball centre rule (see R42_PLAN.md section 1).
     for (const b of balls) { if (!b.on || b.sink) continue;
-      const sp = Math.hypot(b.vx, b.vz); if (sp <= 0) continue;
-      for (const p of POCKETS) { const dx = p.x - b.x, dz = p.z - b.z, d = Math.hypot(dx, dz);
-        if (d < p.cap && d > 1e-6) { const th = Math.acos(clamp((b.vx * dx + b.vz * dz) / (sp * d), -1, 1));
-          const vmax = PHYS.capV0 - (PHYS.capV0 - PHYS.capV1) * Math.pow(th / PHYS.capAng, 2);
-          if (d < 0.025 || (th <= PHYS.capAng && sp <= vmax)) { pot(b, p); break; } } } }
+      for (const p of POCKETS) { const gm = pocketGeom(b, p);
+        if (gm.d < p.dropR || (gm.sp < 0.05 && gm.d < p.dStatic) || (gm.sp >= PHYS.vFast && gm.d < PHYS.fastDrop)) { pot(b, p); break; } } }
     for (let i = 0; i < balls.length; i++) { const a = balls[i]; if (!a.on || a.sink) continue;
       for (let j = i + 1; j < balls.length; j++) { const b = balls[j]; if (!b.on || b.sink) continue;
         const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz, min = 2 * CFG.R;
@@ -6729,14 +6786,29 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
         let tt = ((b.x - w[0]) * ex + (b.z - w[1]) * ez) / L2; tt = clamp(tt, 0, 1);
         const px = w[0] + ex * tt, pz = w[1] + ez * tt, dx = b.x - px, dz = b.z - pz, d2 = dx * dx + dz * dz;
         if (d2 >= CFG.R * CFG.R || d2 === 0) continue;
+        // R42 jaw ghosting: a ball committed to this pocket (true line or
+        // already past the jaw line) does not collide with its jaw tips, so
+        // the frozen 0.78 COR can never freeze it balanced on the lip.
+        if (b._ghost && b._ghost.size) { let skip = false;
+          for (const e of [0, 1]) { const pi = w.pe[e]; if (pi < 0 || !b._ghost.has(pi)) continue;
+            if (Math.hypot(px - w[e * 2], pz - w[e * 2 + 1]) < PHYS.jawZone) { skip = true; break; } }
+          if (skip) continue; }
         const d = Math.sqrt(d2), nx = dx / d, nz = dz / d;
         b.x = px + nx * CFG.R; b.z = pz + nz * CFG.R;
         const vn = b.vx * nx + b.vz * nz;
-        if (vn < 0) { const tx = -nz, tz = nx, vt = b.vx * tx + b.vz * tz, vn2 = -vn * PHYS.corCush, vt2 = vt * PHYS.cushTan;
+        if (vn < 0) { const tx = -nz, tz = nx, vt = b.vx * tx + b.vz * tz, vt2 = vt * PHYS.cushTan;
+          let vn2 = -vn * PHYS.corCush;
+          // R42 jaw funnel (probe run 2): a ball committed to an adjacent
+          // pocket (true line, d<0.26) does not bounce off the rail face --
+          // the jaw guides it in: normal bounce killed, slide kept. Corner
+          // half-ball offsets hug the far rail from d=0.245, outside the
+          // ghost corridor, and the frozen COR deflected them out.
+          for (const e of [0, 1]) { const pi = w.pe[e]; if (pi < 0) continue; const gm = pocketGeom(b, POCKETS[pi]);
+            if (gm.d < 0.26 && ((gm.approach > 0 && gm.miss < POCKETS[pi].missMax * 1.5) || gm.past)) { vn2 = 0; break; } }
           b.vx = nx * vn2 + tx * vt2; b.vz = nz * vn2 + tz * vt2; } } }
     for (const b of balls) { if (!b.on || b.sink) continue;
       if (Math.abs(b.x) > CFG.A + 0.075 || Math.abs(b.z) > CFG.B + 0.075) {   // escaped the cushion box through a pocket mouth (jaw rattle): never strand a ball off-table
-        let bp = null, bd = 1e9; for (const p of POCKETS) { const d = Math.hypot(p.x - b.x, p.z - b.z); if (d < bd) { bd = d; bp = p; } }
+        let bp = null, bd = 1e9; for (const p of POCKETS) { const d = Math.hypot(p.cx - b.x, p.cz - b.z); if (d < bd) { bd = d; bp = p; } }
         if (bd < 0.17) pot(b, bp);
         else { b.x = clamp(b.x, -CFG.A - 0.07, CFG.A + 0.07); b.z = clamp(b.z, -CFG.B - 0.07, CFG.B + 0.07); b.vx = 0; b.vz = 0; } } }
     for (const b of balls) { if (b.on && !b.sink) integratePose(b, h); }   // R41: rolling pose from final velocities
@@ -6775,7 +6847,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     let ux = 0, uz = 0; if (best) { ux = best.x - hx; uz = best.z - hz; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; }
     return { hx, hz, best, ux, uz };
   }
-  function tableState() { return { balls: balls.map(b => ({ i: b.i, x: b.x, z: b.z, on: b.on })), pockets: POCKETS.map(p => ({ x: p.x, z: p.z, corner: p.corner })), cfg: { R: CFG.R, A: CFG.A, B: CFG.B }, turn: TurnManager.currentIndex }; }
+  function tableState() { return { balls: balls.map(b => ({ i: b.i, x: b.x, z: b.z, on: b.on })), pockets: POCKETS.map(p => ({ x: p.cx, z: p.cz, corner: p.corner })), cfg: { R: CFG.R, A: CFG.A, B: CFG.B }, turn: TurnManager.currentIndex }; }   // R42: pockets report capture centres C'
   // ---------- shooting / rules ----------
   function shoot() {
     const cb = balls[0]; const v0 = 0.5 + 7.5 * Math.pow(clamp(power, 0, 1), 1.5);
@@ -6788,8 +6860,8 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     turn = n; TurnManager.currentIndex = n; updateScore();
     if (mode === 'bot' && n === 1) { state = 'botwait'; botT = 0; botPlan = decideShot(tableState(), diff) || { angle: aim + 2.1, power: 0.25 };
       lastBot = botPlan ? { angle: +botPlan.angle.toFixed(4), power: +botPlan.power.toFixed(3) } : null;
-      banner('电脑思考中…', 0, 1); }
-    else { state = 'aiming'; banner(mode === 'bot' ? '你的回合' : nameOf(n) + ' 的回合', 1.4, n); }
+      setPowBot(true); banner('电脑思考中…', 0, 1); }
+    else { state = 'aiming'; setPowBot(false); banner(mode === 'bot' ? '你的回合' : nameOf(n) + ' 的回合', 1.4, n); }
   }
   function endGame(w) {
     state = 'over'; overT = 0; updateScore();
@@ -6827,10 +6899,10 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     document.body.classList.add('pool-play');   // R41: keep the HUD-hidden invariant local to startGame too (openMenu already adds it)
     mode = m; diff = d; scores = [0, 0]; turn = 0; TurnManager.currentIndex = 0;
     psNameL.textContent = nameOf(0); psNameR.textContent = nameOf(1);
-    rack(); aim = 0; power = 0; firstShot = true; lastBot = null; updatePowUI(); updateScore();
+    rack(); setAimSnap(0); setPowBot(false); power = 0; firstShot = true; lastBot = null; updatePowUI(); updateScore();
     menuEl.style.display = 'none'; uiEl.style.display = 'block'; fitCanvas();
     state = 'aiming'; banner('🎱 开球！' + (mode === 'bot' ? '你的回合' : '玩家1 先手'), 1.6, 0);
-    msg('拖动瞄准 · 下拉力度条蓄力，松手出杆');
+    msg('拖动瞄准 · 上滑力度条蓄力，松手出杆');
   }
   function closeAll() {
     if (state === 'idle') return;
@@ -6859,7 +6931,15 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   // ---------- play input: drag aim on canvas / fine buttons / power bar (R37 gestures) ----------
   // R41: in adjust mode the same canvas drags pan the table and two-finger
   // pinch zooms (anchored at the pinch centre); aiming is frozen meanwhile.
-  let dragAim = null, fineDir = 0, charge = null;
+  let dragAim = null, charge = null;
+  // R42 aim pipeline (R42_PLAN.md section 3, consultant-B ruling): pointermove
+  // only accumulates coalesced deltas into pendingDx; frame() applies them
+  // once per frame and eases aim toward aimGoal (tau 30ms). No per-event
+  // application -- that mismatch with the render rate was the judder.
+  let aimGoal = 0, pendingDx = 0, lastPtrX = 0, fineL = false, fineR = false, fineHoldT = 0;
+  function setAimSnap(a) { aim = a; aimGoal = a; }
+  function setPowBot(on) { powEl.classList.toggle('bot', !!on);
+    if (!powEl.classList.contains('cancel')) powLab.innerHTML = on ? '电脑<br>蓄力' : '力度<br>上滑'; }
   const adjPtrs = new Map(); let adjPan = null, adjPinch = null;
   cv2d.addEventListener('pointerdown', e => {
     if (adjMode) { try { cv2d.setPointerCapture(e.pointerId); } catch (err) {}
@@ -6868,7 +6948,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       else if (adjPtrs.size === 2) { const p = [...adjPtrs.values()];
         adjPinch = { d: Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y), cx: (p[0].x + p[1].x) / 2, cy: (p[0].y + p[1].y) / 2 }; adjPan = null; }
       return; }
-    if (state === 'aiming') dragAim = { x: e.clientX, y: e.clientY }; });
+    if (state === 'aiming') { dragAim = { id: e.pointerId }; lastPtrX = e.clientX; try { cv2d.setPointerCapture(e.pointerId); } catch (err) {} } });
   cv2d.addEventListener('pointermove', e => {
     if (adjMode) { if (!adjPtrs.has(e.pointerId)) return;
       adjPtrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -6879,26 +6959,34 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
         panBy(mx - adjPinch.cx, my - adjPinch.cy); adjPinch = { d, cx: mx, cy: my }; }
       else if (adjPan) { panBy(e.clientX - adjPan.x, e.clientY - adjPan.y); adjPan = { x: e.clientX, y: e.clientY }; }
       return; }
-    if (!dragAim || state !== 'aiming') return;
-    const dx = e.clientX - dragAim.x; dragAim.x = e.clientX; dragAim.y = e.clientY; aim -= dx * 0.0026; });
-  const endDrag = e => { dragAim = null;
+    if (!dragAim || state !== 'aiming' || e.pointerId !== dragAim.id) return;
+    const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+    for (const ev of evs) { pendingDx += ev.clientX - lastPtrX; lastPtrX = ev.clientX; } });
+  const endDrag = e => { if (dragAim && (!e || e.pointerId === dragAim.id)) dragAim = null;
     if (e && e.pointerId !== undefined && adjPtrs.delete(e.pointerId) && adjPtrs.size < 2) adjPinch = null;
     if (adjPtrs.size === 1) { const p = [...adjPtrs.values()][0]; adjPan = { x: p.x, y: p.y }; } else if (adjPtrs.size === 0) adjPan = null; };
   cv2d.addEventListener('pointerup', endDrag); cv2d.addEventListener('pointercancel', endDrag);
-  const holdBtn = (id, dir) => { const b = uiEl.querySelector(id);
-    b.addEventListener('pointerdown', e => { e.preventDefault(); fineDir = dir; });
-    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (fineDir === dir) fineDir = 0; })); };
-  holdBtn('#poolFL', -1); holdBtn('#poolFR', 1);
+  const holdBtn = (id, isR) => { const b = uiEl.querySelector(id);
+    b.addEventListener('pointerdown', e => { e.preventDefault(); if (isR) fineR = true; else fineL = true; });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => b.addEventListener(ev, () => { if (isR) fineR = false; else fineL = false; })); };
+  holdBtn('#poolFL', false); holdBtn('#poolFR', true);
   function updatePowUI() { powFill.style.height = (power * 100).toFixed(0) + '%'; powPct.textContent = (power * 100).toFixed(0) + '%'; }
-  powEl.addEventListener('pointerdown', e => { if (state !== 'aiming') return; state = 'charging'; charge = { y: e.clientY }; power = 0; updatePowUI(); e.preventDefault(); });
-  powEl.addEventListener('pointermove', e => { if (!charge || state !== 'charging') return; power = clamp((e.clientY - charge.y) / 170, 0, 1); updatePowUI(); });
-  const endCharge = () => { if (!charge || state !== 'charging') return; charge = null;
-    if (power <= 0.02) { power = 0; state = 'aiming'; updatePowUI(); return; }
+  powEl.addEventListener('pointerdown', e => { if (state !== 'aiming') return; state = 'charging';
+    charge = { y: e.clientY, x: e.clientX, df: clamp(Math.round(view.vh * 0.32), 170, 220), cancel: false };
+    power = 0; updatePowUI(); try { powEl.setPointerCapture(e.pointerId); } catch (err) {} e.preventDefault(); });
+  powEl.addEventListener('pointermove', e => { if (!charge || state !== 'charging') return;
+    const dy = charge.y - e.clientY, dxm = e.clientX - charge.x;   // R42: swipe UP charges (was pull-down)
+    if (!charge.cancel && (dy < -24 || Math.abs(dxm) > 56)) { charge.cancel = true; powEl.classList.add('cancel'); powLab.innerHTML = '松手<br>取消'; }
+    else if (charge.cancel && dy > 12) { charge.cancel = false; powEl.classList.remove('cancel'); powLab.innerHTML = '力度<br>上滑'; }
+    power = clamp(dy / charge.df, 0, 1); updatePowUI(); });
+  const endCharge = () => { if (!charge || state !== 'charging') return; const wasCancel = charge.cancel; charge = null;
+    powEl.classList.remove('cancel'); if (!powEl.classList.contains('bot')) powLab.innerHTML = '力度<br>上滑';
+    if (wasCancel || power <= 0.05) { power = 0; state = 'aiming'; updatePowUI(); return; }
     state = 'striking'; strikeT = 0; strikeFired = false; };
   powEl.addEventListener('pointerup', endCharge); powEl.addEventListener('pointercancel', endCharge);
   addEventListener('keydown', e => {
     if (adjMode) { if (e.code === 'Escape') setAdj(false); else if (e.code === 'Equal' || e.code === 'NumpadAdd') zoomAt(view.vw / 2, view.vh / 2, 1.15); else if (e.code === 'Minus' || e.code === 'NumpadSubtract') zoomAt(view.vw / 2, view.vh / 2, 1 / 1.15); return; }
-    if (state === 'aiming') { if (e.code === 'ArrowLeft') aim += 0.02; else if (e.code === 'ArrowRight') aim -= 0.02;
+    if (state === 'aiming') { if (e.code === 'ArrowLeft') setAimSnap(aimGoal + 0.02); else if (e.code === 'ArrowRight') setAimSnap(aimGoal - 0.02);
       else if (e.code === 'ArrowUp') { power = clamp(power + 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'ArrowDown') { power = clamp(power - 0.05, 0, 1); updatePowUI(); }
       else if (e.code === 'Space') { e.preventDefault(); if (power > 0.02) { state = 'striking'; strikeT = 0; strikeFired = false; } }
@@ -7136,14 +7224,23 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     } else if (state === 'idle') btnEl.style.display = 'none';
     if (!ready) return;
     if (bannerT > 0) { bannerT -= dt; if (bannerT <= 0) bannerEl.classList.remove('show'); }
-    if (fineDir && state === 'aiming') aim += fineDir * 0.0175 * dt;
+    if (state === 'aiming') {   // R42: single per-frame aim application (drag deltas + fine-button ramp + 30ms ease)
+      if (pendingDx) { aimGoal -= pendingDx * 0.0026; pendingDx = 0; }
+      const fd = (fineR ? 1 : 0) - (fineL ? 1 : 0);
+      if (fd) { fineHoldT += dt; aimGoal += fd * (3 + 7 * (1 - Math.exp(-fineHoldT / 0.45))) * Math.PI / 180 * dt; }
+      else fineHoldT = 0;
+      let da = aimGoal - aim; while (da > Math.PI) da -= 2 * Math.PI; while (da < -Math.PI) da += 2 * Math.PI;
+      aim += da * (1 - Math.exp(-dt / 0.030)); if (Math.abs(da) < 1e-5) aim = aimGoal; }
+    else { pendingDx = 0; fineHoldT = 0; }
     if (state === 'striking') { strikeT += dt;
       if (!strikeFired && strikeT >= 0.1) { strikeFired = true; shoot(); }
       if (strikeT >= 0.18 && strikeFired) state = 'rolling'; }
     if (state === 'botwait' && botPlan) { botT += dt;
       const D = DIFFS[diff], need = D.think[0] + (D.think[1] - D.think[0]) * 0.5;
-      if (botT >= need) { aim = botPlan.angle; power = botPlan.power; updatePowUI(); banner(null); state = 'botaim'; botT = 0; } }
-    else if (state === 'botaim') { botT += dt; if (botT >= 0.55) { state = 'striking'; strikeT = 0; strikeFired = false; botT = 0; } }
+      if (botT >= need) { setAimSnap(botPlan.angle); power = 0; updatePowUI(); banner(null); state = 'botaim'; botT = 0; } }
+    else if (state === 'botaim') { botT += dt;   // R42: bot charge replays on the (bot-labelled) bar, easeInQuad to its planned power
+      const bk = Math.min(1, botT / 0.5); power = (botPlan ? botPlan.power : 0.3) * bk * bk; updatePowUI();
+      if (botT >= 0.55) { state = 'striking'; strikeT = 0; strikeFired = false; botT = 0; } }
     else if (state === 'over') { overT += dt; if (overT >= 2.6) { uiEl.style.display = 'none'; banner(null); menuEl.style.display = 'flex'; state = 'menu'; } }
     if (moving) { acc += dt; let steps = Math.min(Math.floor(acc / PHYS.h), PHYS.maxSub); acc -= steps * PHYS.h; if (steps >= PHYS.maxSub) acc = 0;
       for (let s = 0; s < steps; s++) physStep(PHYS.h);
@@ -7155,7 +7252,10 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     get state() { return state; }, get ready() { return ready; }, get loadState() { return loadState; },
     get balls() { return balls; }, rack, tableState,
     debug() { return { mode, diff, turn, scores: [scores[0], scores[1]], state, lastBot, ballTeam: ballTeam.slice(), firstShot }; },
-    testShoot(a, p) { if (state !== 'aiming') return false; aim = a; power = clamp(p, 0, 1); updatePowUI(); state = 'striking'; strikeT = 0; strikeFired = false; return true; },
+    testShoot(a, p) { if (state !== 'aiming') return false; setAimSnap(a); power = clamp(p, 0, 1); updatePowUI(); state = 'striking'; strikeT = 0; strikeFired = false; return true; },
+    inputState() { return { state, aim: +aim.toFixed(5), aimGoal: +aimGoal.toFixed(5), power: +power.toFixed(4) }; },
+    pocketInfo() { return POCKETS.map(p => ({ x: p.x, z: p.z, cx: p.cx, cz: p.cz, capR: p.capR, dropR: p.dropR, dStatic: p.dStatic, missMax: p.missMax, corner: p.corner })); },
+    powState() { const r = powEl.getBoundingClientRect(); return { bot: powEl.classList.contains('bot'), cancel: powEl.classList.contains('cancel'), lab: powLab.textContent, l: r.left, t: r.top, r: r.right, b: r.bottom }; },
     sim: { step(n) { for (let s = 0; s < n; s++) physStep(PHYS.h); syncMeshes(0.05); },
       shootAt(angle, v) { const cb = balls[0]; cb.vx = Math.cos(angle) * v; cb.vz = Math.sin(angle) * v; moving = true; },
       place(i, x, z, vx, vz) { const b = balls[i]; if (!b) return; b.x = x; b.z = z; b.vx = vx || 0; b.vz = vz || 0; b.on = true; b.sink = 0; b.mesh.visible = true; moving = !!(vx || vz); },
