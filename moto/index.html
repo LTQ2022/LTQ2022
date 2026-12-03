@@ -34,7 +34,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #msg{position:fixed;left:0;right:0;top:28%;text-align:center;color:#fff;font-size:20px;font-weight:700;text-shadow:0 2px 10px #000;opacity:0;transition:opacity .4s;pointer-events:none}
 #menu{position:fixed;inset:0;background:rgba(0,0,0,.28);z-index:20;display:none;align-items:flex-start;justify-content:flex-start;color:#F2F2F7}
 #menu.show{display:flex}
-#menu .card{box-sizing:border-box;width:min(420px,94vw);max-height:min(82dvh,720px);overflow-y:auto;overflow-x:hidden;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:0.5px solid rgba(255,255,255,.14);border-radius:20px;box-shadow:0 16px 48px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);padding:16px 16px calc(20px + env(safe-area-inset-bottom));margin:calc(12px + env(safe-area-inset-top)) 0 0 calc(12px + env(safe-area-inset-left));font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;will-change:backdrop-filter;isolation:isolate;contain:layout paint;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
+#menu .card{box-sizing:border-box;width:min(420px,94vw);max-height:min(82dvh,720px);overflow-y:auto;overflow-x:hidden;touch-action:pan-y;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;background:rgba(28,28,30,.72);-webkit-backdrop-filter:blur(20px) saturate(1.6);backdrop-filter:blur(20px) saturate(1.6);border:0.5px solid rgba(255,255,255,.14);border-radius:20px;box-shadow:0 16px 48px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.06);padding:16px 16px calc(20px + env(safe-area-inset-bottom));margin:calc(12px + env(safe-area-inset-top)) 0 0 calc(12px + env(safe-area-inset-left));font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;will-change:backdrop-filter;isolation:isolate;contain:layout paint;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.22) transparent}
 #menu .card::-webkit-scrollbar{width:4px}
 #menu .card::-webkit-scrollbar-track{background:transparent}
 #menu .card::-webkit-scrollbar-thumb{background:rgba(255,255,255,.22);border-radius:10px}
@@ -3893,28 +3893,33 @@ function pulseAM(lfo, depth) { const sh = AC.createWaveShaper(); sh.curve = PULS
 function wander(osc, cents, f1, f2) { const a = AC.createOscillator(); a.frequency.value = f1 || 0.11; const ag = AC.createGain(); ag.gain.value = cents * 0.62; a.connect(ag); ag.connect(osc.detune); const b = AC.createOscillator(); b.frequency.value = f2 || 0.043; const bg = AC.createGain(); bg.gain.value = cents * 0.38; b.connect(bg); bg.connect(osc.detune); a.start(); b.start(); }
 function noiseSrc() { const nb = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), a = nb.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; const n = AC.createBufferSource(); n.buffer = nb; n.loop = true; return n; }
 AU.veh = {}; AU.vehCur = null;
+const DRVCURVE = (() => { const c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; c[i] = Math.tanh(2.2 * x); } return c; })(); // SOUND: tanh drive curve for modified-exhaust profiles
 function carEng(profile) {
   if (AU.veh[profile]) return AU.veh[profile];
   const P = CARP[profile] || CARP.car; const E = { profile, g: null };
   E.start = () => { if (!AC || !master || E.g) return;
     const g = AC.createGain(); g.gain.value = 0; g.connect(master);
     const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = P.lp0; lp.connect(g);
-    const am = AC.createGain(); am.gain.value = 1; am.connect(lp);
+    const am = AC.createGain(); am.gain.value = 1;
+    if (P.drv) { const dg = AC.createGain(); dg.gain.value = 1; const sh = AC.createWaveShaper(); sh.curve = DRVCURVE; const cg2 = AC.createGain(); cg2.gain.value = 0.8; am.connect(dg); dg.connect(sh); sh.connect(cg2); cg2.connect(lp); } else am.connect(lp); // SOUND: drv layer
+    if (P.lpQ) lp.Q.value = P.lpQ * 0.4;
     const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.value = P.f0; o.connect(am);
     const o2 = AC.createOscillator(); o2.type = 'square'; o2.frequency.value = P.f0; o2.detune.value = 9; const og2 = AC.createGain(); og2.gain.value = 0.35; o2.connect(og2); og2.connect(am);
     const os = AC.createOscillator(); os.type = 'sine'; os.frequency.value = P.f0 / 2; const osg = AC.createGain(); osg.gain.value = P.sub; os.connect(osg); osg.connect(am);
+    let os2 = null; if (P.sub2) { os2 = AC.createOscillator(); os2.type = 'square'; os2.frequency.value = P.f0 / 2; const lp2 = AC.createBiquadFilter(); lp2.type = 'lowpass'; lp2.frequency.value = 300; const og3 = AC.createGain(); og3.gain.value = P.sub2; os2.connect(lp2); lp2.connect(og3); og3.connect(am); } // SOUND: square sub-harmonic
     const lfo = AC.createOscillator(); lfo.type = 'sine'; lfo.frequency.value = P.f0 * P.fire;
     const amD = pulseAM(lfo, P.am); amD.connect(am.gain); // exhaust pulses, not tremolo
     wander(o, 26); wander(o2, 26); wander(lfo, 26);
     const n = noiseSrc(); const nf = AC.createBiquadFilter(); nf.type = P.nType; nf.frequency.value = P.n0; if (P.nType === 'bandpass') nf.Q.value = 0.5;
     const ng = AC.createGain(); ng.gain.value = P.nG * 0.5; n.connect(nf); nf.connect(ng); ng.connect(g);
+    let tn = null, tg = null; if (P.turbo) { const ts = noiseSrc(); tn = AC.createBiquadFilter(); tn.type = 'bandpass'; tn.frequency.value = 1600; tn.Q.value = 9; tg = AC.createGain(); tg.gain.value = 0; ts.connect(tn); tn.connect(tg); tg.connect(g); ts.start(); } // SOUND: turbo spool whistle
     let cg = null;
     if (P.clat) { // diesel knock: band noise at ~1.3-1.5 kHz chopped at the firing rate (loudest at idle, the classic clatter)
       const cn = noiseSrc(); const cf = AC.createBiquadFilter(); cf.type = 'bandpass'; cf.frequency.value = P.clat; cf.Q.value = 0.9;
       const cgain = AC.createGain(); cgain.gain.value = 0.55; const cd = pulseAM(lfo, 0.45); cd.connect(cgain.gain);
       cg = AC.createGain(); cg.gain.value = P.nG * 0.5; cn.connect(cf); cf.connect(cgain); cgain.connect(cg); cg.connect(g); cn.start(); }
-    o.start(); o2.start(); os.start(); lfo.start(); n.start();
-    Object.assign(E, { g, o, o2, os, lp, nf, ng, lfo, amD, cg }); };
+    o.start(); o2.start(); os.start(); lfo.start(); n.start(); if (os2) os2.start();
+    Object.assign(E, { g, o, o2, os, lp, nf, ng, lfo, amD, cg, os2, tn, tg }); };
   E.set = (load, on) => { if (!E.g) return; const t = AC.currentTime, f = P.f0 + (P.f1 - P.f0) * load;
     E.g.gain.setTargetAtTime(on ? P.vol + P.vLoad * load : 0, t, 0.12);
     E.o.frequency.setTargetAtTime(f, t, 0.1); E.o2.frequency.setTargetAtTime(f, t, 0.1); E.os.frequency.setTargetAtTime(f / 2, t, 0.1);
@@ -3923,10 +3928,106 @@ function carEng(profile) {
     E.nf.frequency.setTargetAtTime(P.n0 + (P.n1 - P.n0) * load, t, 0.12);
     E.ng.gain.setTargetAtTime(P.nG * (0.5 + 1.1 * load), t, 0.15); // exhaust noise works harder under load, not just pitch
     E.amD.gain.setTargetAtTime(-(P.am * (0.8 + 0.45 * load)), t, 0.15);
-    if (E.cg) E.cg.gain.setTargetAtTime(P.nG * (0.5 + 0.35 * load), t, 0.15); };
+    if (E.cg) E.cg.gain.setTargetAtTime(P.nG * (0.5 + 0.35 * load), t, 0.15);
+    if (E.os2) E.os2.frequency.setTargetAtTime(f / 2, t, 0.1);
+    if (P.lpQ) E.lp.Q.setTargetAtTime(P.lpQ * (0.4 + 0.6 * load), t, 0.12);
+    if (P.atk) { const dl = load - (E._ll || 0); E._ll = load; if (dl > 0.02) E.lp.frequency.setTargetAtTime((P.lp0 + (P.lp1 - P.lp0) * load) * 1.18, t, 0.05); } // SOUND: throttle attack overshoot
+    if (E.tg) { const ss = Math.min(1, Math.max(0, (load - 0.35) / 0.5)); E.tn.frequency.setTargetAtTime(1600 + 3400 * load * load, t, 0.1); E.tg.gain.setTargetAtTime(on ? 0.045 * P.turbo * ss * ss : 0, t, 0.12); } };
   AU.veh[profile] = E; return E;
 }
 function carSndProfile(c) { if (c && c.pcSnd) return c.pcSnd; const k = (c && (c.cls || c.kind)) || 'car'; return k === 'ifv' ? 'ifv' : (k === 'bus' || k === 'truck') ? 'diesel' : k === 'van' ? 'van' : 'car'; }
+// ---------------- SOUND pack (cars only; bike untouched) ----------------
+// Procedural WebAudio one-shots + car brake branch, all landing on master so the
+// existing sound toggle governs everything. Counters on AU.sfxN for probes.
+AU.sfxN = { ign: 0, doorO: 0, doorC: 0, tickOn: 0, tickOff: 0, bov: 0, squeal: 0, horn: 0, insp: 0, crackle: 0 };
+const SFX = (() => {
+  const CRANK = { rolls: [0.45, 60, 0.30], m4: [0.60, 68, 0.38], silvia: [0.70, 62, 0.34], car: [0.65, 60, 0.32], van: [0.65, 60, 0.32], diesel: [1.00, 52, 0.30], ifv: [1.00, 52, 0.30] };
+  let crankNodes = null, brkNodes = null, hornNodes = null;
+  const st = { loadAvg: 0, prevLoad: 0, prevThr: 0, bovCd: 0, decS: 0, vPrev: null, sqT: 0, sqOn: false, hazPrev: 0, indPrev: 0, doorSt: {} };
+  const ok = () => !!(typeof AC !== 'undefined' && AC && typeof master !== 'undefined' && master);
+  const Fx = () => (window.FOOTX && window.FOOTX.F) || null;
+  function burst(dur, type, freq, q, lvl, t0, sweepTo) { const s = AC.createBufferSource(); s.buffer = AU.nBuf; const f = AC.createBiquadFilter(); f.type = type; f.frequency.setValueAtTime(freq, t0); if (sweepTo) f.frequency.exponentialRampToValueAtTime(Math.max(30, sweepTo), t0 + dur); f.Q.value = q; const g = AC.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0005, t0 + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 1.8); s.stop(t0 + dur + 0.05); }
+  function hiss(dur, type, freq, q, lvl, t0) { const s = AC.createBufferSource(); s.buffer = AU.nBuf; const f = AC.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q; const g = AC.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(lvl, t0 + 0.02); g.gain.setValueAtTime(lvl, t0 + Math.max(0.02, dur - 0.05)); g.gain.linearRampToValueAtTime(0, t0 + dur); s.connect(f); f.connect(g); g.connect(master); s.start(t0, Math.random() * 1.8); s.stop(t0 + dur + 0.05); }
+  function blip(freq, dur, lvl, t0) { const o = AC.createOscillator(); o.type = 'sine'; o.frequency.value = freq; const g = AC.createGain(); g.gain.setValueAtTime(lvl, t0); g.gain.exponentialRampToValueAtTime(0.0005, t0 + dur); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + dur + 0.03); }
+  function door(profile, open) { if (!ok()) return; const t0 = AC.currentTime; const k = profile === 'rolls' ? 0.55 : profile === 'silvia' ? 0.8 : 1; const bf = profile === 'rolls' ? 95 : profile === 'silvia' ? 140 : 115;
+    if (open) { AU.sfxN.doorO++; burst(0.03, 'highpass', 1600, 0.7, 0.14 * k, t0); hiss(0.22, 'lowpass', 700, 0.7, 0.05 * k, t0); blip(150, 0.09, 0.05 * k, t0); }
+    else { AU.sfxN.doorC++; blip(bf, 0.13, 0.16 * k, t0); burst(0.03, 'highpass', 1600, 0.7, 0.18 * k, t0 + 0.03); } }
+  function doorCycle(profile) { door(profile, true); setTimeout(() => door(profile, false), 900); }
+  function ignition(profile, hasDoor) { if (!ok()) return; const F = Fx(); const E = F && F.carE; if (!E) return; AU.sfxN.ign++;
+    const cp = CRANK[profile] || CRANK.car, T = cp[0], hz = cp[1], flare = cp[2];
+    const delay = hasDoor ? 0 : 0.5; if (!hasDoor) doorCycle(profile);
+    const t0 = AC.currentTime + 0.02 + delay;
+    if (F) F.ignLock = t0 + T + 0.65;
+    burst(0.03, 'highpass', 1800, 0.7, 0.20, t0);
+    const o = AC.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(hz, t0); o.frequency.linearRampToValueAtTime(hz * 1.08, t0 + T);
+    const am = AC.createGain(); am.gain.value = 1; const lfo = AC.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 10;
+    pulseAM(lfo, 0.55).connect(am.gain);
+    const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 500;
+    const g = AC.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(0.16, t0 + 0.02); g.gain.setValueAtTime(0.16, t0 + Math.max(0.02, T - 0.05)); g.gain.linearRampToValueAtTime(0, t0 + T);
+    o.connect(am); am.connect(lp); lp.connect(g); g.connect(master); o.start(t0); lfo.start(t0); o.stop(t0 + T + 0.05); lfo.stop(t0 + T + 0.05);
+    hiss(T, 'bandpass', 900, 1, 0.05, t0);
+    crankNodes = { o, lfo, g };
+    setTimeout(() => { const F2 = Fx(); if (F2 && F2.carE === E && F2.mode === 'car' && ok()) { E.set(flare, true); if (profile === 'm4') brkPop(420, 0.22, 0.09, AC.currentTime); } }, (delay + T) * 1000 + 20);
+    setTimeout(() => { const F2 = Fx(); if (F2 && F2.carE === E && F2.mode === 'car' && ok()) E.set(0.10, true); }, (delay + T + 0.45) * 1000); }
+  function bov(avg) { if (!ok()) return; AU.sfxN.bov++; const t0 = AC.currentTime;
+    burst(0.22, 'bandpass', 2600, 1.2, 0.05 + 0.17 * avg, t0, 750);
+    const o = AC.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(1150, t0); o.frequency.exponentialRampToValueAtTime(680, t0 + 0.16);
+    const g = AC.createGain(); g.gain.setValueAtTime(0.03, t0); g.gain.exponentialRampToValueAtTime(0.0005, t0 + 0.2); o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + 0.25); }
+  function crackle(prevLoad, scale) { if (!ok()) return; const n = 3 + Math.floor(Math.random() * 5); AU.sfxN.crackle += n;
+    for (let i = 0; i < n; i++) { const dly = (0.04 + i * (0.04 + Math.random() * 0.09) + Math.random() * 0.03) * 1000; const lvl = (0.05 + Math.random() * 0.11) * prevLoad * scale * Math.pow(0.75, i);
+      setTimeout(() => { if (ok() && AU.brkBus) brkPop(280 + Math.random() * 570, lvl, 0.03 + Math.random() * 0.04, AC.currentTime); }, dly); } }
+  function brakeNodes_() { if (brkNodes || !ok()) return brkNodes;
+    const n = noiseSrc(); const bf = AC.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = 850; bf.Q.value = 0.7;
+    const gf = AC.createGain(); gf.gain.value = 0; n.connect(bf); bf.connect(gf); gf.connect(master); n.start();
+    const o = AC.createOscillator(); o.type = 'triangle'; o.frequency.value = 2600; const gs = AC.createGain(); gs.gain.value = 0; o.connect(gs); gs.connect(master); o.start(); wander(o, 40);
+    brkNodes = { gf, gs, o }; return brkNodes; }
+  function tickCar(dt, load, thr, brk, v, profile) { if (!ok() || !(dt > 0)) return; const bn = brakeNodes_(); if (!bn) return; const t = AC.currentTime;
+    st.loadAvg += (load - st.loadAvg) * Math.min(1, dt / 0.25); st.bovCd = Math.max(0, st.bovCd - dt);
+    const P = CARP[profile] || {};
+    if (thr < 0.1 && st.prevThr >= 0.1) { // throttle-release edge
+      if ((profile === 'silvia' || P.turbo) && st.loadAvg > 0.55 && (st.prevLoad - load) > 0.18 && Math.abs(v) > 8 && st.bovCd <= 0) { bov(st.loadAvg); st.bovCd = 0.9; }
+      if (P.crackle && st.loadAvg > 0.5 && (st.loadAvg > 0.75 || Math.random() < 0.6)) crackle(st.loadAvg, P.crackle); }
+    st.prevThr = thr; st.prevLoad = load;
+    if (st.vPrev === null) st.vPrev = v;
+    const dec = (st.vPrev - v) / dt; st.vPrev = v; st.decS += (dec - st.decS) * Math.min(1, dt / 0.12);
+    bn.gf.gain.setTargetAtTime(brk > 0 ? 0.10 * brk * Math.min(1, Math.abs(v) / 15) : 0, t, 0.06);
+    const sqCond = brk > 0.55 && v > 6 && st.decS > 3.2; st.sqT = sqCond ? st.sqT + dt : 0;
+    const want = st.sqT > 0.12 ? 0.028 + 0.02 * Math.min(1, st.decS / 7) : 0;
+    if (want > 0 && !st.sqOn) { st.sqOn = true; AU.sfxN.squeal++; } if (want === 0) st.sqOn = false;
+    bn.gs.gain.setTargetAtTime(want, t, want > 0 ? 0.18 : 0.1);
+    if (want > 0) bn.o.frequency.setTargetAtTime(3400 - 900 * Math.min(1, Math.abs(v) / 30), t, 0.1); }
+  function tick(on) { if (!ok()) return; const t0 = AC.currentTime; if (on) { AU.sfxN.tickOn++; burst(0.03, 'bandpass', 2900, 2.5, 0.16, t0); } else { AU.sfxN.tickOff++; burst(0.03, 'bandpass', 2100, 2.5, 0.10, t0); } }
+  function inspect(on) { if (!ok()) return; AU.sfxN.insp++; const t0 = AC.currentTime; burst(0.03, 'bandpass', 2900, 2.5, on ? 0.22 : 0.18, t0); if (on) blip(180, 0.07, 0.06, t0 + 0.06); }
+  function horn(on, profile) { if (!ok()) return; const F = Fx(); if (F && F.mode !== 'car') return;
+    if (on) { if (hornNodes) return; AU.sfxN.horn++; const t0 = AC.currentTime;
+      const fr = profile === 'rolls' ? [370, 460] : (profile === 'm4' || profile === 'silvia') ? [400, 500] : [420, 510];
+      const lp = AC.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = profile === 'rolls' ? 950 : 1200;
+      const g = AC.createGain(); g.gain.setValueAtTime(0, t0); g.gain.linearRampToValueAtTime(profile === 'rolls' ? 0.10 : 0.14, t0 + 0.012);
+      lp.connect(g); g.connect(master);
+      const oscs = fr.map(fr2 => { const o = AC.createOscillator(); o.type = 'square'; o.frequency.value = fr2; o.connect(lp); o.start(t0); return o; });
+      hornNodes = { oscs, g }; setTimeout(() => horn(false), 2500); }
+    else if (hornNodes) { const h = hornNodes; hornNodes = null; const t = AC.currentTime; h.g.gain.cancelScheduledValues(t); h.g.gain.setTargetAtTime(0, t, 0.03); h.oscs.forEach(o => { try { o.stop(t + 0.2); } catch (e) {} }); } }
+  function carStop() { const F = Fx(); if (F) F.ignLock = 0;
+    if (crankNodes && ok()) { const t = AC.currentTime; try { crankNodes.g.gain.setTargetAtTime(0, t, 0.03); crankNodes.o.stop(t + 0.15); crankNodes.lfo.stop(t + 0.15); } catch (e) {} crankNodes = null; }
+    if (brkNodes && ok()) { brkNodes.gf.gain.setTargetAtTime(0, AC.currentTime, 0.05); brkNodes.gs.gain.setTargetAtTime(0, AC.currentTime, 0.05); }
+    st.loadAvg = 0; st.bovCd = 0; st.vPrev = null; st.sqT = 0; st.sqOn = false; horn(false); }
+  function wtick() { const F = Fx(); const pcx = window.__g && window.__g.PCX; if (!F || !pcx) return;
+    const cars = pcx.cars || {};
+    for (const id in cars) { const c = cars[id]; if (!c || !c.doorNode) continue; const f = c.doorFrac || 0; const s = st.doorSt[id] || 0;
+      if (s === 0 && f > 0.05) { st.doorSt[id] = 1; door(c.pcSnd, true); }
+      else if (s === 1 && f < 0.03) { st.doorSt[id] = 0; door(c.pcSnd, false); } }
+    let src = null, haz = false;
+    if (pcx.INSP && pcx.INSP.on && pcx.INSP.cars && pcx.INSP.cars.length) { src = pcx.INSP.cars[0]; haz = !!src._haz; }
+    else if (F.mode === 'car' && F.veh) { src = F.veh; haz = !!src._haz; }
+    if (!src) { st.hazPrev = 0; st.indPrev = 0; return; }
+    if (haz) { const lv = src._hazLevel || 0; if (lv !== st.hazPrev) { st.hazPrev = lv; tick(!!lv); } st.indPrev = 0; }
+    else if (F.mode === 'car' && src._seqActive && typeof input !== 'undefined' && (input.left || input.right)) { const lit = ((src._indT || 0) % 0.8) < 0.45 ? 1 : 0; if (lit !== st.indPrev) { st.indPrev = lit; tick(!!lit); } }
+    else st.indPrev = 0; }
+  if (typeof worldTick !== 'undefined') worldTick.push(wtick);
+  return { ignition, tickCar, carStop, doorCycle, door, inspect, horn, tick, _st: st, _brk: () => brkNodes };
+})();
+window.SFX = SFX;
+
 
 // ---------------- bike state ----------------
 const st = { pos: new THREE.Vector3(), yaw: 0, v: 0, lean: 0, steer: 0, pitch: 0, pitchV: 0, hint: 0, batt: 100, wheelA: 0, susp: 0, suspV: 0, lastAcc: 0, off: 0, vis: 0 };
@@ -5084,11 +5185,11 @@ body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCa
   const joyMove = (t) => { const r = joy.getBoundingClientRect(); let dx = (t.clientX - (r.left + r.width / 2)) / (r.width / 2), dy = (t.clientY - (r.top + r.height / 2)) / (r.height / 2); const L = Math.hypot(dx, dy); if (L > 1) { dx /= L; dy /= L; } T.jx = dx; T.jy = dy; knob.style.transform = `translate(${dx * 44}px,${dy * 44}px)`; };
   // camera drag: any touch that starts on the bare screen (not on a control) while on foot or in a vehicle that wants it (tank turret)
   const dragOK = () => F.on && (F.mode === 'foot' || (F.mode === 'veh' && F.vo && F.vo.drag));
-  document.addEventListener('touchstart', e => { if (!dragOK()) return; for (const t of e.changedTouches) { const el2 = document.elementFromPoint(t.clientX, t.clientY); if (el2 && el2.closest && el2.closest('.fb,.btn,#fJoy,button,.top,#menu,#gxCard,#gxList,#vnPanel')) continue; if (T.cid === null) { T.cid = t.identifier; T.cx = t.clientX; T.cy = t.clientY; } else if (T.cid2 === null) { T.cid2 = t.identifier; T.c2x = t.clientX; T.c2y = t.clientY; T.pz0 = Math.max(30, Math.hypot(T.cx - t.clientX, T.cy - t.clientY)); T.pd0 = F.camDist || 3.6; } } }, { passive: true });
-  document.addEventListener('touchmove', e => { for (const t of e.changedTouches) { if (t.identifier === T.jid) joyMove(t); else if (t.identifier === T.cid) { const dx = t.clientX - T.cx, dy = t.clientY - T.cy; T.cx = t.clientX; T.cy = t.clientY;
+  document.addEventListener('touchstart', e => { if (!dragOK()) return; for (const t of e.changedTouches) { const el2 = document.elementFromPoint(t.clientX, t.clientY); if (el2 && el2.closest && el2.closest('.fb,.btn,#fJoy,button,.top,#menu,#gxCard,#gxList,#vnPanel,#gxshop')) continue; if (T.cid === null) { T.cid = t.identifier; T.cx = t.clientX; T.cy = t.clientY; } else if (T.cid2 === null) { T.cid2 = t.identifier; T.c2x = t.clientX; T.c2y = t.clientY; T.pz0 = Math.max(30, Math.hypot(T.cx - t.clientX, T.cy - t.clientY)); T.pd0 = F.camDist || 3.6; } } }, { passive: true });
+  document.addEventListener('touchmove', e => { let reg = false; for (const t of e.changedTouches) { if (t.identifier === T.jid || t.identifier === T.cid || t.identifier === T.cid2) reg = true; if (t.identifier === T.jid) joyMove(t); else if (t.identifier === T.cid) { const dx = t.clientX - T.cx, dy = t.clientY - T.cy; T.cx = t.clientX; T.cy = t.clientY;
       if (T.cid2 !== null) F.camDist = clamp(T.pd0 * T.pz0 / Math.max(30, Math.hypot(T.cx - T.c2x, T.cy - T.c2y)), 0.3, 12); // two-finger pinch: zoom the observation camera (R15: range 0.3..12)
       else { F.camYaw -= dx * 0.0075; F.camPitch = clamp(F.camPitch + dy * 0.004, -0.25, 0.75); F.camHold = 1.5; } }
-    else if (t.identifier === T.cid2) { T.c2x = t.clientX; T.c2y = t.clientY; F.camDist = clamp(T.pd0 * T.pz0 / Math.max(30, Math.hypot(T.cx - T.c2x, T.cy - T.c2y)), 0.3, 12); } } if (F.on && F.mode === 'foot') e.preventDefault(); }, { passive: false });
+    else if (t.identifier === T.cid2) { T.c2x = t.clientX; T.c2y = t.clientY; F.camDist = clamp(T.pd0 * T.pz0 / Math.max(30, Math.hypot(T.cx - T.c2x, T.cy - T.c2y)), 0.3, 12); } } if (reg && F.on && F.mode === 'foot') e.preventDefault(); }, { passive: false }); // SOUND-R fix: only touches this module owns (joystick/camera) may be preventDefaulted -- touches that started inside scrollable UI (#menu card, shop) must keep native scrolling (user 2026-12-03: summon list frozen in foot mode)
   const tEnd = e => { for (const t of e.changedTouches) { if (t.identifier === T.jid) { T.jid = null; T.jx = T.jy = 0; knob.style.transform = ''; } if (t.identifier === T.cid) T.cid = null; if (t.identifier === T.cid2) T.cid2 = null; } };
   document.addEventListener('touchend', tEnd); document.addEventListener('touchcancel', tEnd);
   // desktop: G enter/exit, WASD move, Shift run, Space jump, mouse drag look
@@ -5191,8 +5292,9 @@ body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCa
   function enterCar(c) { const isCop = G.cops.indexOf(c) >= 0; if (isCop) { G.cops.splice(G.cops.indexOf(c), 1); G.addCopCar(); c.mode = 'stolen'; G.addHeat(150, '抢警车！'); if (W0.stars < 2) G.setStars(2, '抢警车！'); }
     else if (G.civ.indexOf(c) >= 0 && STOLEN.indexOf(c) < 0 || c.parked && !c.taken && c.alarm) { G.addHeat(70, '抢车了！'); if (W0.lastSeen < 2.5 && W0.stars === 0) G.setStars(1, '当着警察抢车！'); const p = PEDS.find(p => !p.on); if (p) { Object.assign(p, { on: true, x: c.x - Math.cos(c.yaw) * 1.4, z: c.z + Math.sin(c.yaw) * 1.4, y: c.y, hp: 100, st: 'flee', flee: 6, deadT: 0, fall: 0, C: null }); p.g.visible = true; p.g.rotation.set(0, 0, 0); p.anim('run', 0); F.alarm = 2; F.alarmX = c.x; F.alarmZ = c.z; } G.popup('抢车！', '#ffd54a'); }
     c.player = true; c.v = 0; c.taken = true; if (c.onEnter) c.onEnter(c); if (STOLEN.indexOf(c) < 0) STOLEN.push(c); if (c.setStrobe) c.setStrobe(0, 0);
-    F.veh = c; F.mode = 'car'; F.carE = carEng(carSndProfile(c)); F.carE.start(); AU.vehCur = F.carE.profile; PL.g.visible = false; c.g.visible = true; st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = 0; setUI(); bEnter.textContent = '下车'; F.camYaw = c.yaw; }
+    F.veh = c; F.mode = 'car'; F.carE = carEng(carSndProfile(c)); F.carE.start(); AU.vehCur = F.carE.profile; if (typeof SFX !== 'undefined') SFX.ignition(F.carE.profile, !!c.doorNode); PL.g.visible = false; c.g.visible = true; st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = 0; setUI(); bEnter.textContent = '下车'; F.camYaw = c.yaw; }
   function exitCar(force) { const c = F.veh; if (!c) return; if (!force && Math.abs(c.v) > 6) { hudMsg.textContent = '先减速再下车'; hudMsg.style.opacity = 1; setTimeout(() => hudMsg.style.opacity = 0, 1200); return; }
+    if (typeof SFX !== 'undefined') { SFX.carStop(); if (F.veh && !F.veh.doorNode) SFX.doorCycle(F.carE ? F.carE.profile : 'car'); } // SOUND: kill residue + door
     if (F.carE) { F.carE.set(0, false); F.carE = null; AU.vehCur = null; } c.v = 0; c.abandon = tGlobal; F.veh = null; const sx = Math.cos(c.yaw), sz = -Math.sin(c.yaw); placeFoot(c.x - (c.doorSide ? -1 : 1) * sx * (c.HW + 0.6), c.z - (c.doorSide ? -1 : 1) * sz * (c.HW + 0.6), c.y, c.yaw); bEnter.textContent = '上车'; }
   // GTA-style car handling: weight transfer (body pitch/roll from accel / lateral g, done in poseCar), grip-limited steering, handbrake-less but tail steps out at speed
   function carTick(dt) { const c = F.veh; bEnter.style.display = 'flex'; const thr = input.fwd || 0, brk = input.back || 0, steer = (input.left || 0) - (input.right || 0); const vmax = c.vmax || (c.kind === 'police' ? 52 : 44); const heavy = (c.mass || 1) > 3;
@@ -5213,7 +5315,7 @@ body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCa
     if (GXW.waterDepth) { const wd = GXW.waterDepth(c.x, c.z); if (wd > 1.05) { c.v *= Math.max(0, 1 - dt * 2.4); if (Math.abs(c.v) < 1.15) { G.popup('车冲进海里熄火了！游上岸吧', '#ffb34a'); exitCar(true); return; } } }
     const e = GXW.ext; c.x = clamp(c.x, e.x0, e.x1); c.z = clamp(c.z, e.z0, e.z1); G.poseCar(c, dt); st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = c.v; // R13 reverse-camera blend (chase only; free view never reads it): ease toward 1 while reversing, back to 0 rolling forward
     if (camMode === 'chase') { if (c.v < -0.8) F.revK = Math.min(1, (F.revK || 0) + dt * 1.9); else if (c.v > -0.25) F.revK = Math.max(0, (F.revK || 0) - dt * 1.9); } else if (F.revK) F.revK = Math.max(0, F.revK - dt * 1.9);
-    F.x = c.x; F.y = c.y; F.z = c.z; F.spd = Math.abs(c.v); if (F.carE) F.carE.set(clamp((c.loadMap ? c.loadMap(Math.abs(c.v)) : Math.abs(c.v) / vmax) * 0.72 + 0.3 * thr + (brk && c.v < -0.5 ? 0.18 : 0), 0, 1), true); carDash(c); if (c.lampTick) c.lampTick(brk > 0 ? 1 : 0); }
+    F.x = c.x; F.y = c.y; F.z = c.z; F.spd = Math.abs(c.v); if (F.carE) { const ld = clamp((c.loadMap ? c.loadMap(Math.abs(c.v)) : Math.abs(c.v) / vmax) * 0.72 + 0.3 * thr + (brk && c.v < -0.5 ? 0.18 : 0), 0, 1); if (!(F.ignLock && typeof AC !== 'undefined' && AC && AC.currentTime < F.ignLock)) F.carE.set(ld, true); if (typeof SFX !== 'undefined') SFX.tickCar(dt, ld, thr, brk, c.v, F.carE.profile); } carDash(c); if (c.lampTick) c.lampTick(brk > 0 ? 1 : 0); }
   // ================= on-foot movement =================
   function footTick(dt) { const P = PL; if (!P) return;
     let mx = 0, mz = 0; // desired move in camera space (x right, z forward)
@@ -7963,8 +8065,8 @@ if (GXW && GX && FOOT) PCX = (function () {
     rolls: { f0: 30, f1: 215, lp0: 420, lp1: 1500, fire: 3, am: 0.12, sub: 0.62, nType: 'bandpass', n0: 700, n1: 1800, nG: 0.08, vol: 0.075, vLoad: 0.09 }, // quiet V12: low gain, compressed load slope (SPEC s.4)
     sf90: { f0: 58, f1: 480, lp0: 700, lp1: 3400, fire: 4, am: 0.26, sub: 0.45, nType: 'bandpass', n0: 1600, n1: 4200, nG: 0.30, vol: 0.17, vLoad: 0.24 },
     mc765: { f0: 58, f1: 236, lp0: 850, lp1: 5600, fire: 2.4, am: 0.16, sub: 0.38, nType: 'bandpass', n0: 1000, n1: 3800, nG: 0.45, vol: 0.16, vLoad: 0.25 },
-    m4: { f0: 38, f1: 360, lp0: 700, lp1: 3400, fire: 1, am: 0.30, sub: 0.65, nType: 'bandpass', n0: 600, n1: 2600, nG: 0.50, vol: 0.17, vLoad: 0.24 }, // S58 I6: firing freq = rpm/60 x 3 (bmw_m4 SPEC)
-    silvia: { f0: 46, f1: 420, lp0: 800, lp1: 3600, fire: 2, am: 0.22, sub: 0.50, nType: 'bandpass', n0: 1200, n1: 3600, nG: 0.35, vol: 0.16, vLoad: 0.22 }, // SR20DET turbo four (batch-3 Silvia)
+    m4: { f0: 38, f1: 360, lp0: 700, lp1: 5200, lpQ: 1.1, fire: 1, am: 0.34, sub: 0.65, sub2: 0.18, drv: 0.55, nType: 'bandpass', n0: 600, n1: 3200, nG: 0.55, vol: 0.18, vLoad: 0.26, turbo: 0.5, atk: 1, crackle: 1 }, // S58 I6 + SOUND modified-exhaust pack (drv/sub2/lpQ/crackle)
+    silvia: { f0: 46, f1: 420, lp0: 800, lp1: 3600, fire: 2, am: 0.22, sub: 0.50, nType: 'bandpass', n0: 1200, n1: 3600, nG: 0.35, vol: 0.16, vLoad: 0.22, turbo: 0.9, crackle: 0.6 }, // SR20DET turbo four + SOUND spool/BOV (batch-3 Silvia)
   });
   // gears: per-gear top speeds (m/s) shaping the engine load curve - SF90 gears 1/2 are the
   // e-bike's own gear tops (41.7 / 61.1) with gear 3 capping at its 94.4 top speed, per the
@@ -8681,6 +8783,7 @@ if (GXW && GX && FOOT) PCX = (function () {
   function gxPop(t, c) { const gx = window.__g && window.__g.GX; if (gx && gx.popup) gx.popup(t, c || '#ffd54a'); }
   function setInspect(on) {
     if (on === INSP.on) return;
+    if (typeof SFX !== 'undefined') SFX.inspect(on); // SOUND: inspect relay click
     if (!on) {
       INSP.on = false;
       for (const c of INSP.cars) { if (!c) continue; c._haz = 0; c._hazLevel = 0; c._lightShow = 0; c._showFinale = 0; if (c._showAct) c._showAct.stop(); if (c.doorNode && !c._showAct) { c.setDoor(0); if (c.setDoorR) c.setDoorR(0); } if (c.lampTick) c.lampTick(c._brk || 0); }
@@ -8733,24 +8836,121 @@ if (window.__g) window.__g.PCX = PCX;
     { name: '帽子 · 藏青', price: 100, img: 'cap_navy' }];
   const PAINTS = {
     m4cs: [{ name: '原厂 · 哑光黑', price: 0 },
-      { name: '石墨灰 · 哑光', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.35, cc: 0.15, ccr: 0.5 },
-      { name: '熔岩红 · 亮面', price: 800, col: 0xb02010, rough: 0.12, metal: 0.25, cc: 1, ccr: 0.08 },
-      { name: '圣马力诺蓝 · 亮面', price: 1800, col: 0x1449a8, rough: 0.18, metal: 0.3, cc: 1, ccr: 0.1 }],
+      { name: '石墨灰 · 哑光', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.35, cc: 0.15, ccr: 0.5, grp: 'matte' },
+      { name: '熔岩红 · 亮面', price: 800, col: 0xb02010, rough: 0.12, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣马力诺蓝 · 亮面', price: 1800, col: 0x1449a8, rough: 0.18, metal: 0.3, cc: 1, ccr: 0.1, grp: 'gloss' },
+      { name: '曜石黑 · 哑光', price: 300, col: 0x101012, rough: 0.68, metal: 0.25, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '午夜蓝 · 哑光', price: 300, col: 0x141c30, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '水泥灰 · 哑光', price: 300, col: 0x77787c, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '象牙白 · 哑光', price: 300, col: 0xd9d4c8, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '冻银灰 · 哑光', price: 300, col: 0x96989a, rough: 0.68, metal: 0.55, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '勃艮第酒红 · 亮面', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '深海蓝 · 亮面', price: 800, col: 0x10283e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '珊瑚橙 · 亮面', price: 800, col: 0xc65a28, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '电光紫 · 亮面', price: 800, col: 0x5a1f9e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '樱花粉 · 亮面', price: 800, col: 0xd77fa1, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '英伦绿 · 亮面', price: 800, col: 0x004225, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣保罗黄 · 亮面', price: 800, col: 0xbfd730, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '香槟金 · 金属', price: 1200, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '丹泉石蓝 · 金属', price: 1200, col: 0x1c2a4a, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '波尔蒂芒蓝 · 金属', price: 1200, col: 0x005bac, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '布鲁克林灰 · 金属', price: 1200, col: 0x707276, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '枪灰 · 金属', price: 1200, col: 0x5a5e63, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '墨尔本红 · 金属', price: 1200, col: 0xa6192e, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '星空银 · 金属', price: 1200, col: 0xc9ccce, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '珍珠白 · 特殊', price: 1800, col: 0xe8e6df, rough: 0.16, metal: 0.05, cc: 1, ccr: 0.06, grp: 'special' },
+      { name: '午夜紫 · 特殊', price: 1800, col: 0x35204e, rough: 0.18, metal: 0.5, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '熔岩橙 · 特殊', price: 1800, col: 0xd35400, rough: 0.18, metal: 0.4, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '薄荷绿 · 特殊', price: 1800, col: 0x7ac74f, rough: 0.18, metal: 0.25, cc: 1, ccr: 0.1, grp: 'special' }],
     wraith: [{ name: '原厂 · 黑', price: 0 },
-      { name: '午夜蓝 · 哑光', price: 300, col: 0x141c30, rough: 0.7, metal: 0.3, cc: 0.1, ccr: 0.5 },
-      { name: '勃艮第酒红 · 亮面', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08 },
-      { name: '香槟金 · 亮面', price: 1800, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15 }],
+      { name: '午夜蓝 · 哑光', price: 300, col: 0x141c30, rough: 0.7, metal: 0.3, cc: 0.1, ccr: 0.5, grp: 'matte' },
+      { name: '勃艮第酒红 · 亮面', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '香槟金 · 亮面', price: 1800, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '曜石黑 · 哑光', price: 300, col: 0x101012, rough: 0.68, metal: 0.25, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '石墨灰 · 哑光', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '水泥灰 · 哑光', price: 300, col: 0x77787c, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '象牙白 · 哑光', price: 300, col: 0xd9d4c8, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '冻银灰 · 哑光', price: 300, col: 0x96989a, rough: 0.68, metal: 0.55, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '熔岩红 · 亮面', price: 800, col: 0xb02010, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣马力诺蓝 · 亮面', price: 800, col: 0x1449a8, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '深海蓝 · 亮面', price: 800, col: 0x10283e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '珊瑚橙 · 亮面', price: 800, col: 0xc65a28, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '电光紫 · 亮面', price: 800, col: 0x5a1f9e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '樱花粉 · 亮面', price: 800, col: 0xd77fa1, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '英伦绿 · 亮面', price: 800, col: 0x004225, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣保罗黄 · 亮面', price: 800, col: 0xbfd730, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '丹泉石蓝 · 金属', price: 1200, col: 0x1c2a4a, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '波尔蒂芒蓝 · 金属', price: 1200, col: 0x005bac, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '布鲁克林灰 · 金属', price: 1200, col: 0x707276, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '枪灰 · 金属', price: 1200, col: 0x5a5e63, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '墨尔本红 · 金属', price: 1200, col: 0xa6192e, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '星空银 · 金属', price: 1200, col: 0xc9ccce, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '珍珠白 · 特殊', price: 1800, col: 0xe8e6df, rough: 0.16, metal: 0.05, cc: 1, ccr: 0.06, grp: 'special' },
+      { name: '午夜紫 · 特殊', price: 1800, col: 0x35204e, rough: 0.18, metal: 0.5, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '熔岩橙 · 特殊', price: 1800, col: 0xd35400, rough: 0.18, metal: 0.4, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '薄荷绿 · 特殊', price: 1800, col: 0x7ac74f, rough: 0.18, metal: 0.25, cc: 1, ccr: 0.1, grp: 'special' }],
     dawn: [{ name: '原厂色', price: 0 },
-      { name: '象牙白 · 哑光', price: 300, col: 0xd9d4c8, rough: 0.65, metal: 0.1, cc: 0.15, ccr: 0.5 },
-      { name: '深海蓝 · 亮面', price: 800, col: 0x10283e, rough: 0.13, metal: 0.25, cc: 1, ccr: 0.08 },
-      { name: '珊瑚橙 · 亮面', price: 1800, col: 0xc65a28, rough: 0.16, metal: 0.2, cc: 1, ccr: 0.08 }],
+      { name: '象牙白 · 哑光', price: 300, col: 0xd9d4c8, rough: 0.65, metal: 0.1, cc: 0.15, ccr: 0.5, grp: 'matte' },
+      { name: '深海蓝 · 亮面', price: 800, col: 0x10283e, rough: 0.13, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '珊瑚橙 · 亮面', price: 1800, col: 0xc65a28, rough: 0.16, metal: 0.2, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '曜石黑 · 哑光', price: 300, col: 0x101012, rough: 0.68, metal: 0.25, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '石墨灰 · 哑光', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '午夜蓝 · 哑光', price: 300, col: 0x141c30, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '水泥灰 · 哑光', price: 300, col: 0x77787c, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '冻银灰 · 哑光', price: 300, col: 0x96989a, rough: 0.68, metal: 0.55, cc: 0.12, ccr: 0.5, grp: 'matte' },
+      { name: '熔岩红 · 亮面', price: 800, col: 0xb02010, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣马力诺蓝 · 亮面', price: 800, col: 0x1449a8, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '勃艮第酒红 · 亮面', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '电光紫 · 亮面', price: 800, col: 0x5a1f9e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '樱花粉 · 亮面', price: 800, col: 0xd77fa1, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '英伦绿 · 亮面', price: 800, col: 0x004225, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '圣保罗黄 · 亮面', price: 800, col: 0xbfd730, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss' },
+      { name: '香槟金 · 金属', price: 1200, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '丹泉石蓝 · 金属', price: 1200, col: 0x1c2a4a, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '波尔蒂芒蓝 · 金属', price: 1200, col: 0x005bac, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '布鲁克林灰 · 金属', price: 1200, col: 0x707276, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '枪灰 · 金属', price: 1200, col: 0x5a5e63, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '墨尔本红 · 金属', price: 1200, col: 0xa6192e, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '星空银 · 金属', price: 1200, col: 0xc9ccce, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal' },
+      { name: '珍珠白 · 特殊', price: 1800, col: 0xe8e6df, rough: 0.16, metal: 0.05, cc: 1, ccr: 0.06, grp: 'special' },
+      { name: '午夜紫 · 特殊', price: 1800, col: 0x35204e, rough: 0.18, metal: 0.5, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '熔岩橙 · 特殊', price: 1800, col: 0xd35400, rough: 0.18, metal: 0.4, cc: 1, ccr: 0.1, grp: 'special' },
+      { name: '薄荷绿 · 特殊', price: 1800, col: 0x7ac74f, rough: 0.18, metal: 0.25, cc: 1, ccr: 0.1, grp: 'special' }],
     silvia: [{ name: '原厂 · 痛车涂装', price: 0 },
-      { name: '水泥灰 · 哑光（纯色）', price: 300, col: 0x77787c, rough: 0.7, metal: 0.2, cc: 0.1, ccr: 0.5, off: 1 },
-      { name: '电光紫 · 亮面（纯色）', price: 800, col: 0x5a1f9e, rough: 0.15, metal: 0.3, cc: 1, ccr: 0.08, off: 1 },
-      { name: '樱花粉 · 亮面（纯色）', price: 1800, col: 0xd77fa1, rough: 0.18, metal: 0.15, cc: 1, ccr: 0.08, off: 1 }],
+      { name: '水泥灰 · 哑光（纯色）', price: 300, col: 0x77787c, rough: 0.7, metal: 0.2, cc: 0.1, ccr: 0.5, off: 1, grp: 'matte' },
+      { name: '电光紫 · 亮面（纯色）', price: 800, col: 0x5a1f9e, rough: 0.15, metal: 0.3, cc: 1, ccr: 0.08, off: 1, grp: 'gloss' },
+      { name: '樱花粉 · 亮面（纯色）', price: 1800, col: 0xd77fa1, rough: 0.18, metal: 0.15, cc: 1, ccr: 0.08, off: 1, grp: 'gloss' },
+      { name: '曜石黑 · 哑光（纯色）', price: 300, col: 0x101012, rough: 0.68, metal: 0.25, cc: 0.12, ccr: 0.5, grp: 'matte', off: 1 },
+      { name: '石墨灰 · 哑光（纯色）', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte', off: 1 },
+      { name: '午夜蓝 · 哑光（纯色）', price: 300, col: 0x141c30, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte', off: 1 },
+      { name: '象牙白 · 哑光（纯色）', price: 300, col: 0xd9d4c8, rough: 0.68, metal: 0.3, cc: 0.12, ccr: 0.5, grp: 'matte', off: 1 },
+      { name: '冻银灰 · 哑光（纯色）', price: 300, col: 0x96989a, rough: 0.68, metal: 0.55, cc: 0.12, ccr: 0.5, grp: 'matte', off: 1 },
+      { name: '熔岩红 · 亮面（纯色）', price: 800, col: 0xb02010, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '圣马力诺蓝 · 亮面（纯色）', price: 800, col: 0x1449a8, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '勃艮第酒红 · 亮面（纯色）', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '深海蓝 · 亮面（纯色）', price: 800, col: 0x10283e, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '珊瑚橙 · 亮面（纯色）', price: 800, col: 0xc65a28, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '英伦绿 · 亮面（纯色）', price: 800, col: 0x004225, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '圣保罗黄 · 亮面（纯色）', price: 800, col: 0xbfd730, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08, grp: 'gloss', off: 1 },
+      { name: '香槟金 · 金属（纯色）', price: 1200, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '丹泉石蓝 · 金属（纯色）', price: 1200, col: 0x1c2a4a, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '波尔蒂芒蓝 · 金属（纯色）', price: 1200, col: 0x005bac, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '布鲁克林灰 · 金属（纯色）', price: 1200, col: 0x707276, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '枪灰 · 金属（纯色）', price: 1200, col: 0x5a5e63, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '墨尔本红 · 金属（纯色）', price: 1200, col: 0xa6192e, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '星空银 · 金属（纯色）', price: 1200, col: 0xc9ccce, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15, grp: 'metal', off: 1 },
+      { name: '珍珠白 · 特殊（纯色）', price: 1800, col: 0xe8e6df, rough: 0.16, metal: 0.05, cc: 1, ccr: 0.06, grp: 'special', off: 1 },
+      { name: '午夜紫 · 特殊（纯色）', price: 1800, col: 0x35204e, rough: 0.18, metal: 0.5, cc: 1, ccr: 0.1, grp: 'special', off: 1 },
+      { name: '熔岩橙 · 特殊（纯色）', price: 1800, col: 0xd35400, rough: 0.18, metal: 0.4, cc: 1, ccr: 0.1, grp: 'special', off: 1 },
+      { name: '薄荷绿 · 特殊（纯色）', price: 1800, col: 0x7ac74f, rough: 0.18, metal: 0.25, cc: 1, ccr: 0.1, grp: 'special', off: 1 }],
     bike: [{ name: '原厂色', price: 0 }] }; // bike repaints cut: the shipping bike build has no zoned materials (0 _zw meshes / 0 zCol shaders scene-wide, diag2) — do not sell a no-op.
   const WHEEL_TINT = { m4cs: 0xd8a84a, wraith: 0xd8a84a, dawn: 0x2a2a2e, silvia: 0x2a2a2e };
   const WHEEL_DONOR = { m4cs: 'wraith', wraith: 'm4cs', dawn: 'm4cs', silvia: 'm4cs' };
+  const WHEEL_SLOTS = { // SOUND round: 6 slots/car -- factory / tint A / 3 cross-fleet transplants / tint B; indices 0,1,2 keep their legacy meaning (save compat)
+    m4cs: [{ name: '原厂轮毂', price: 0 }, { name: '改色 · 鎏金', price: 200, tint: 0xd8a84a }, { name: '移植 · 劳斯莱斯曜影轮毂', price: 600, donor: 'wraith' }, { name: '移植 · 劳斯莱斯 Dawn 轮毂', price: 600, donor: 'dawn' }, { name: '移植 · Silvia 轮毂', price: 600, donor: 'silvia' }, { name: '改色 · 曜黑', price: 200, tint: 0x17181c }],
+    wraith: [{ name: '原厂轮毂', price: 0 }, { name: '改色 · 鎏金', price: 200, tint: 0xd8a84a }, { name: '移植 · 宝马 M4 轮毂', price: 600, donor: 'm4cs' }, { name: '移植 · 劳斯莱斯 Dawn 轮毂', price: 600, donor: 'dawn' }, { name: '移植 · Silvia 轮毂', price: 600, donor: 'silvia' }, { name: '改色 · 曜黑', price: 200, tint: 0x17181c }],
+    dawn: [{ name: '原厂轮毂', price: 0 }, { name: '改色 · 曜黑', price: 200, tint: 0x2a2a2e }, { name: '移植 · 宝马 M4 轮毂', price: 600, donor: 'm4cs' }, { name: '移植 · 劳斯莱斯曜影轮毂', price: 600, donor: 'wraith' }, { name: '移植 · Silvia 轮毂', price: 600, donor: 'silvia' }, { name: '改色 · 香槟金', price: 200, tint: 0xb08d4f }],
+    silvia: [{ name: '原厂轮毂', price: 0 }, { name: '改色 · 曜黑', price: 200, tint: 0x2a2a2e }, { name: '移植 · 宝马 M4 轮毂', price: 600, donor: 'm4cs' }, { name: '移植 · 劳斯莱斯 Dawn 轮毂', price: 600, donor: 'dawn' }, { name: '移植 · 劳斯莱斯曜影轮毂', price: 600, donor: 'wraith' }, { name: '改色 · 电光金', price: 200, tint: 0xd8a84a }] };
   const CARS = [['m4cs', '宝马 M4'], ['wraith', '劳斯莱斯曜影'], ['dawn', '劳斯莱斯 Dawn'], ['silvia', 'Silvia 180SX'], ['bike', '电摩 X5']];
   const ACCS = [{ id: 'shades', name: '墨镜', price: 300 }]; // chain cut after 3 failed placement calibrations (plan fallback); shades only.
   // ---------- lazy chunk loading ----------
@@ -8982,8 +9182,9 @@ if (window.__g) window.__g.PCX = PCX;
     const wgs = wheelGroups(car);
     for (const w of wgs) if (w.grp) w.grp.visible = true;
     if (idx === 0) return true;
-    if (idx === 1) {
-      const T = THREE_(); const tint = WHEEL_TINT[carId];
+    const slot = (WHEEL_SLOTS[carId] || [])[idx]; if (!slot) return false;
+    if (slot.tint !== undefined) {
+      const T = THREE_(); const tint = slot.tint;
       // tire = ring-shaped prim: even its SMALLEST radial extent is large.
       // rim/spokes start at the hub (rMin ~ 0) even though they reach the lip.
       const prims = [];
@@ -9008,14 +9209,14 @@ if (window.__g) window.__g.PCX = PCX;
       }
       return true;
     }
-    const donorId = WHEEL_DONOR[carId]; const def = pcx.DEFS.find(d => d.id === donorId); if (!def) return false;
+    const donorId = slot.donor; const def = pcx.DEFS.find(d => d.id === donorId); if (!def) return false;
     const dcar = await pcx.ensureCar(def); if (!dcar || !dcar.ready) return false;
     const dwgs = wheelGroups(dcar); const T = THREE_();
     for (let i = 0; i < Math.min(wgs.length, dwgs.length); i++) {
       const piv = wgs[i].piv, grp = wgs[i].grp, dgrp = dwgs[i].grp;
       if (!piv || !grp || !dgrp) continue;
       const tR = radiusOf(grp), dR = radiusOf(dgrp); if (!tR || !dR) continue;
-      const clone = dgrp.clone(true); clone.traverse(o => { o.visible = true; });
+      const clone = dgrp.clone(true); clone.traverse(o => { o.visible = true; if (o.isMesh && o.material) { const cm = m => { if (m.userData && m.userData._gxwC) return m; const cc2 = m.clone(); cc2.userData._gxwC = 1; return cc2; }; o.material = Array.isArray(o.material) ? o.material.map(cm) : cm(o.material); } }); // SOUND: decouple clone materials from the donor's live wheels
       const holder = new T.Group(); holder.name = 'gxshop_wheel'; holder.add(clone);
       holder.scale.setScalar(tR / dR); piv.add(holder);
       piv.updateMatrixWorld(true);
@@ -9027,7 +9228,7 @@ if (window.__g) window.__g.PCX = PCX;
   }
   // ---------- panel UI ----------
   const CSS = '#gxshop{position:fixed;inset:0;z-index:4000;display:none;align-items:center;justify-content:center;background:rgba(10,12,16,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}'
-    + '#gxshop .sh-card{width:min(94vw,430px);max-height:92vh;overflow-y:auto;border-radius:20px;padding:16px 16px 12px;background:rgba(26,28,33,.78);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.16);color:#F2F2F7;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.5)}'
+    + '#gxshop .sh-card{width:min(94vw,430px);max-height:92vh;overflow-y:auto;touch-action:pan-y;overscroll-behavior:contain;border-radius:20px;padding:16px 16px 12px;background:rgba(26,28,33,.78);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.16);color:#F2F2F7;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.5)}'
     + '#gxshop h2{margin:2px 0 2px;font-size:19px} #gxshop .sh-bal{color:#FFD60A;font-size:14px}'
     + '#gxshop .sh-tabs{display:flex;gap:6px;margin:12px 0 8px;background:rgba(255,255,255,.08);border-radius:11px;padding:3px}'
     + '#gxshop .sh-tabs button{flex:1;border:0;border-radius:8px;padding:7px 0;background:transparent;color:#C9CDD3;font-size:14px}'
@@ -9046,6 +9247,7 @@ if (window.__g) window.__g.PCX = PCX;
     + '#gxshop .sh-buy{flex:1;border:0;border-radius:12px;padding:11px 0;background:#0A84FF;color:#fff;font-size:15px;font-weight:600}'
     + '#gxshop .sh-buy:disabled{background:rgba(255,255,255,.14);color:#9aa0a6}'
     + '#gxshop .sh-close{border:1px solid rgba(255,255,255,.2);background:transparent;color:#E8EAED;border-radius:12px;padding:11px 16px;font-size:15px}'
+    + '#gxshop .sh-grp{grid-column:1/-1;font-size:13px;font-weight:700;color:#C9CDD3;margin:8px 2px -2px;letter-spacing:.06em}'
     + '#gxshop .sh-note{font-size:12px;color:#A5ADB4;margin-top:8px;line-height:1.5}';
   let panel = null, pv = null, tab = 'outfit', pvCar = 'm4cs';
   function hexCss(h) { return '#' + h.toString(16).padStart(6, '0'); }
@@ -9096,7 +9298,7 @@ if (window.__g) window.__g.PCX = PCX;
     if (kind === 'outfit') return OUTFITS;
     if (kind === 'cap') return CAPS;
     if (kind === 'paint') return PAINTS[pvCar];
-    if (kind === 'wheels') return [{ name: '原厂轮毂', price: 0 }, { name: '改色款', price: 200 }, { name: '移植款', price: 600 }];
+    if (kind === 'wheels') return WHEEL_SLOTS[pvCar] || [{ name: '原厂轮毂', price: 0 }];
     return [];
   }
   let buyCtx = null;
@@ -9118,7 +9320,10 @@ if (window.__g) window.__g.PCX = PCX;
     } else {
       const items = itemsOf(tab); const sel = selOf(tab);
       note.textContent = tab === 'outfit' ? '点卡片立即试穿；没买的关店后会换回。帽子配色在服装页下方。' : (tab === 'paint' ? (pvCar === 'dawn' ? 'Dawn 的软顶篷布不染色，只染车身。' : '点卡片立即预览；选中别的车时先保存，召唤该车即生效。') : '移植款用的是车队里其他车的真轮毂，装上即是真 3D。');
-      items.forEach((it, idx) => { const key = keyOf(tab, idx); const ownIt = it.price === 0 || owned(key);
+      let disp = items.map((it, idx) => ({ it, idx }));
+      if (tab === 'paint') { const GORD = { matte: 0, gloss: 1, metal: 2, special: 3 }; disp.sort((a, b) => ((GORD[a.it.grp] !== undefined ? GORD[a.it.grp] : 1) - (GORD[b.it.grp] !== undefined ? GORD[b.it.grp] : 1)) || (a.idx - b.idx)); }
+      let lastGrp = null;
+      disp.forEach(({ it, idx }) => { if (tab === 'paint') { const g = it.grp || 'gloss'; if (g !== lastGrp) { lastGrp = g; const hd = document.createElement('div'); hd.className = 'sh-grp'; hd.textContent = { matte: '哑光漆', gloss: '亮面漆', metal: '金属漆', special: '特殊漆' }[g] || g; grid.appendChild(hd); } } const key = keyOf(tab, idx); const ownIt = it.price === 0 || owned(key);
         const b = document.createElement('button'); b.className = 'sh-item' + (sel === idx ? ' sel' : '');
         const sw = it.col !== undefined ? '<span class="sh-sw" style="background:' + hexCss(it.col) + '"></span>' : '';
         b.innerHTML = '<div class="nm">' + sw + it.name + '</div><div class="pr">' + (ownIt ? '<span class="own">已拥有</span>' : fmt(it.price)) + (sel === idx ? ' <span class="cur">使用中</span>' : '') + '</div>';
@@ -9148,7 +9353,7 @@ if (window.__g) window.__g.PCX = PCX;
   function applyAll(st) {
     applyOutfit(st.outfit, st.cap); applyAcc(st.acc);
     for (const id of Object.keys(PAINTS)) { const idx = st.paint[id] || 0; if (id === 'bike') applyBikePaint(idx); else if (idx) applyPaint(id, idx); }
-    for (const id of Object.keys(WHEEL_DONOR)) { const idx = st.wheels[id] || 0; if (idx) applyWheels(id, idx); }
+    for (const id of Object.keys(WHEEL_SLOTS)) { const idx = st.wheels[id] || 0; if (idx) applyWheels(id, idx); }
   }
   // ---------- settings entry + boot poller ----------
   function insertEntry() {
@@ -9171,7 +9376,7 @@ if (window.__g) window.__g.PCX = PCX;
     if (bikeUs && bikeUs.some(h => !h.captured)) applyBikePaint(S.paint.bike || 0);
   }
   setInterval(poll, 2500); setTimeout(poll, 800);
-  window.__GXSHOP_API = { state: () => S, applyAll, applyOutfit, applyPaint, applyWheels, applyAcc, openPanel, closePanel, catalog: { OUTFITS, CAPS, PAINTS, ACCS } };
+  window.__GXSHOP_API = { state: () => S, applyAll, applyOutfit, applyPaint, applyWheels, applyAcc, openPanel, closePanel, catalog: { OUTFITS, CAPS, PAINTS, ACCS, WHEEL_SLOTS } };
 })();
 /* ================= GXSHOP END ================= */
 
