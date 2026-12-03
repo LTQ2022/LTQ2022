@@ -1323,8 +1323,9 @@ GXVEN.push({ id: 'clubtip', kind: 'club', club: 'tip', name: '夜店舞台', ico
 // relocation, user order 2026-12-02): open land in front of the airport
 // terminal (its west / forecourt side), ~156 m from the airport POI and
 // ~932 m from the club (1015,510) -- far enough to never conflict. Door
-// faces EAST (+x, toward the terminal); the connector runs east to the
-// airport forecourt (x=1000). The old west site (-975,-159) is fully
+// faces WEST (-x, toward the ring road; R45 flip, user order 2026-12-02:
+// the facade must not face the terminal); the connector runs west to the
+// ring road (x=893). The old west site (-975,-159) is fully
 // un-built: nothing else referenced it, so it reverts to open ground.
 // Shell follows the club's pattern (real
 // boxes, pads slab, colQuad colliders with a door gap, canvas light-box
@@ -1332,11 +1333,11 @@ GXVEN.push({ id: 'clubtip', kind: 'club', club: 'tip', name: '夜店舞台', ico
 // brick, cream stone base band, glass storefront flanking an OPEN doorway,
 // wood floor, wainscot + green interior bands. The table itself is a real
 // CC0 model loaded by GXPOOL (gx/emb/pl*.js) -- no primitive table.
-// Local frame: YAW=+PI/2, local +z -> world +x (door east), local +x -> -z.
+// Local frame: YAW=-PI/2, local +z -> world -x (door west), local +x -> +z.
 // ===========================================================================
 function gxPoolBuilding(W) {
   const { scene, addCol, cvs, ctex, pads, poi, mob, night } = W;
-  const CX = 948, CZ = -420, YAW = Math.PI / 2;
+  const CX = 948, CZ = -420, YAW = -Math.PI / 2;   // R45: facade west / ring-road side (R43 had +PI/2, door east facing the terminal -- user ordered the 180-degree flip; site unchanged)
   const SLAB = 0.20, H_HALL = 3.05;
   const W_HALL = 11, D_HALL = 16;              // local x -> world z (11 m), local z -> world x (16 m)
   const W2 = W_HALL / 2, D2 = D_HALL / 2, t = 0.35;
@@ -1346,13 +1347,15 @@ function gxPoolBuilding(W) {
     new THREE.Vector3(1, 1, 1));
   const L = (lx, lz) => new THREE.Vector3(lx, 0, lz).applyMatrix4(M4);
 
-  // ---- plinth slab + apron + connector strip east to the airport forecourt ----
+  // ---- plinth slab + apron + connector strip west to the ring road (R45: the
+  // strip follows the door; it ran east to the airport forecourt before the
+  // flip and must not dangle on the airport side any more) ----
   pads.push([CX - 10, CX + 10, CZ - 7.5, CZ + 7.5, SLAB, 'poolfloor']);
-  pads.push([CX + 10, 1000, CZ - 2.6, CZ + 2.6, 0.03, 'land']);
+  pads.push([893, CX - 10, CZ - 2.6, CZ + 2.6, 0.03, 'land']);
   const slab = new THREE.Mesh(new THREE.BoxGeometry(20, SLAB, 15), new THREE.MeshStandardMaterial({ color: 0x4c4a46, roughness: 0.95 }));
   slab.position.set(CX, SLAB / 2, CZ); slab.receiveShadow = !mob; scene.add(slab);
-  const strip = new THREE.Mesh(new THREE.PlaneGeometry(1000 - (CX + 10), 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.95 }));
-  strip.position.set((CX + 10 + 1000) / 2, 0.015, CZ); strip.receiveShadow = !mob; scene.add(strip);
+  const strip = new THREE.Mesh(new THREE.PlaneGeometry((CX - 10) - 893, 5.2).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x3a3b3e, roughness: 0.95 }));
+  strip.position.set(((CX - 10) + 893) / 2, 0.015, CZ); strip.receiveShadow = !mob; scene.add(strip);
 
   // ---- canvas textures (painted brick / wood planks / wood panel) ----
   const brickT = ctex(cvs(512, 512, (g) => { g.fillStyle = '#274435'; g.fillRect(0, 0, 512, 512);
@@ -1376,7 +1379,7 @@ function gxPoolBuilding(W) {
     const wp = L(lx, lz); m.position.set(wp.x, SLAB + y, wp.z); m.rotation.y = YAW;
     m.castShadow = !mob; m.receiveShadow = !mob; scene.add(m); return m;
   }
-  // structural shell (exterior brick) -- back (west), two sides, facade piers + lintel
+  // structural shell (exterior brick) -- back (local -z), two sides, facade piers + lintel
   wallBox(0, -D2 + t / 2, W_HALL, t, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
   wallBox(-W2 + t / 2, 0, t, D_HALL, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
   wallBox(W2 - t / 2, 0, t, D_HALL, H_HALL + 0.55, (H_HALL + 0.55) / 2, extWall);
@@ -1411,10 +1414,10 @@ function gxPoolBuilding(W) {
   const floorMat = W.worldUV ? W.worldUV(new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.7 }), 3.2, 3.2) : new THREE.MeshStandardMaterial({ map: woodT, roughness: 0.7 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(D_HALL - 0.6, W_HALL - 0.6).rotateX(-Math.PI / 2), floorMat);
   floor.position.set(CX, SLAB + 0.005, CZ); floor.receiveShadow = !mob; scene.add(floor);
-  // small counter by the west wall (visual anchor by the cue rack)
+  // small counter by the back wall (visual anchor by the cue rack)
   wallBox(-3.9, -D2 + 1.05, 3.4, 0.55, 0.95, 0.475, innerWood);
   wallBox(-3.9, -D2 + 1.05, 3.6, 0.7, 0.05, 0.975, cream);
-  // framed 8-ball poster on the back (west) wall by the counter (canvas art)
+  // framed 8-ball poster on the back wall by the counter (canvas art)
   { const pc = cvs(256, 320, (g) => { g.fillStyle = '#101216'; g.fillRect(0, 0, 256, 320); g.fillStyle = '#f2f0e8'; g.beginPath(); g.arc(128, 138, 78, 0, 6.283); g.fill(); g.fillStyle = '#141414'; g.font = '900 96px Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('8', 128, 146); g.fillStyle = '#e8b13a'; g.font = '800 34px "PingFang SC",sans-serif'; g.fillText('中式八球', 128, 268); });
     const pt = ctex(pc, true, false); const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 1.06), new THREE.MeshStandardMaterial({ map: pt, roughness: 0.6 }));
     const wp = L(-2.6, -D2 + t + 0.10); pm.position.set(wp.x, SLAB + 1.95, wp.z); pm.rotation.y = YAW; scene.add(pm);
@@ -6499,6 +6502,11 @@ if (GXCLUB) window.GXCLUBX = GXCLUB;
 // response is cos^2(aim) >= 0 and the vertical sin^2(aim) >= 0, never
 // reversed; purely radial drags correctly rotate nothing. At aim=PI
 // (beam up-screen) p == -dx, byte-identical to the R43 mapping.
+// R45 (user verdict on the R43 site: the hall faced the airport
+// terminal): gxPoolBuilding YAW flipped 180 degrees -- door + signs now
+// face WEST toward the ring road, the connector strip follows the door
+// west, and the interior group below is rotated PI with the shell.
+// Site, physics, pockets, aim and power are untouched.
 var GXPOOL = null;
 if (GXW && GX && FOOT) GXPOOL = (function () {
   const G = GX, F = FOOT.F, clamp = THREE.MathUtils.clamp;
@@ -6665,7 +6673,12 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     psL.classList.toggle('act', turn === 0); psR.classList.toggle('act', turn === 1); }
   // ---------- assets (lazy) ----------
   let loadState = 0, ready = false;   // 0 idle, 1 loading, 2 done, -1 failed
-  const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ); scene.add(inner);
+  const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ);
+  inner.rotation.y = Math.PI;   // R45: the props bundle is authored door-east (+X = door end:
+  // stools by the door, cue rack + counter anchor on the back wall) -- rotate
+  // the whole interior with the flipped shell so the layout stays coherent
+  // (table and balls are children too and rotate together; 2D sim unaffected)
+  scene.add(inner);
   let tableGrp = null, cueP = null, cueO = null, decal8 = null;
   const balls = [];
   function loadScriptSeq(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } window.__waitVisible().then(() => { const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }); }; step(); }); }
@@ -8685,6 +8698,483 @@ if (GXW && GX && FOOT) PCX = (function () {
   return { DEFS, cars, switchTo, doSwitch, ensureCar, diag, RAIN, setRain, INSP, setInspect, get cur() { return curPC; } };
 })();
 if (window.__g) window.__g.PCX = PCX;
+/* ================= GXSHOP BEGIN (换装+改装, removable block) =================
+   Removal: delete this whole block + gx/emb/sh_*.js chunk files + the CREDITS
+   lines marked GXSHOP + localStorage key 'moto_shop'. Nothing else in the
+   game is modified: the only hook is one settings-menu row inserted at
+   runtime and runtime-only material/object swaps on already-loaded models. */
+(() => {
+  'use strict';
+  const SHOP_ON = true; // GXSHOP master switch (code channel)
+  if (!SHOP_ON || /[?&]noshop\b/.test(location.search)) { window.__GXSHOP_OFF = 1; return; }
+  if (window.__GXSHOP) return; window.__GXSHOP = 1;
+  const G = () => window.__g && window.__g.GX;
+  const PCX = () => window.__g && window.__g.PCX;
+  const THREE_ = () => window.__g && window.__g.THREE;
+  const fmt = n => '¥' + Math.round(n).toLocaleString('en-US');
+  // ---------- state ----------
+  const DEF = () => ({ v: 1, own: {}, outfit: 0, cap: 0, paint: {}, wheels: {}, acc: { shades: 0, chain: 0 } });
+  let S = DEF();
+  try { const raw = lsGet('moto_shop'); if (raw) { const p = JSON.parse(raw); if (p && p.v === 1) S = Object.assign(DEF(), p); } } catch (e) {}
+  const save = () => { try { lsSet('moto_shop', JSON.stringify(S)); } catch (e) {} };
+  const owned = key => !!S.own[key];
+  const cash = () => { const g = G(); return g ? g.SAVE.cash : 0; };
+  const buy = (key, price) => { const g = G(); if (!g || owned(key)) return true; if (g.SAVE.cash < price) return false; g.addCash(-price); S.own[key] = 1; save(); if (g.popup) g.popup('购买成功', '#7dff8a'); if (g.sfx && g.sfx.cash) g.sfx.cash(); return true; };
+  // ---------- catalog ----------
+  const OUTFITS = [
+    { name: '原装 · 亨利衫', price: 0 },
+    { name: '夜骑黑武士', price: 1200, img: 'o1' },
+    { name: '街头花臂哥', price: 500, img: 'o2' },
+    { name: '熔岩红骑行服', price: 1200, img: 'o3' },
+    { name: '大哥出街', price: 2800, img: 'o4' }];
+  const CAPS = [
+    { name: '帽子 · 原色', price: 0 },
+    { name: '帽子 · 黑', price: 100, img: 'cap_black' },
+    { name: '帽子 · 藏青', price: 100, img: 'cap_navy' }];
+  const PAINTS = {
+    m4cs: [{ name: '原厂 · 哑光黑', price: 0 },
+      { name: '石墨灰 · 哑光', price: 300, col: 0x3a3d42, rough: 0.68, metal: 0.35, cc: 0.15, ccr: 0.5 },
+      { name: '熔岩红 · 亮面', price: 800, col: 0xb02010, rough: 0.12, metal: 0.25, cc: 1, ccr: 0.08 },
+      { name: '圣马力诺蓝 · 亮面', price: 1800, col: 0x1449a8, rough: 0.18, metal: 0.3, cc: 1, ccr: 0.1 }],
+    wraith: [{ name: '原厂 · 黑', price: 0 },
+      { name: '午夜蓝 · 哑光', price: 300, col: 0x141c30, rough: 0.7, metal: 0.3, cc: 0.1, ccr: 0.5 },
+      { name: '勃艮第酒红 · 亮面', price: 800, col: 0x4d0f16, rough: 0.14, metal: 0.25, cc: 1, ccr: 0.08 },
+      { name: '香槟金 · 亮面', price: 1800, col: 0xb08d4f, rough: 0.22, metal: 0.85, cc: 0.8, ccr: 0.15 }],
+    dawn: [{ name: '原厂色', price: 0 },
+      { name: '象牙白 · 哑光', price: 300, col: 0xd9d4c8, rough: 0.65, metal: 0.1, cc: 0.15, ccr: 0.5 },
+      { name: '深海蓝 · 亮面', price: 800, col: 0x10283e, rough: 0.13, metal: 0.25, cc: 1, ccr: 0.08 },
+      { name: '珊瑚橙 · 亮面', price: 1800, col: 0xc65a28, rough: 0.16, metal: 0.2, cc: 1, ccr: 0.08 }],
+    silvia: [{ name: '原厂 · 痛车涂装', price: 0 },
+      { name: '水泥灰 · 哑光（纯色）', price: 300, col: 0x77787c, rough: 0.7, metal: 0.2, cc: 0.1, ccr: 0.5, off: 1 },
+      { name: '电光紫 · 亮面（纯色）', price: 800, col: 0x5a1f9e, rough: 0.15, metal: 0.3, cc: 1, ccr: 0.08, off: 1 },
+      { name: '樱花粉 · 亮面（纯色）', price: 1800, col: 0xd77fa1, rough: 0.18, metal: 0.15, cc: 1, ccr: 0.08, off: 1 }],
+    bike: [{ name: '原厂色', price: 0 }] }; // bike repaints cut: the shipping bike build has no zoned materials (0 _zw meshes / 0 zCol shaders scene-wide, diag2) — do not sell a no-op.
+  const WHEEL_TINT = { m4cs: 0xd8a84a, wraith: 0xd8a84a, dawn: 0x2a2a2e, silvia: 0x2a2a2e };
+  const WHEEL_DONOR = { m4cs: 'wraith', wraith: 'm4cs', dawn: 'm4cs', silvia: 'm4cs' };
+  const CARS = [['m4cs', '宝马 M4'], ['wraith', '劳斯莱斯曜影'], ['dawn', '劳斯莱斯 Dawn'], ['silvia', 'Silvia 180SX'], ['bike', '电摩 X5']];
+  const ACCS = [{ id: 'shades', name: '墨镜', price: 300 }]; // chain cut after 3 failed placement calibrations (plan fallback); shades only.
+  // ---------- lazy chunk loading ----------
+  let imgPromise = null;
+  function loadChunks(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('shop chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }; step(); }); }
+  function ensureImgs() { if (!imgPromise) imgPromise = loadChunks(['gx/emb/sh_o1.js', 'gx/emb/sh_o2.js', 'gx/emb/sh_o3.js', 'gx/emb/sh_o4.js', 'gx/emb/sh_cap.js']); return imgPromise; }
+  const m54meshes = []; const m54origMap = new Map();
+  function findM54() {
+    const T = THREE_(); if (!T || !window.__g.scene) return;
+    const found = [];
+    window.__g.scene.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.name && o.material.name.indexOf('Festival') >= 0) found.push(o); });
+    for (const m of found) if (!m54meshes.includes(m)) {
+      if (!m.userData._shopClone) { m.material = m.material.clone(); m.userData._shopClone = 1; }
+      if (!m54origMap.has(m)) m54origMap.set(m, m.material.map);
+      m54meshes.push(m);
+    }
+  }
+  const texCache = {};
+  function getTex(key) { // key: outfit img id, or 'cap_black'...
+    if (texCache[key]) return texCache[key];
+    const T = THREE_(); const p = new Promise(res => {
+      const im = new Image();
+      im.onload = () => { const t = new T.Texture(im); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true; res(t); };
+      im.onerror = () => res(null);
+      im.src = 'data:image/webp;base64,' + (window.__SHIMG[key] || '');
+    });
+    texCache[key] = p; return p;
+  }
+  let outfitToken = 0;
+  async function applyOutfit(outfitIdx, capIdx) {
+    const T = THREE_(); if (!T) return;
+    findM54(); if (!m54meshes.length) return;
+    const tok = ++outfitToken;
+    let baseTex = null;
+    if (outfitIdx > 0) { await ensureImgs(); baseTex = await getTex(OUTFITS[outfitIdx].img); if (tok !== outfitToken) return; if (!baseTex) return; }
+    let capTex = null;
+    if (capIdx > 0) { await ensureImgs(); capTex = await getTex(CAPS[capIdx].img); if (tok !== outfitToken) return; }
+    for (const m of m54meshes) {
+      if (outfitIdx === 0 && capIdx === 0) { m.material.map = m54origMap.get(m); m.material.needsUpdate = true; continue; }
+      const base = outfitIdx > 0 ? baseTex.image : (m54origMap.get(m) && m54origMap.get(m).image);
+      if (!base) continue;
+      const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 1024;
+      const cx = cv.getContext('2d'); cx.drawImage(base, 0, 0);
+      if (capTex && capTex.image) cx.drawImage(capTex.image, 0, 0);
+      const t = new T.CanvasTexture(cv); t.colorSpace = T.SRGBColorSpace; t.flipY = false; t.anisotropy = 4; t.needsUpdate = true;
+      if (m.userData._shopTex) m.userData._shopTex.dispose();
+      m.userData._shopTex = t; m.material.map = t; m.material.needsUpdate = true;
+    }
+    applyAcc();
+  }
+  // ---------- accessories (runtime geometry on bones) ----------
+  const accGroups = [];
+  function buildShades(T) {
+    // Wayfarer-style sunglasses v4: the failure mode of v3 was tonal — frame and
+    // lens both near-black merged into one bar. v4 separates them: gunmetal
+    // metallic frame plates (bright caught edges) around dead-matte pure-black
+    // lenses, a real centre gap with a thin bridge, no full-width top bar.
+    const g = new T.Group(); g.name = 'gxshop_shades';
+    const lens = new T.MeshStandardMaterial({ color: 0x000000, metalness: 0.0, roughness: 0.62 });
+    lens.envMapIntensity = 0.04;
+    const frame = new T.MeshStandardMaterial({ color: 0x35383e, metalness: 0.85, roughness: 0.38 });
+    frame.envMapIntensity = 0.9;
+    const rr = (w, h, r) => { const s = new T.Shape(); const x = -w / 2, y = -h / 2;
+      s.moveTo(x + r, y); s.lineTo(x + w - r, y); s.quadraticCurveTo(x + w, y, x + w, y + r);
+      s.lineTo(x + w, y + h - r); s.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      s.lineTo(x + r, y + h); s.quadraticCurveTo(x, y + h, x, y + h - r);
+      s.lineTo(x, y + r); s.quadraticCurveTo(x, y, x + r, y); return s; };
+    const plateGeo = new T.ExtrudeGeometry(rr(0.052, 0.042, 0.013), { depth: 0.005, bevelEnabled: false });
+    const lensGeo = new T.ExtrudeGeometry(rr(0.043, 0.033, 0.010), { depth: 0.004, bevelEnabled: false });
+    const mk = (w, h, d, mat) => new T.Mesh(new T.BoxGeometry(w, h, d), mat);
+    for (const cx of [-0.033, 0.033]) {
+      const plate = new T.Mesh(plateGeo, frame); plate.position.set(cx, 0, 0.008); g.add(plate);
+      const ln = new T.Mesh(lensGeo, lens); ln.position.set(cx, 0, 0.0115); g.add(ln);
+      const hinge = mk(0.007, 0.009, 0.009, frame); hinge.position.set(cx + (cx < 0 ? -0.028 : 0.028), 0.010, 0.010); g.add(hinge);
+      const temple = mk(0.004, 0.005, 0.125, frame); temple.position.set(cx + (cx < 0 ? -0.030 : 0.030), 0.012, -0.052); g.add(temple);
+    }
+    const br = mk(0.013, 0.005, 0.007, frame); br.position.set(0, 0.009, 0.011);
+    g.add(br); g.userData.kind = 'shades'; return g;
+  }
+  function buildChain(T) {
+    const g = new T.Group(); g.name = 'gxshop_chain';
+    const gold = new T.MeshStandardMaterial({ color: 0xd9a441, metalness: 1, roughness: 0.3 });
+    gold.envMapIntensity = 0.9;
+    const tor = new T.Mesh(new T.TorusGeometry(0.095, 0.011, 10, 40, Math.PI * 1.35), gold);
+    tor.rotation.z = Math.PI * 0.825; tor.rotation.x = 0.42;
+    g.add(tor); g.userData.kind = 'chain'; return g;
+  }
+  function modelFwd(mesh) { // world +Z of the model root (game convention: models face +Z)
+    const T = THREE_(); let root = mesh; while (root.parent && root.parent.type !== 'Scene') root = root.parent;
+    return root.getWorldDirection(new T.Vector3());
+  }
+  function placeOnBone(grp, bone, mesh, fwdDist, upDist, tiltX) {
+    const T = THREE_(); const g = window.__g; if (!g || !g.scene) return;
+    g.scene.updateMatrixWorld(true);
+    const bp = new T.Vector3(); bone.getWorldPosition(bp);
+    const fwd = modelFwd(mesh);
+    const target = bp.clone().add(fwd.clone().multiplyScalar(fwdDist)); target.y += upDist;
+    grp.position.copy(bone.worldToLocal(target.clone()));
+    const bq = new T.Quaternion(); bone.getWorldQuaternion(bq);
+    const root = (() => { let r = mesh; while (r.parent && r.parent.type !== 'Scene') r = r.parent; return r; })();
+    const mq = new T.Quaternion(); root.getWorldQuaternion(mq);
+    grp.quaternion.copy(bq.invert().multiply(mq));
+    if (tiltX) grp.rotateX(tiltX);
+    const bs = new T.Vector3(); bone.getWorldScale(bs);
+    const inv = 1 / Math.max(0.2, (Math.abs(bs.x) + Math.abs(bs.y) + Math.abs(bs.z)) / 3);
+    grp.scale.setScalar(inv);
+    window.__GXSHOP_ACCDBG = window.__GXSHOP_ACCDBG || [];
+    window.__GXSHOP_ACCDBG.push({ kind: grp.userData.kind, bone: bone.name, scale: [+bs.x.toFixed(2), +bs.y.toFixed(2), +bs.z.toFixed(2)], inv: +inv.toFixed(2) });
+  }
+  function applyAcc(view) {
+    const T = THREE_(); if (!T) return;
+    const accView = view || S.acc;
+    findM54();
+    const bySkel = new Map();
+    for (const m of m54meshes) if (m.skeleton && !bySkel.has(m.skeleton)) bySkel.set(m.skeleton, m);
+    for (const [sk, mesh] of bySkel) {
+      const head = sk.bones.find(b => b.name === 'Head');
+      const chest = sk.bones.find(b => b.name === 'Spine2') || sk.bones.find(b => b.name === 'Chest') || sk.bones.find(b => b.name === 'Spine1') || sk.bones.find(b => b.name === 'Neck') || head;
+      const want = [['shades', head, 0.108, 0.028, 0]]; // chain removed from sale; never built even if a stale saved state asks for it
+      for (const [kind, bone, fd, ud, tx] of want) {
+        if (!bone) continue;
+        let grp = bone.children.find(c => c.name === 'gxshop_' + kind);
+        const on = !!accView[kind];
+        if (on && !grp) {
+          grp = kind === 'shades' ? buildShades(T) : buildChain(T);
+          grp.traverse(o => { o.frustumCulled = false; });
+          bone.add(grp); placeOnBone(grp, bone, mesh, fd, ud, tx); accGroups.push(grp);
+        }
+        if (grp) grp.visible = on;
+      }
+    }
+  }
+  // ---------- paint application ----------
+  const paintOrig = new Map(); // carId -> Map(mesh -> origMat)
+  const paintClones = new Map(); // carId|idx -> Map(mesh -> cloneMat)
+  function paintMatch(carId, mat) {
+    const n = mat.name || '';
+    if (carId === 'm4cs') return n === 'Material_692' ? 1 : 0;
+    if (carId === 'wraith' || carId === 'dawn') { if (n.indexOf('carpaint_secondary') >= 0) return 2; if (n.indexOf('carpaint') >= 0) return 1; return 0; }
+    if (carId === 'silvia') return (n === 'RPS13.001' || n === 'RPS13_carbon_fiber.002' || (/^RPS13\.\d+$/.test(n) && mat.map)) ? 1 : 0;
+    return 0;
+  }
+  function applyPaint(carId, idx) {
+    const pcx = PCX(); if (!pcx) return false;
+    if (carId === 'bike') return applyBikePaint(idx);
+    const car = pcx.cars[carId]; if (!car || !car.ready || !car.g) return false;
+    if (!paintOrig.has(carId)) paintOrig.set(carId, new Map());
+    const orig = paintOrig.get(carId);
+    const touched = [];
+    car.g.traverse(o => { if (!o.isMesh || !o.material) return;
+      const mats = Array.isArray(o.material) ? o.material : [o.material];
+      let rec = orig.get(o);
+      const slots = [];
+      mats.forEach((m, i) => { const kind = paintMatch(carId, m) || (rec ? rec.kinds[i] : 0) || 0; if (kind) slots.push({ i, kind }); });
+      if (slots.length) { if (!rec) { rec = { mats: o.material, kinds: {} }; slots.forEach(s => { rec.kinds[s.i] = s.kind; }); orig.set(o, rec); } touched.push({ mesh: o, slots }); } });
+    if (idx === 0) { for (const t of touched) t.mesh.material = orig.get(t.mesh).mats; return true; }
+    const key = carId + '|' + idx;
+    if (!paintClones.has(key)) paintClones.set(key, new Map());
+    const clones = paintClones.get(key); const def = PAINTS[carId][idx];
+    for (const t of touched) {
+      if (!clones.has(t.mesh)) {
+        const rec = orig.get(t.mesh);
+        const srcMats = Array.isArray(rec.mats) ? rec.mats : [rec.mats];
+        const out = srcMats.map((m, i) => { const s = t.slots.find(x => x.i === i); if (!s) return m;
+          const c = m.clone();
+          c.map = null; // fleet paint materials carry dark bound textures; colour x texture stays black. Solids only; factory restore brings the texture back.
+          c.vertexColors = false; // Rolls shells bake the factory colour into vertex colours; clones must not multiply by them.
+          const col = new (THREE_().Color)(def.col);
+          if (s.kind === 2) col.multiplyScalar(0.8);
+          c.color.copy(col); c.roughness = def.rough; c.metalness = def.metal;
+          if ('clearcoat' in c) { c.clearcoat = def.cc; c.clearcoatRoughness = def.ccr; }
+          c.needsUpdate = true; return c; });
+        clones.set(t.mesh, Array.isArray(rec.mats) ? out : out[0]);
+      }
+      t.mesh.material = clones.get(t.mesh);
+    }
+    return true;
+  }
+  // bike: wrap every zone-shader material's onBeforeCompile once (found by
+  // shader signature in the scene); shell colour is then driven by our own
+  // persistent uniform objects (no recompiles after the first).
+  let bikeUs = null;
+  function applyBikePaint(idx) {
+    const T = THREE_(); if (!T || !window.__g.scene) return false;
+    if (!bikeUs) {
+      bikeUs = [];
+      window.__g.scene.traverse(o => { if (o.isMesh && o.material && o.geometry && o.geometry.attributes && o.geometry.attributes._zw) {
+        const mats = Array.isArray(o.material) ? o.material : [o.material];
+        for (const mat of mats) {
+          if (!mat || bikeUs.some(h => h.mat === mat)) continue;
+          const holder = { mat, uni: { value: [new T.Color(0xffffff), new T.Color(0x111111), new T.Color(0x888888), new T.Color(0x222222)] }, captured: null, idx: 0 };
+          const orig = mat.onBeforeCompile;
+          mat.onBeforeCompile = (sh, r) => { if (orig) orig(sh, r); if (!holder.captured && sh.uniforms.zCol) holder.captured = sh.uniforms.zCol.value.map(c => c.clone()); sh.uniforms.zCol = holder.uni; };
+          mat.customProgramCacheKey = () => 'gxshop_zone_v1';
+          mat.needsUpdate = true;
+          bikeUs.push(holder);
+        }
+      } });
+      if (!bikeUs.length) { bikeUs = null; return false; }
+    }
+    let any = false;
+    for (const h of bikeUs) {
+      h.idx = idx;
+      if (h.captured) { any = true; const cols = h.captured.map(c => c.clone()); if (idx > 0) cols[0] = new T.Color(PAINTS.bike[idx].col); for (let i = 0; i < 4; i++) h.uni.value[i].copy(cols[i]); }
+    }
+    return true;
+  }
+  // ---------- wheels ----------
+  const wheelState = new Map();
+  const appliedCars = new Set();
+  function wheelGroups(car) {
+    const out = [];
+    for (const piv of (car.wheels || [])) {
+      let grp = null;
+      piv.traverse(o => { if (!grp && o !== piv && (o.name === 'Wheel_FL' || o.name === 'Wheel_FR' || o.name === 'Wheel_RL' || o.name === 'Wheel_RR')) grp = o; });
+      out.push({ piv, grp });
+    }
+    return out;
+  }
+  function radiusOf(grp) { const T = THREE_(); const bb = new T.Box3().setFromObject(grp); const s = bb.getSize(new T.Vector3()); return Math.max(s.y, s.z) / 2; }
+  async function applyWheels(carId, idx) {
+    const pcx = PCX(); if (!pcx || carId === 'bike') return false;
+    const car = pcx.cars[carId]; if (!car || !car.ready) return false;
+    let st = wheelState.get(carId);
+    if (!st) { st = { holders: [], tint: new Map() }; wheelState.set(carId, st); }
+    for (const h of st.holders) if (h.parent) h.parent.remove(h);
+    st.holders = [];
+    for (const [mesh, rec] of st.tint) mesh.material = rec.orig;
+    const wgs = wheelGroups(car);
+    for (const w of wgs) if (w.grp) w.grp.visible = true;
+    if (idx === 0) return true;
+    if (idx === 1) {
+      const T = THREE_(); const tint = WHEEL_TINT[carId];
+      // tire = ring-shaped prim: even its SMALLEST radial extent is large.
+      // rim/spokes start at the hub (rMin ~ 0) even though they reach the lip.
+      const prims = [];
+      for (const w of wgs) { if (!w.grp) continue;
+        const gbb = new T.Box3().setFromObject(w.grp); const gsz = gbb.getSize(new T.Vector3()); const gcen = gbb.getCenter(new T.Vector3());
+        const gax = [gsz.x, gsz.y, gsz.z]; const gw = gax.indexOf(Math.min(gax[0], gax[1], gax[2])); const goth = [0, 1, 2].filter(i => i !== gw);
+        w.grp.traverse(o => { if (!o.isMesh || !o.material || !o.geometry) return;
+          const geo = o.geometry, posA = geo.attributes.position, idxA = geo.index; if (!posA) return;
+          o.updateWorldMatrix(true, false);
+          const radialMM = (start, count) => { let mn = Infinity, mx = 0; const end = Math.min(start + count, idxA ? idxA.count : posA.count); const v = new T.Vector3(); for (let i = start; i < end; i++) { const vi = idxA ? idxA.getX(i) : i; v.fromBufferAttribute(posA, vi).applyMatrix4(o.matrixWorld); const a = v.getComponent(goth[0]) - gcen.getComponent(goth[0]); const b = v.getComponent(goth[1]) - gcen.getComponent(goth[1]); const r = Math.hypot(a, b); if (r < mn) mn = r; if (r > mx) mx = r; } return { mn, mx }; };
+          if (geo.groups && geo.groups.length > 1 && Array.isArray(o.material)) geo.groups.forEach(gr => { const mm = radialMM(gr.start, gr.count); prims.push({ mesh: o, matIndex: gr.materialIndex, rMin: mm.mn, rMax: mm.mx }); });
+          else { const mm = radialMM(0, idxA ? idxA.count : posA.count); prims.push({ mesh: o, matIndex: 0, rMin: mm.mn, rMax: mm.mx }); } }); }
+      const maxR = Math.max(...prims.map(p => p.rMax), 0.001);
+      const byMesh = new Map();
+      for (const p of prims) { if (!byMesh.has(p.mesh)) byMesh.set(p.mesh, []); byMesh.get(p.mesh).push(p); }
+      for (const [mesh, ps] of byMesh) {
+        const wasArr = Array.isArray(mesh.material); const mats = wasArr ? mesh.material : [mesh.material];
+        const nm = mats.map((m, mi) => { const pr = ps.find(x => x.matIndex === mi); const isTire = pr && pr.rMin >= 0.5 * maxR; if (isTire) return m;
+          const cl = m.clone(); cl.color = new T.Color(tint); cl.metalness = 0.9; cl.roughness = 0.3; cl.needsUpdate = true; return cl; });
+        if (!st.tint.has(mesh)) st.tint.set(mesh, { orig: mesh.material });
+        mesh.material = wasArr ? nm : nm[0];
+      }
+      return true;
+    }
+    const donorId = WHEEL_DONOR[carId]; const def = pcx.DEFS.find(d => d.id === donorId); if (!def) return false;
+    const dcar = await pcx.ensureCar(def); if (!dcar || !dcar.ready) return false;
+    const dwgs = wheelGroups(dcar); const T = THREE_();
+    for (let i = 0; i < Math.min(wgs.length, dwgs.length); i++) {
+      const piv = wgs[i].piv, grp = wgs[i].grp, dgrp = dwgs[i].grp;
+      if (!piv || !grp || !dgrp) continue;
+      const tR = radiusOf(grp), dR = radiusOf(dgrp); if (!tR || !dR) continue;
+      const clone = dgrp.clone(true); clone.traverse(o => { o.visible = true; });
+      const holder = new T.Group(); holder.name = 'gxshop_wheel'; holder.add(clone);
+      holder.scale.setScalar(tR / dR); piv.add(holder);
+      piv.updateMatrixWorld(true);
+      const bb = new T.Box3().setFromObject(holder); const cen = bb.getCenter(new T.Vector3());
+      holder.position.sub(piv.worldToLocal(cen.clone()));
+      grp.visible = false; st.holders.push(holder);
+    }
+    return true;
+  }
+  // ---------- panel UI ----------
+  const CSS = '#gxshop{position:fixed;inset:0;z-index:4000;display:none;align-items:center;justify-content:center;background:rgba(10,12,16,.45);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}'
+    + '#gxshop .sh-card{width:min(94vw,430px);max-height:92vh;overflow-y:auto;border-radius:20px;padding:16px 16px 12px;background:rgba(26,28,33,.78);backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);border:1px solid rgba(255,255,255,.16);color:#F2F2F7;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 18px 50px rgba(0,0,0,.5)}'
+    + '#gxshop h2{margin:2px 0 2px;font-size:19px} #gxshop .sh-bal{color:#FFD60A;font-size:14px}'
+    + '#gxshop .sh-tabs{display:flex;gap:6px;margin:12px 0 8px;background:rgba(255,255,255,.08);border-radius:11px;padding:3px}'
+    + '#gxshop .sh-tabs button{flex:1;border:0;border-radius:8px;padding:7px 0;background:transparent;color:#C9CDD3;font-size:14px}'
+    + '#gxshop .sh-tabs button.on{background:#0A84FF;color:#fff;font-weight:600}'
+    + '#gxshop .sh-cars{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px}'
+    + '#gxshop .sh-cars button{border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.05);color:#E8EAED;border-radius:999px;padding:5px 10px;font-size:12.5px}'
+    + '#gxshop .sh-cars button.on{border-color:#0A84FF;color:#fff;background:rgba(10,132,255,.25)}'
+    + '#gxshop .sh-grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:6px 0}'
+    + '#gxshop .sh-item{border:1.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);border-radius:14px;padding:10px;text-align:left;color:#F2F2F7;min-height:64px}'
+    + '#gxshop .sh-item.sel{border-color:#0A84FF;background:rgba(10,132,255,.16)}'
+    + '#gxshop .sh-item .nm{font-size:14px;font-weight:600;line-height:1.3}'
+    + '#gxshop .sh-item .pr{font-size:12.5px;color:#FFD60A;margin-top:4px}'
+    + '#gxshop .sh-item .own{color:#7dff8a} #gxshop .sh-item .cur{color:#6ec3ff}'
+    + '#gxshop .sh-sw{display:inline-block;width:14px;height:14px;border-radius:50%;margin-right:6px;vertical-align:-2px;border:1px solid rgba(255,255,255,.35)}'
+    + '#gxshop .sh-foot{display:flex;gap:8px;align-items:center;margin-top:10px}'
+    + '#gxshop .sh-buy{flex:1;border:0;border-radius:12px;padding:11px 0;background:#0A84FF;color:#fff;font-size:15px;font-weight:600}'
+    + '#gxshop .sh-buy:disabled{background:rgba(255,255,255,.14);color:#9aa0a6}'
+    + '#gxshop .sh-close{border:1px solid rgba(255,255,255,.2);background:transparent;color:#E8EAED;border-radius:12px;padding:11px 16px;font-size:15px}'
+    + '#gxshop .sh-note{font-size:12px;color:#A5ADB4;margin-top:8px;line-height:1.5}';
+  let panel = null, pv = null, tab = 'outfit', pvCar = 'm4cs';
+  function hexCss(h) { return '#' + h.toString(16).padStart(6, '0'); }
+  function buildPanel() {
+    const st = document.createElement('style'); st.textContent = CSS; document.head.appendChild(st);
+    panel = document.createElement('div'); panel.id = 'gxshop';
+    panel.innerHTML = '<div class="sh-card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h2>🛠️ 换装 · 改装店</h2><span class="sh-bal"></span></div>'
+      + '<div class="sh-tabs"></div><div class="sh-cars"></div><div class="sh-grid"></div>'
+      + '<div class="sh-foot"><button class="sh-buy"></button><button class="sh-close">完成</button></div>'
+      + '<div class="sh-note"></div></div>';
+    document.body.appendChild(panel);
+    panel.querySelector('.sh-close').onclick = closePanel;
+    panel.querySelector('.sh-buy').onclick = onBuy;
+  }
+  function curCarId() { const pcx = PCX(); if (!pcx) return 'bike'; const c = pcx.cur; return (c && c.pcId) || 'bike'; }
+  function openPanel() {
+    if (!panel) buildPanel();
+    pv = JSON.parse(JSON.stringify(S)); pvCar = curCarId(); if (!PAINTS[pvCar]) pvCar = 'm4cs'; buyCtx = null;
+    const menu = document.getElementById('menu'); if (menu) menu.style.display = 'none';
+    panel.style.display = 'flex'; renderPanel();
+  }
+  function closePanel() {
+    panel.style.display = 'none';
+    const menu = document.getElementById('menu'); if (menu) menu.style.display = '';
+    pv = null; applyAll(S); // revert any unbought previews
+  }
+  function selOf(kind) { // current preview selection for a category
+    if (kind === 'outfit') return pv.outfit;
+    if (kind === 'cap') return pv.cap;
+    if (kind === 'paint') return pv.paint[pvCar] || 0;
+    if (kind === 'wheels') return pv.wheels[pvCar] || 0;
+    return 0;
+  }
+  function applyPv(kind) {
+    if (kind === 'outfit' || kind === 'cap') applyOutfit(pv.outfit, pv.cap);
+    else if (kind === 'paint') { if (pvCar === 'bike') applyBikePaint(pv.paint.bike || 0); else applyPaint(pvCar, pv.paint[pvCar] || 0); }
+    else if (kind === 'wheels') applyWheels(pvCar, pv.wheels[pvCar] || 0);
+    else if (kind === 'acc') applyAcc(pv.acc);
+  }
+  function keyOf(kind, idx) {
+    if (kind === 'outfit') return 'o' + idx;
+    if (kind === 'cap') return 'c' + idx;
+    if (kind === 'paint') return 'p_' + pvCar + '_' + idx;
+    if (kind === 'wheels') return 'w_' + pvCar + '_' + idx;
+    return '';
+  }
+  function itemsOf(kind) {
+    if (kind === 'outfit') return OUTFITS;
+    if (kind === 'cap') return CAPS;
+    if (kind === 'paint') return PAINTS[pvCar];
+    if (kind === 'wheels') return [{ name: '原厂轮毂', price: 0 }, { name: '改色款', price: 200 }, { name: '移植款', price: 600 }];
+    return [];
+  }
+  let buyCtx = null;
+  function renderPanel() {
+    panel.querySelector('.sh-bal').textContent = '余额 ' + fmt(cash());
+    const tabs = panel.querySelector('.sh-tabs'); tabs.innerHTML = '';
+    [['outfit', '服装'], ['paint', '车漆'], ['wheels', '轮毂'], ['acc', '配件']].forEach(([k, nm]) => { const b = document.createElement('button'); b.textContent = nm; if (tab === k) b.className = 'on'; b.onclick = () => { tab = k; buyCtx = null; renderPanel(); }; tabs.appendChild(b); });
+    const cars = panel.querySelector('.sh-cars'); cars.innerHTML = '';
+    if (tab === 'paint' || tab === 'wheels') { CARS.forEach(([id, nm]) => { const b = document.createElement('button'); b.textContent = nm; if (pvCar === id) b.className = 'on'; b.onclick = () => { pvCar = id; buyCtx = null; renderPanel(); }; cars.appendChild(b); }); }
+    const grid = panel.querySelector('.sh-grid'); grid.innerHTML = '';
+    const note = panel.querySelector('.sh-note');
+    if (tab === 'acc') {
+      note.textContent = '配件会戴在司机身上：走路、跑步、骑车都跟着。';
+      ACCS.forEach(a => { const on = !!pv.acc[a.id]; const ownIt = owned('a_' + a.id);
+        const b = document.createElement('button'); b.className = 'sh-item' + (on ? ' sel' : '');
+        b.innerHTML = '<div class="nm">' + a.name + '</div><div class="pr">' + (ownIt ? '<span class="own">已拥有</span>' : fmt(a.price)) + (on ? ' <span class="cur">已佩戴</span>' : '') + '</div>';
+        b.onclick = () => { pv.acc[a.id] = pv.acc[a.id] ? 0 : 1; if (pv.acc[a.id] && ownIt) { S.acc[a.id] = 1; save(); } if (!pv.acc[a.id] && ownIt) { S.acc[a.id] = 0; save(); } if (pv.acc[a.id] && !ownIt) buyCtx = { kind: 'acc', id: a.id, price: a.price, name: a.name }; applyAcc(pv.acc); renderPanel(); };
+        grid.appendChild(b); });
+    } else {
+      const items = itemsOf(tab); const sel = selOf(tab);
+      note.textContent = tab === 'outfit' ? '点卡片立即试穿；没买的关店后会换回。帽子配色在服装页下方。' : (tab === 'paint' ? (pvCar === 'dawn' ? 'Dawn 的软顶篷布不染色，只染车身。' : '点卡片立即预览；选中别的车时先保存，召唤该车即生效。') : '移植款用的是车队里其他车的真轮毂，装上即是真 3D。');
+      items.forEach((it, idx) => { const key = keyOf(tab, idx); const ownIt = it.price === 0 || owned(key);
+        const b = document.createElement('button'); b.className = 'sh-item' + (sel === idx ? ' sel' : '');
+        const sw = it.col !== undefined ? '<span class="sh-sw" style="background:' + hexCss(it.col) + '"></span>' : '';
+        b.innerHTML = '<div class="nm">' + sw + it.name + '</div><div class="pr">' + (ownIt ? '<span class="own">已拥有</span>' : fmt(it.price)) + (sel === idx ? ' <span class="cur">使用中</span>' : '') + '</div>';
+        b.onclick = () => { setPv(tab, idx); if (ownIt) { commitPv(tab, idx); } else buyCtx = { kind: tab, idx, price: it.price, name: it.name, key }; applyPv(tab); renderPanel(); };
+        grid.appendChild(b); });
+      if (tab === 'outfit') { // cap row
+        CAPS.forEach((it, idx) => { const key = 'c' + idx; const ownIt = it.price === 0 || owned(key);
+          const b = document.createElement('button'); b.className = 'sh-item' + (pv.cap === idx ? ' sel' : '');
+          b.innerHTML = '<div class="nm">' + it.name + '</div><div class="pr">' + (ownIt ? '<span class="own">已拥有</span>' : fmt(it.price)) + (pv.cap === idx ? ' <span class="cur">使用中</span>' : '') + '</div>';
+          b.onclick = () => { pv.cap = idx; if (ownIt) { S.cap = idx; save(); } else buyCtx = { kind: 'cap', idx, price: it.price, name: it.name, key }; applyOutfit(pv.outfit, pv.cap); renderPanel(); };
+          grid.appendChild(b); });
+      }
+    }
+    const buyBtn = panel.querySelector('.sh-buy');
+    if (buyCtx) { const lack = cash() < buyCtx.price; buyBtn.disabled = lack; buyBtn.textContent = lack ? ('余额不足，还差 ' + fmt(buyCtx.price - cash())) : ('购买并装备 · ' + buyCtx.name + ' ' + fmt(buyCtx.price)); buyBtn.style.display = ''; }
+    else { buyBtn.style.display = 'none'; }
+  }
+  function setPv(kind, idx) { if (kind === 'outfit') pv.outfit = idx; else if (kind === 'paint') pv.paint[pvCar] = idx; else if (kind === 'wheels') pv.wheels[pvCar] = idx; }
+  function commitPv(kind, idx) { if (kind === 'outfit') S.outfit = idx; else if (kind === 'paint') S.paint[pvCar] = idx; else if (kind === 'wheels') S.wheels[pvCar] = idx; save(); }
+  function onBuy() {
+    if (!buyCtx) return;
+    if (buyCtx.kind === 'acc') { if (buy('a_' + buyCtx.id, buyCtx.price)) { S.acc[buyCtx.id] = 1; pv.acc[buyCtx.id] = 1; save(); applyAcc(pv.acc); } }
+    else if (buyCtx.kind === 'cap') { if (buy(buyCtx.key, buyCtx.price)) { S.cap = buyCtx.idx; save(); } }
+    else if (buy(buyCtx.key, buyCtx.price)) commitPv(buyCtx.kind, buyCtx.idx);
+    buyCtx = null; renderPanel();
+  }
+  function applyAll(st) {
+    applyOutfit(st.outfit, st.cap); applyAcc(st.acc);
+    for (const id of Object.keys(PAINTS)) { const idx = st.paint[id] || 0; if (id === 'bike') applyBikePaint(idx); else if (idx) applyPaint(id, idx); }
+    for (const id of Object.keys(WHEEL_DONOR)) { const idx = st.wheels[id] || 0; if (idx) applyWheels(id, idx); }
+  }
+  // ---------- settings entry + boot poller ----------
+  function insertEntry() {
+    const card = document.querySelector('#menu .card'); const close = document.getElementById('mClose');
+    if (!card || !close || document.getElementById('gxshopEntry')) return;
+    const h = document.createElement('h3'); h.textContent = '换装 · 改装'; card.insertBefore(h, close);
+    const row = document.createElement('div'); row.className = 'row';
+    const b = document.createElement('button'); b.id = 'gxshopEntry'; b.textContent = '🛠️ 打开改装店';
+    b.style.cssText = 'background:rgba(10,132,255,.16);border-color:rgba(10,132,255,.55);color:#cfe8ff';
+    b.onclick = () => openPanel();
+    const lab = document.createElement('label'); lab.textContent = '服装 / 车漆 / 轮毂 / 配件'; lab.style.cssText = 'flex:1;text-align:right';
+    row.appendChild(b); row.appendChild(lab); card.insertBefore(row, close);
+  }
+  let bootApplied = false;
+  function poll() {
+    insertEntry();
+    const pcx = PCX();
+    if (pcx) for (const id of Object.keys(pcx.cars)) { const c = pcx.cars[id]; if (c && c.ready && !appliedCars.has(id)) { appliedCars.add(id); const pi = S.paint[id] || 0; if (pi) applyPaint(id, pi); const wi = S.wheels[id] || 0; if (wi) applyWheels(id, wi); } }
+    if (!bootApplied) { findM54(); if (m54meshes.length) { bootApplied = true; applyAll(S); } }
+    if (bikeUs && bikeUs.some(h => !h.captured)) applyBikePaint(S.paint.bike || 0);
+  }
+  setInterval(poll, 2500); setTimeout(poll, 800);
+  window.__GXSHOP_API = { state: () => S, applyAll, applyOutfit, applyPaint, applyWheels, applyAcc, openPanel, closePanel, catalog: { OUTFITS, CAPS, PAINTS, ACCS } };
+})();
+/* ================= GXSHOP END ================= */
+
 if (window.__g) window.__g.dbgY = () => { let a = 1e9, b = -1e9; P.forEach(p => { a = Math.min(a, p.y); b = Math.max(b, p.y); }); return [a, b, water && water.position.y, water && water.material.transparent, camera.near, camera.far]; };
 </script>
 </body></html>
