@@ -3485,7 +3485,10 @@ function driftFx(dt) {
 // (his own Idle/Walk/Run/Dance clips, renamed onto canonical bone keys + played raw).
 const STR_B64 = window.__MFB.join('');
 const STR_ON = true;
-function parseEmbeddedGLB(b64) { const bin = atob(b64), buf = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) buf[i] = bin.charCodeAt(i); return new Promise((ok, no) => new GLTFLoader().parse(buf.buffer, '', g => ok(g), e => no(e))); }
+function parseEmbeddedGLB(b64) { // STARTFIX: the base64 byte-fill is sliced (2M chars per macrotask) -- one 23 MB lazy-car GLB used to freeze the main thread for the whole fill loop, mid-summon
+  return (async () => { const bin = atob(b64), buf = new Uint8Array(bin.length); const CH = 1 << 21;
+    for (let i = 0; i < bin.length; i += CH) { const end = Math.min(bin.length, i + CH); for (let j = i; j < end; j++) buf[j] = bin.charCodeAt(j); if (end < bin.length) await new Promise(r => setTimeout(r, 0)); }
+    return new Promise((ok, no) => new GLTFLoader().parse(buf.buffer, '', g => ok(g), e => no(e))); })(); }
 // MPFB-rig bone aliases: the M54's MakeHuman/MPFB skeleton (pelvis, spine_01, upperarm_l ...) is
 // renamed onto the canonical Mixamo-style keys the rider IK and the FOOT code were written against
 // (Hips, LeftArm, LeftFoot ...). Only bones the game addresses are aliased; twist / facial / extra
@@ -4410,7 +4413,26 @@ window.__BG = BG;
 
 // ---------------- loop ----------------
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight); });
-loadMgr.onLoad = () => { const l = document.getElementById('loading'); if (l) { l.style.opacity = 0; setTimeout(() => l.remove(), 800); } window.__ready = true; };
+// STARTFIX: the start gate now holds the loading overlay until the WARM
+// bill is PAID IN FULL. CLUBFIX paid it in post-spawn frame slices, so the
+// bill landed in the first minute of play (user phone verdict 2026-12-05:
+// the opening minute was the laggiest of all). Release = assets done &&
+// WARM done && boot-car uploads paid; a 75 s hard cap keeps the overlay
+// from ever trapping a player (any remainder falls back to the old
+// in-game slicing). While the gate is held, GXCLUB forces the sync payoff
+// path at a 120 ms frame budget (see stepWarm / GXCLUB.frame).
+window.__bootGate = true;
+let __assetsDone = false, __bootReleased = false, __capT0 = 0;
+function __releaseBoot() { if (__bootReleased) return; __bootReleased = true; window.__bootGate = false; const l = document.getElementById('loading'); if (l) { l.style.opacity = 0; setTimeout(() => l.remove(), 800); } window.__ready = true; }
+loadMgr.onLoad = () => { __assetsDone = true; };
+setInterval(() => { if (__bootReleased) return;
+  const C = window.GXCLUBX, w = C && C.res ? C.res.warm2 : null;
+  const warmDone = !!(w && w.state === 'done');
+  const upOk = window.__pcxUploadDone !== false;
+  if (__assetsDone && !__capT0) __capT0 = performance.now(); // the anti-trap cap runs from ASSETS-done (the payoff cannot start earlier), never from navigation -- a slow network alone must not spend it
+  if ((__assetsDone && warmDone && upOk) || (__capT0 && performance.now() - __capT0 > 75000)) { __releaseBoot(); return; }
+  if (__assetsDone && w) { const pc = document.getElementById('lpct'), lb = document.getElementById('lbar'); const f = w.total ? Math.min(1, w.done / w.total) : 0; if (pc) pc.textContent = '正在准备画面 ' + Math.round(100 * f) + '%'; if (lb) lb.style.width = (90 + 10 * f).toFixed(0) + '%'; }
+}, 120);
 if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoad(); }, 100);
 let running = !CFG.paused;
 let _shF = 0;
@@ -4426,7 +4448,7 @@ function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; _shF++; cons
 // Hot path per frame is O(1): one ring-buffer write + integer reads after
 // render(). Median/p95 are computed only on the 2 Hz HUD tick over a
 // preallocated copy. When OFF, frame() pays one boolean test only.
-const PFVER = 'fix1147CF';
+const PFVER = 'fix1148SF';
 let _pfOn = false; try { _pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
 const _pfBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0;
 let _pfEl = null; const _pfSort = new Float32Array(600);
@@ -5282,6 +5304,7 @@ if (GXW && GX && GX.open) FOOT = (function () {
   }
   const ready = new Promise(r => { const w = () => window.__ready ? r() : setTimeout(w, 300); w(); }).then(() => loadPL()).then(g => {
     prepSk(g.scene, true); PL = rig(g.scene, g.__clips || tevyClips(g)); PL.g = new THREE.Group(); PL.g.add(g.scene); PL.g.visible = false; scene.add(PL.g); PL.anim('idle', 0); if (g.__str) { PL.cadW = STR_CAD_W; PL.cadR = STR_CAD_R; PL.capW = 1.6; PL.capR = 1.6; PL.noFix = true; PL.noLock = true; PL.eyeH = 1.666; PL.plFix = true; } F.ready = true;
+    if (window.GXCLUBX && window.GXCLUBX.warmRoot) window.GXCLUBX.warmRoot(PL.g); // STARTFIX: the player model loads after the start gate by design, so it missed the boot WARM set -- pay its materials here, before the first dismount
     // pedestrians load after the player (they are not needed to get off the bike)
     Promise.all(PEDS_SLUGS.map(s => GXA.get(s, 1).then(g2 => { prepSk(g2.scene, !mob); PEDT.push({ scene: g2.scene, clips: tevyClips(g2), slug: s }); }).catch(() => null))).then(initPeds);
   }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); });
@@ -6040,22 +6063,25 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   const WARM = { state: 'idle', queue: [], total: 0, doneN: 0, errs: [], warmErr: '', built: false, asyncOK: null, asyncFlight: null, probeT0: 0, probePass: false, probeForced: false, probeMs: -1, veilSince: 0, veilForced: false, progBefore: -1, progAfter: -1, matMeshes: 0, matUnique: 0, lightSig: '', fp: '', fpT: 0,
     // CLUBFIX: one-shot payoff state. baseCounts = pure-LIVE light census at build time (no gated overrides); entries = the scene-wide (material, geometry-signature) set; the queue crosses entries x WARM_SIGS. Terminal state 'done' is LOCKED -- the fingerprint patrol is deleted (CF-B: the patrol itself was the re-warm machine).
     baseCounts: null, entries: [], armT0: 0, payT0: 0, payMs: -1, progTotal: -1, bootProbeDone: false, probeStage: 0, probeFrames: 0, cut: [] };
-  // CLUBFIX signature set (count vectors, deltas over the LIVE baseline):
-  // club +9P/+1S (construction count verified in code: mkPoint x9 -- fillL/
-  // fillR/rimL/rimR/hallKey/lA/lB/barAmb/arcAmb -- + mkSpot x1 keySpot; the
-  // consult's +8P was a miscount, the census is authoritative), pool +3P
-  // (l1/l2/l3), car (PCX real lamps) +1P/+2S, proj (M4 _proj) +1S -- none of
-  // them cast shadows. S = {venue} x {car} x {proj}, proj only with a venue:
-  // 10 signatures, in WARM ORDER: the six venue x car signatures and
-  // club x proj x car=1 are the floor; the three trimmable ones come last in
-  // reverse cut order (cut order: pool/proj/car0, club/proj/car0, pool/proj/car1).
-  const WARM_SIGS = [
-    { venue: 'none', car: 0, proj: 0 }, { venue: 'none', car: 1, proj: 0 },
-    { venue: 'club', car: 0, proj: 0 }, { venue: 'club', car: 1, proj: 0 },
-    { venue: 'pool', car: 0, proj: 0 }, { venue: 'pool', car: 1, proj: 0 },
-    { venue: 'club', car: 1, proj: 1 }, { venue: 'pool', car: 1, proj: 1 },
-    { venue: 'club', car: 0, proj: 1 }, { venue: 'pool', car: 0, proj: 1 } ];
-  const WARM_TRIM_FROM = 7; // queue signature indexes >= 7 are trimmable
+  // STARTFIX (consults SF-A / SF-B + critic SF #3, adjudicated): the
+  // signature set is the full REACHABLE closure of light-count deltas
+  // over the LIVE baseline, enumerated directly as (dp, ds) pairs:
+  //   driving a car:   dp+1 (its tail point), ds+2 (its headlight spots)
+  //   M4 beam show while driving (welcome / in-car inspect): ds+1 more
+  //   on-foot inspect: EVERY ready car in INSP.cars lights its spots
+  //                    (ds+2 per car; the fleet is 4 cars, so up to +8)
+  //                    and the M4 -- always ready, always in the set --
+  //                    loops its beam show, ds+1 on top: inspect deltas
+  //                    are ds in {2..9}, dp+0.
+  // CLUBFIX's 10 missed the street beam-show vector {dp1, ds3}: the M4
+  // welcome show lit _proj on the street and force-compiled every lit
+  // material in view (the user's 'summon M4 freezes for seconds').
+  // Order is payoff priority: street driving, venue driving, then the
+  // inspect variants; the start gate pays the queue in this order
+  // before releasing (75 s cap; any tail falls back to in-game slices).
+  const WARM_SIGS = [];
+  for (const v of ['none', 'club', 'pool']) WARM_SIGS.push({ venue: v, dp: 0, ds: 0 }, { venue: v, dp: 1, ds: 2 }, { venue: v, dp: 1, ds: 3 });
+  for (const v of ['none', 'club', 'pool']) for (let k = 1; k <= 4; k++) { WARM_SIGS.push({ venue: v, dp: 0, ds: 2 * k }); WARM_SIGS.push({ venue: v, dp: 0, ds: 2 * k + 1 }); }
   function lightCensusLive() {
     // Pure LIVE census: a light counts iff it and every ancestor are
     // visible RIGHT NOW. No club/pool/gated overrides -- this is the boot
@@ -6072,8 +6098,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     const add = (k, n) => { c[k] = (c[k] || 0) + n; };
     if (sig.venue === 'club') { add('point', 9); add('spot', 1); }
     else if (sig.venue === 'pool') { add('point', 3); }
-    if (sig.car) { add('point', 1); add('spot', 2); }
-    if (sig.proj) { add('spot', 1); }
+    add('point', sig.dp); add('spot', sig.ds); // STARTFIX: car/projector deltas are explicit (dp, ds) counts -- see the closure table at WARM_SIGS
     return c;
   }
   const warmRT = new THREE.WebGLRenderTarget(1, 1);
@@ -6114,12 +6139,12 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   }
   let sigScene = null, sigSceneIdx = -1;
   function ensureSigScene(si) { if (sigSceneIdx === si && sigScene) return; sigSceneIdx = si; sigScene = makeSigScene(sigCounts(WARM_SIGS[si])); cmpScene = sigScene; batchScene = sigScene; }
-  function buildWarmSet() {
+  function collectEntries(root) { // STARTFIX: the (material, geometry-signature) census, shared by the boot build (whole scene) and warmRoot (one late-built root). The traversal is buildWarmSet's original eat closure lifted VERBATIM -- every field (object kind incl. points/line/sprite, attribute item sizes, morph counts/relative, skeleton, instanceColor) is a three.js program-cache-key input; approximating any of them under-warms (critic SF #1/#2)
     // One warm entry per (material, geometry signature): the signature
     // carries every geometry-side input of the program cache key (attribute
     // set + item sizes, morph counts, skinning, instancing, object kind).
     const byKey = new Map(); let meshN = 0;
-    const eat = root => root.traverse(o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; meshN++;
+    root.traverse(o => { if (!(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return; meshN++;
       const ms = Array.isArray(o.material) ? o.material : (o.material ? [o.material] : []);
       for (const m of ms) { if (!m) continue; const g = o.geometry; const attrs = {}; const morph = { p: 0, n: 0, c: 0, rel: false };
         if (g) { for (const nm of Object.keys(g.attributes || {})) attrs[nm] = g.attributes[nm].itemSize;
@@ -6129,19 +6154,23 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
         const key = m.uuid + '|' + sig;
         if (!byKey.has(key)) byKey.set(key, { mat: m, kind, attrs, morph, skeleton: o.isSkinnedMesh ? o.skeleton : null, sig, hasIC: !!o.instanceColor });
         else if (kind === 'skin' && !byKey.get(key).skeleton) byKey.get(key).skeleton = o.skeleton; } });
+    return { entries: [...byKey.values()], meshN };
+  }
+  function buildWarmSet() {
     // CLUBFIX: the set is the WHOLE scene's (material, geometry-signature)
     // pairs -- program variants are per material instance, and city
     // materials are shared scene-wide, so warming them once under a venue
     // signature covers every building that uses them (CF-A section 2). The
     // club/pool interiors are scene children (pool via its inner group,
     // loaded at boot), so they are eaten by the same traversal.
-    eat(scene);
-    WARM.entries = [...byKey.values()];
+    const got = collectEntries(scene);
+    WARM.entries = got.entries;
     WARM.baseCounts = lightCensusLive();
     WARM.queue = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of WARM.entries) WARM.queue.push({ e, s: si });
-    WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = meshN;
+    WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = got.meshN;
     const uniq = new Set(); for (const e of WARM.entries) uniq.add(e.mat.uuid); WARM.matUnique = uniq.size;
     WARM.lightSig = warmFingerprint(); WARM.fp = WARM.lightSig; WARM.built = true; WARM.payT0 = performance.now();
+    WARM.cut = []; // STARTFIX: WARM_SIGS enumerates the reachable closure directly (delta table at its definition) -- nothing is billed-then-cut this round
   }
   function dummyGeo(e) {
     if (dummyGeoCache.has(e.sig)) return dummyGeoCache.get(e.sig);
@@ -6175,6 +6204,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     try { renderer.compile(sigScene, warmCam); renderer.render(sigScene, warmCam); }   // compile AND draw once: some mobile GPUs still owe pipeline setup at first draw
     finally { renderer.setRenderTarget(null); sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
   }
+
   function warmOneSafe(it) { try { warmOne(it); } catch (err) { WARM.errs.push(((it.e.mat && (it.e.mat.name || it.e.mat.type)) || '?') + ': ' + String((err && err.message) || err).slice(0, 80)); } WARM.doneN++; }
   // CLUBFIX batching: up to 24 dummies of ONE signature share a single
   // compile+render -- the per-pair scene walk was the old code's real cost;
@@ -6197,18 +6227,40 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
     WARM.doneN += F.batch.length;
   }
-  function trimNeeded() { const np = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; return np > 650 || (WARM.payT0 && performance.now() - WARM.payT0 > 90000); }
-  function applyTrim() { for (const cs of [9, 8, 7]) if (WARM.queue.some(it => it.s === cs)) WARM.cut.push(cs); WARM.queue = WARM.queue.filter(it => it.s < WARM_TRIM_FROM); } // cut order: pool/proj/car0 (sig 9), club/proj/car0 (sig 8), pool/proj/car1 (sig 7)
   function startBootProbe() { WARM.state = 'bootprobe'; WARM.probeStage = 0; WARM.probeFrames = 0; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; }
+  function warmBatchLocal(batch) { // warmBatchSync without the global doneN accounting (CARWARM must not corrupt the boot payoff fraction)
+    ensureSigScene(batch[0].s); const dummies = [];
+    try { for (const it of batch) { const d = makeDummy(it.e); sigScene.add(d); dummies.push(d); }
+      renderer.setRenderTarget(warmRT);
+      try { renderer.compile(sigScene, warmCam); renderer.render(sigScene, warmCam); } finally { renderer.setRenderTarget(null); }
+      for (const d of dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } return batch.length; }
+    catch (err) { for (const d of dummies) { try { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } catch (e) {} } let n = 0; for (const it of batch) { try { warmOne(it); } catch (e) {} n++; } return n; } }
+  function payUploads(root) { // STARTFIX: one real render of a shared-asset clone at the origin under the LIVE light census -- pays the root's texture/geometry uploads and shadow-depth variants, which dummy-geometry warming cannot reach
+    try { const cl = root.clone(true); cl.position.set(0, 0, 0); cl.rotation.set(0, 0, 0); cl.scale.set(1, 1, 1);
+      cl.traverse(o => { o.visible = true; o.frustumCulled = false; if (o.isMesh) o.castShadow = true; });
+      const s = makeSigScene(lightCensusLive()); s.add(cl);
+      renderer.setRenderTarget(warmRT); try { renderer.render(s, warmCam); } finally { renderer.setRenderTarget(null); }
+      s.remove(cl); return true; } catch (e) { return false; } }
+  async function warmRoot(root, onP) { // STARTFIX CARWARM: pay one late-built root's (material, geometry) entries under EVERY WARM signature, then its uploads -- sliced behind the caller's progress card. Used by PCX ensureCar for the lazy fleet and by FOOT for the player model; the boot-built M4 is eaten by the main set instead.
+    if (WARM.state !== 'done' || !WARM.baseCounts || !root) return false;
+    try {
+      const got = collectEntries(root); if (!got.entries.length) return false;
+      const q = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of got.entries) q.push({ e, s: si });
+      const tot = q.length; let done = 0;
+      while (q.length) { const t0 = performance.now();
+        while (q.length && performance.now() - t0 < 40) { const s0 = q[0].s; const batch = []; while (q.length && batch.length < WARM_BATCH && q[0].s === s0) batch.push(q.shift()); done += warmBatchLocal(batch); }
+        if (onP) onP(done / tot);
+        if (q.length) await new Promise(r => requestAnimationFrame(r)); }
+      payUploads(root);
+      return true;
+    } catch (e) { return false; } } // critic SF #6: a CARWARM failure must never wedge the summon card -- degrade to the old first-frames compile instead
   function stepWarm(budgetMs) {
     const F = WARM.asyncFlight;
     if (F) { if (F.settled) { WARM.asyncFlight = null; if (F.failed) { WARM.asyncOK = false; for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const it of F.batch) warmOneSafe(it); } else { WARM.asyncOK = true; finishFlight(F); } }
       else if (performance.now() > F.deadline) { WARM.asyncOK = false; WARM.asyncFlight = null; for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const it of F.batch) warmOneSafe(it); }
       else return; }
     if (!WARM.queue.length) { startBootProbe(); return; }
-    if (WARM.queue[0].s !== sigSceneIdx) { // signature boundary: the trimmable tail is cut HERE, in the prescribed order, if the program total or the payoff time blew the budget
-      if (WARM.queue[0].s >= WARM_TRIM_FROM && trimNeeded()) { applyTrim(); if (!WARM.queue.length) { startBootProbe(); return; } }
-      ensureSigScene(WARM.queue[0].s); }
+    if (WARM.queue[0].s !== sigSceneIdx) ensureSigScene(WARM.queue[0].s); // STARTFIX: no runtime trim -- the set is the build-time-adjudicated closure and the start gate pays it in full
     // compileAsync path (generalised to all 10 signatures): in r160
     // compile() inside it is still synchronous; the win is background LINK
     // via KHR_parallel_shader_compile, polled across frames.
@@ -6218,7 +6270,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     // never set in production) forces the sync sliced path so the payoff
     // can be bench-verified. The compiled program SET is identical either
     // way -- only the scheduling differs.
-    if (WARM.asyncOK !== false && !window.__cfSyncWarm && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) {
+    if (WARM.asyncOK !== false && !window.__cfSyncWarm && !window.__bootGate && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) {
       const batch = takeBatch(); const dummies = [];
       for (const it of batch) { const d = makeDummy(it.e); sigScene.add(d); dummies.push(d); }
       const flight = { batch, dummies, settled: false, failed: false, deadline: performance.now() + 1500 };
@@ -6228,7 +6280,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       return; }
     if (budgetMs <= 0) return;
     const t0 = performance.now();
-    while (WARM.queue.length) { if (WARM.queue[0].s !== sigSceneIdx) { if (WARM.queue[0].s >= WARM_TRIM_FROM && trimNeeded()) { applyTrim(); if (!WARM.queue.length) break; } ensureSigScene(WARM.queue[0].s); } warmBatchSync(takeBatch()); if (performance.now() - t0 > budgetMs) break; }
+    while (WARM.queue.length) { if (WARM.queue[0].s !== sigSceneIdx) ensureSigScene(WARM.queue[0].s); warmBatchSync(takeBatch()); if (performance.now() - t0 > budgetMs) break; }
     if (!WARM.queue.length) startBootProbe();
   }
   function finishBootProbe() { WARM.bootProbeDone = true; WARM.probePass = true; WARM.state = 'done'; WARM.progTotal = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; WARM.progAfter = WARM.progTotal; WARM.payMs = WARM.payT0 ? Math.round(performance.now() - WARM.payT0) : -1; }
@@ -6265,7 +6317,8 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     if (WARM.state === 'idle') { if (resState === 'restoring') return;
       if (!WARM.armT0) WARM.armT0 = performance.now();
       const P = window.GXPOOLX; const poolOk = !P || P.loadState === 2 || P.loadState === -1 || (performance.now() - WARM.armT0 > 20000); // build waits for the pool interior (boot-loaded); failure or a 20 s timeout proceeds without the pool set
-      if (!poolOk) return;
+      const B = window.__pcxBoot; const pcxOk = !B || B.settled || (performance.now() - WARM.armT0 > 20000); // STARTFIX: the build also waits for the boot-built fleet (M4) to settle, so its materials are IN the one-shot set -- a lost parse race would leave them to compile at first view
+      if (!poolOk || !pcxOk) return;
       if (WARM.asyncOK === null && !(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile'))) WARM.asyncOK = false;
       WARM.progBefore = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1;
       try { buildWarmSet(); WARM.state = 'warming'; } catch (err) { WARM.warmErr = String((err && err.message) || err).slice(0, 120); WARM.queue = []; WARM.total = 0; WARM.doneN = 0; WARM.built = true; try { WARM.fp = warmFingerprint(); WARM.lightSig = WARM.fp; } catch (e2) {} startBootProbe(); } }
@@ -6764,7 +6817,10 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       // mode (dcClub = 0 bypasses the >=300 m early-out; budget floored at
       // 12 ms) so the bill is paid at the loading screen / spawn, not at the
       // door. gateTick keeps the REAL distance (spawn shows no card/veil).
-      if (WARM.state !== 'done') warmTick(0, Math.max(budget - usedMs, 12)); else warmTick(dcClub, Math.max(0, budget - usedMs));
+      // STARTFIX: while the start gate is held, the payoff budget is
+      // 120 ms a frame and stepWarm forces the sync path -- the loading
+      // screen has no gameplay load to protect, and the bill ends there.
+      if (WARM.state !== 'done') warmTick(0, window.__bootGate ? 120 : Math.max(budget - usedMs, 12)); else warmTick(dcClub, Math.max(0, budget - usedMs));
       gateTick(dcClub); }
     if (danceD && !nearClub) endDance();
     for (const Lt of lights) Lt.visible = nearClub && innerShown;
@@ -6805,7 +6861,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     }
     hearts.forEach(s => { if (s.userData.t > 0) { s.userData.t -= dt; s.position.y += dt * 0.75; s.material.opacity = Math.min(0.95, s.userData.t); if (s.userData.t <= 0) s.visible = false; } });
   }
-  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get progTotal() { return WARM.progTotal; }, get payMs() { return WARM.payMs; }, get cut() { return WARM.cut.slice(); }, get bootProbeDone() { return WARM.bootProbeDone; }, get baseCounts() { return WARM.baseCounts; }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
+  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, warmRoot, payUploads, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get progTotal() { return WARM.progTotal; }, get payMs() { return WARM.payMs; }, get cut() { return WARM.cut.slice(); }, get bootProbeDone() { return WARM.bootProbeDone; }, get baseCounts() { return WARM.baseCounts; }, get sigs() { return WARM_SIGS.map(s => s.venue + '/+' + s.dp + 'P+' + s.ds + 'S'); }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
@@ -8822,6 +8878,14 @@ if (GXW && GX && FOOT) PCX = (function () {
     return car;
   }
   const cars = {}; DEFS.forEach(d => cars[d.id] = d.lazy ? null : buildCar(d));
+  // STARTFIX: boot-fleet readiness for the WARM build gate + the M4's
+  // upload payoff (its programs ride the main WARM set; its first-view
+  // uploads are paid here, once, behind the loading screen).
+  { const bps = DEFS.filter(d => !d.lazy).map(d => cars[d.id] && cars[d.id]._readyP).filter(Boolean);
+    window.__pcxUploadDone = false; window.__pcxBoot = { settled: !bps.length };
+    if (bps.length) Promise.allSettled(bps).then(() => { window.__pcxBoot.settled = true; });
+    const ups = DEFS.filter(d => !d.lazy).map(d => { const c = cars[d.id]; return c && c._readyP ? c._readyP.then(() => { if (window.GXCLUBX && window.GXCLUBX.payUploads) window.GXCLUBX.payUploads(c.g); }) : null; }).filter(Boolean);
+    if (ups.length) Promise.allSettled(ups).then(() => { window.__pcxUploadDone = true; }); else window.__pcxUploadDone = true; } // critic SF #5: the flag waits for EVERY boot car's upload payoff, not the first
   // park the fleet in a row behind the spawn point (lazy cars park when first built)
   function parkOne(d, i) { const c = cars[d.id]; if (!c) return; const s = GXW.spawn, sy = Math.sin(s[2]), cy = Math.cos(s[2]);
     let bx = s[0] - sy * (11 + i * 9.5), bz = s[1] - cy * (11 + i * 9.5);
@@ -8854,6 +8918,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     const p = loadScriptSeq(files, (i, n) => { loadEl.textContent = '正在加载 ' + def.name + ' … ' + Math.floor(i / n * 100) + '%'; })
       .then(() => { const c = buildCar(def); cars[def.id] = c; parkOne(def, DEFS.indexOf(def)); return c._readyP.then(() => c); })
       .catch(e => { console.warn('lazy car load fail', def.id, e); loadEl.textContent = def.name + ' 加载失败，点车辆按钮重试'; setTimeout(() => { loadEl.style.display = 'none'; }, 2600); return null; })
+      .then(async c => { if (c && window.GXCLUBX && window.GXCLUBX.warmRoot) { loadEl.textContent = def.name + ' 准备中 …'; try { await window.GXCLUBX.warmRoot(c.g, f => { loadEl.textContent = def.name + ' 准备中 … ' + Math.round(f * 100) + '%'; }); } catch (e) {} } return c; }) // STARTFIX CARWARM: a lazy car's own materials were never in the boot set (it is built after it) -- pay them under every signature plus its uploads NOW, behind the summon card, so its first driving frames do not compile
       .then(c => { if (c) loadEl.style.display = 'none'; delete loadingCars[def.id]; return c; });
     loadingCars[def.id] = p; return p;
   }
@@ -8951,10 +9016,12 @@ if (GXW && GX && FOOT) PCX = (function () {
     if (!cars[id]) { const my = ++switchSeq; vehBtns.forEach(b => b.classList.toggle('sel', b.dataset.pc === id)); ensureCar(def).then(c => { if (c && my === switchSeq) doSwitch(id); else refreshVeh(); }); return; }
     doSwitch(id);
   }
+  function killBeam(c) { if (!c || !c._beamT) return; if (c._spots && c._beamBase) c._spots.forEach((s, i) => s.target.position.copy(c._beamBase[i])); c._beamT = 0; if (c._proj) { c._proj.intensity = 0; c._proj.visible = false; } } // STARTFIX critic #R1: end a beam show outright (targets restored, projector dark) instead of letting its tail compose with another car's lamps
   function doSwitch(id) {
     if (INSP.on) setInspect(false);
     const car = cars[id]; if (!car) return;
     if (!car.ready && car._readyP) { const my = ++switchSeq; car._readyP.then(() => { if (my === switchSeq && cars[id] === car) doSwitch(id); }); return; }
+    for (const oid in cars) { if (cars[oid] && cars[oid] !== car) killBeam(cars[oid]); } // STARTFIX critic #R1: no other car's beam tail may compose with this car's lamps -- the {dp1, ds4/5} transient stays unreachable
     if (FOOT.F.veh) FOOT.F.veh.v = 0; st.v = 0; // panel switch always works: brake the current ride to a stop first
     if (!FOOT.on || FOOT.mode !== 'foot') FOOT.enterExit(); // step off the bike / out of the current vehicle first
     if (FOOT.mode !== 'foot') { refreshVeh(); return; } // still moving too fast to get out - selection unchanged
@@ -9085,7 +9152,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     if (typeof SFX !== 'undefined') SFX.inspect(on); // SOUND: inspect relay click
     if (!on) {
       INSP.on = false;
-      for (const c of INSP.cars) { if (!c) continue; c._haz = 0; c._hazLevel = 0; c._lightShow = 0; c._showFinale = 0; if (c._showAct) c._showAct.stop(); if (c.doorNode && !c._showAct) { c.setDoor(0); if (c.setDoorR) c.setDoorR(0); } if (c.lampTick) c.lampTick(c._brk || 0); }
+      for (const c of INSP.cars) { if (!c) continue; c._haz = 0; c._hazLevel = 0; c._lightShow = 0; c._showFinale = 0; killBeam(c); if (c._showAct) c._showAct.stop(); if (c.doorNode && !c._showAct) { c.setDoor(0); if (c.setDoorR) c.setDoorR(0); } if (c.lampTick) c.lampTick(c._brk || 0); }
       INSP.cars = []; INSP.car = null;
       inspBtn.classList.remove('on');
       return;
