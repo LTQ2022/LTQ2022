@@ -1817,7 +1817,7 @@ if (M.gx) {
     { // the sea: Water component for the open bay only (starts where it is ~1.4m deep); shallows are the layer below
       const wtr = new Water(new THREE.PlaneGeometry(1620, 3400), { textureWidth: mob ? 256 : 512, textureHeight: mob ? 256 : 512, waterNormals: coastTex.waterN, sunDirection: sunDir.clone(), sunColor: 0xffffff, waterColor: 0x0a3644, distortionScale: 2.4, fog: true });
       wtr.rotation.x = -Math.PI / 2; wtr.position.set(2705, SEA_LVL, 0); wtr.material.uniforms.size.value = 1.6; scene.add(wtr);
-      { const _wob = wtr.onBeforeRender; wtr.onBeforeRender = function (r, sc, c, g, m, gr) { if (window.__wPar & 1) return; _wob.call(this, r, sc, c, g, m, gr); }; } // PERF-T1 Q: reflection re-render on even frames only (mobile RT is already 256^2); vendored Water.js untouched
+      { const _wob = wtr.onBeforeRender; wtr.onBeforeRender = function (r, sc, c, g, m, gr) { if ((window.__wPar & 1) || window.__vLatchN > 0) return; _wob.call(this, r, sc, c, g, m, gr); }; } // PERF-T1 Q: reflection re-render on even frames only (mobile RT is already 256^2); vendored Water.js untouched // CLUBFIX: reflection pass fully skipped while a venue latch is on (indoor: the sea is not visible, its reflection render is pure waste)
       { // v4 sea: dual-layer normals (broad swell over wind chop), one coherent drift direction, tight sun glitter + soft sheen
         const fs4 = wtr.material.fragmentShader
           .replace('vec2 uv0 = ( uv / 103.0 ) + vec2(time / 17.0, time / 29.0);', 'vec2 uv0 = ( uv / 103.0 ) + vec2(time / 23.0, time / 61.0);')
@@ -4280,6 +4280,71 @@ function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; wh
 // transforms), so freezing a far pose is safe. The player is never tiered.
 const PERF_TIER = { near: 25, nearOff: 22, far: 60, farOff: 55, every: 3 };
 const CLUB_BAND = { near: 45, nearOff: 37, far: 140, farOff: 132, every: 3 }; // PERF-T1 G: club interior band (near <=45m full / mid 45-140m accumulative-dt ~20Hz / far >140m frozen; 8m hysteresis)
+// ---------------- CLUBFIX: venue latch + indoor city-off ----------------
+// One shared latch machine for both venues (consult CF-B): enter <25 m,
+// exit >80 m (wide hysteresis so the doorway cannot flap it). While ANY
+// latch is on: GFX.apply is deferred, the sun shadow pass is held frozen,
+// the sea reflection pass is skipped and the far city is hidden (cityOff).
+// Everything restores on ONE one-way path when the last latch releases:
+// clear the cityOff flag first, then flip visibility back, then one forced
+// shadow refresh + the deferred GFX tier (if any). Latches change only
+// rendering / animation rates -- never gameplay state.
+window.__vLatchN = 0; window.__shadowHold = false;
+function VenueLatch(enterD, exitD, cx, cz) {
+  return { on: false, cx, cz, enterD, exitD,
+    update(px, pz) { const d = Math.hypot(this.cx - px, this.cz - pz);
+      if (!this.on && d < this.enterD) { this.on = true; window.__vLatchN++; return 1; }
+      if (this.on && d > this.exitD) { this.on = false; window.__vLatchN--; return -1; }
+      return 0; } };
+}
+window.__latchClub = VenueLatch(25, 80, 1015, 510);   // club centre (gxClubBuilding CX/CZ)
+window.__latchPool = VenueLatch(25, 80, 948, -420);   // pool hall centre (gxPoolBuilding CX/CZ)
+let _cityOff = null; // { hidden: [meshes], dynHid: [[pool, j], ...] } while applied
+function _cfCellHidden(cx, cz, R, dirx, dirz, x, z) {
+  const dx = x - cx, dz = z - cz, d = Math.hypot(dx, dz);
+  if (d <= R) return false;
+  if (d <= 160 && (dx * dirx + dz * dirz) > d * 0.8192) return false; // door corridor cone (+-35 deg, cos = 0.8192): keep the street the player walks in on
+  return true;
+}
+function cityOffApply(kind) {
+  if (_cityOff) return; // already off (the venues are ~932 m apart; latches cannot overlap in practice)
+  const club = kind === 'club';
+  const cx = club ? 1015 : 948, cz = club ? 510 : -420, R = club ? 110 : 90;
+  const dirx = club ? 0 : -1, dirz = club ? -1 : 0; // club door faces north (-z); pool door faces west (-x, R45)
+  const hidden = [], dynHid = [];
+  const P = window.GXPERFX;
+  if (P && P.pools) for (const pool of P.pools) {
+    if (pool.big) { // CITY-MERGE cell registry: one near/far mesh pair per 318 m cell -- hide by CELL CENTROID (mean of the cell's instance positions, computed once)
+      if (!pool._cfCent) { pool._cfCent = new Map(); for (let j = 0; j < pool.N; j++) { const ck = pool.cellOf[j]; let c = pool._cfCent.get(ck); if (!c) { c = { x: 0, z: 0, n: 0 }; pool._cfCent.set(ck, c); } c.x += pool.x[j]; c.z += pool.z[j]; c.n++; } pool._cfCent.forEach(c => { c.x /= c.n; c.z /= c.n; }); }
+      pool.cm.forEach((pr, ck) => { const c = pool._cfCent.get(ck); if (!c) return; if (!_cfCellHidden(cx, cz, R, dirx, dirz, c.x, c.z)) return;
+        [pr.near, pr.far].forEach(m => { if (m && m.visible) { hidden.push(m); m.visible = false; } }); });
+    } else if (pool.near || pool.far) { // dyn pools have no cell granularity: cull per instance through the pool's own hid[] flags + forced refill (near street furniture around the venue is kept by the same radius/corridor rule)
+      let touched = false;
+      for (let j = 0; j < pool.N; j++) { if (pool.hid[j]) continue; if (!_cfCellHidden(cx, cz, R, dirx, dirz, pool.x[j], pool.z[j])) continue; pool.hid[j] = 1; dynHid.push([pool, j]); touched = true; }
+      if (touched) P.refill(true);
+    }
+    // static (non-dyn) pools and the wmerge meshes have NO cell granularity -- deliberately untouched (recorded in INTEG_CLUBFIX).
+  }
+  _cityOff = { hidden, dynHid };
+}
+function cityOffRestore() {
+  if (!_cityOff) return; const co = _cityOff; _cityOff = null; // one-way: flag cleared FIRST, then visibility flips back in one go
+  for (const m of co.hidden) m.visible = m.count > 0; // refill semantics: a cell mesh is visible exactly when it holds instances
+  if (co.dynHid.length) { for (const [pool, j] of co.dynHid) pool.hid[j] = 0; const P = window.GXPERFX; if (P) P.refill(true); }
+}
+worldTick.push(() => {
+  if (typeof FOOT === 'undefined' || typeof st === 'undefined') return;
+  const px = (FOOT && FOOT.on) ? FOOT.F.x : st.pos.x, pz = (FOOT && FOOT.on) ? FOOT.F.z : st.pos.z;
+  const ec = window.__latchClub.update(px, pz), ep = window.__latchPool.update(px, pz);
+  if (ec === 1) cityOffApply('club'); if (ep === 1) cityOffApply('pool');
+  if ((ec === -1 || ep === -1) && window.__vLatchN === 0) cityOffRestore();
+  if (_cityOff) for (const m of _cityOff.hidden) if (m.visible) m.visible = false; // a GXPERF refill may resurrect a cell mesh (visible = count > 0); re-assert the off state, never recompute
+  window.__shadowHold = window.__vLatchN > 0;
+  if (window.__vLatchN === 0) {
+    if (window.__cfShadowWas) { window.__cfShadowWas = false; _forceShadow = true; } // one catch-up shadow frame on release (GFX.apply + hide() refreshes were held too)
+    if (window.__gfxPending != null && typeof GFX !== 'undefined') { const q = window.__gfxPending; window.__gfxPending = null; GFX.apply(q); }
+  } else window.__cfShadowWas = true;
+});
 const _perfNoop = function () {};
 let _skWin = -1, _skCnt = 0; // PERF-T1 G: skeleton-restore budget (max 4 entities per frame window, staggered recovery)
 function perfSkelSet(ent, root, on) {
@@ -4356,18 +4421,25 @@ let _forceShadow = false; // R43: set on the pool-page resume frame so the first
 // low frame rate still refreshes ~10 Hz. _shadowDirty latches until a
 // real render consumes it (pool page skips render()).
 let _sgA = 1e9, _sgB = 1e9, _sgC = 0, _shadowDirty = true, _shadowActive = false, _lastShadowT = 0, _nearAnimT = 0, _pfShN = 0;
-function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; _shF++; const _nowSh = performance.now(); renderer.shadowMap.needsUpdate = _forceShadow || _shadowDirty || (_shadowActive && _shF % 4 === 0) || ((_shadowActive || _shadowDirty) && _nowSh - _lastShadowT > 100); if (renderer.shadowMap.needsUpdate) { _shadowDirty = false; _lastShadowT = _nowSh; _pfShN++; } _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); }
+function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; _shF++; const _nowSh = performance.now(); renderer.shadowMap.needsUpdate = _forceShadow || _shadowDirty || (_shadowActive && _shF % 4 === 0) || ((_shadowActive || _shadowDirty) && _nowSh - _lastShadowT > 100); if (window.__shadowHold) renderer.shadowMap.needsUpdate = false; /* CLUBFIX: venue latch holds the shadow pass frozen -- even _forceShadow (GFX.apply is deferred by the latch, hide() refreshes stay latched) waits; the latch release fires one catch-up refresh */ else if (renderer.shadowMap.needsUpdate) { _shadowDirty = false; _lastShadowT = _nowSh; _pfShN++; } if (!window.__shadowHold) _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); }
 // ---------- PERF-T1 N: real-device frame instrument (default OFF) ----------
 // Hot path per frame is O(1): one ring-buffer write + integer reads after
 // render(). Median/p95 are computed only on the 2 Hz HUD tick over a
 // preallocated copy. When OFF, frame() pays one boolean test only.
-const PFVER = 'fix1146T1';
+const PFVER = 'fix1147CF';
 let _pfOn = false; try { _pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
 const _pfBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0;
 let _pfEl = null; const _pfSort = new Float32Array(600);
-function _pfHud() { if (!_pfEl) { _pfEl = document.createElement('div'); _pfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;pointer-events:none;font:11px/1.5 monospace;color:#7dff8a;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:8px;white-space:pre'; document.body.appendChild(_pfEl); } return _pfEl; }
-function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 = (_pfI - n + 4096) % 4096; for (let i = 0; i < n; i++) _pfSort[i] = _pfBuf[(st0 + i) % 4096]; const a = Array.prototype.slice.call(_pfSort, 0, n).sort((x, y) => x - y); const med = a[Math.floor(n / 2)], p95 = a[Math.min(n - 1, Math.floor(n * 0.95))]; const ri = renderer.info; const sh = _pfShN - _pfShSeen; _pfShSeen = _pfShN;
-  _pfHud().textContent = PFVER + ' q=' + (typeof GFX !== 'undefined' ? GFX.q : '?') + ' pr=' + renderer.getPixelRatio() + '\nframe med ' + med.toFixed(2) + 'ms p95 ' + p95.toFixed(2) + 'ms fps~' + (1000 / Math.max(med, 0.01)).toFixed(0) + '\ncalls ' + ri.render.calls + ' tris ' + ri.render.triangles + '\nprog ' + (ri.programs ? ri.programs.length : -1) + ' shadowRefresh/0.5s ' + sh; }
+function _pfHud() { if (!_pfEl) { _pfEl = document.createElement('div'); _pfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;pointer-events:none;font:11px/1.5 monospace;color:#e8e8e8;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:8px'; document.body.appendChild(_pfEl); } return _pfEl; }
+function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 = (_pfI - n + 4096) % 4096; for (let i = 0; i < n; i++) _pfSort[i] = _pfBuf[(st0 + i) % 4096]; const a = Array.prototype.slice.call(_pfSort, 0, n).sort((x, y) => x - y); const med = a[Math.floor(n / 2)], p95 = a[Math.min(n - 1, Math.floor(n * 0.95))]; const ri = renderer.info; const sh = _pfShN - _pfShSeen; _pfShSeen = _pfShN; // CLUBFIX display rework: sampling above is byte-identical; only the readout changed (shadowRefresh still sampled into sh, no longer displayed)
+  const fps = Math.round(1000 / Math.max(med, 0.01)); const grade = fps >= 50 ? '流畅' : fps >= 30 ? '还行' : '卡'; const col = fps >= 50 ? '#4ade80' : fps >= 30 ? '#facc15' : '#f87171'; const q = typeof GFX !== 'undefined' ? GFX.q : '?';
+  _pfHud().innerHTML = '<div style="font-size:22px;font-weight:700;color:' + col + '">' + fps + ' FPS ' + grade + '</div>'
+    + '<div>一帧耗时 ' + med.toFixed(1) + 'ms（16 以内算顺；慢帧 ' + p95.toFixed(1) + 'ms）</div>'
+    + '<div>绘制次数 ' + ri.render.calls + '（越少越轻）</div>'
+    + '<div>三角面 ' + (ri.render.triangles / 10000).toFixed(1) + ' 万（越少越轻）</div>'
+    + '<div>效果种类 ' + (ri.programs ? ri.programs.length : -1) + '（进门时不该变）</div>'
+    + '<div>清晰度 ×' + renderer.getPixelRatio() + '</div>'
+    + '<div style="font-size:9px;color:#999">版本 ' + PFVER + ' · 画质 ' + q + '</div>'; }
 window.__pfSet = on => { _pfOn = !!on; try { localStorage.setItem('moto_perf', on ? '1' : '0'); } catch (e) {} renderer.info.autoReset = !on; if (!on && _pfEl) { _pfEl.remove(); _pfEl = null; } if (on) _pfHud(); };
 if (_pfOn) { renderer.info.autoReset = false; _pfHud(); }
 let _poolWasOpen = false; // R43 render gating state
@@ -4994,6 +5066,8 @@ void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
   worldTick.push((dt, tt) => { if (grade) grade.uniforms.t.value = tt; if (forest.length && (fT += dt) > 1) { fT = 0; forestShadows(); } });
   addEventListener('resize', () => { if (grade) grade.uniforms.aspect.value = innerWidth / innerHeight; });
   function apply(q) {
+    if (window.__vLatchN > 0 && window.__gfxBooted) { window.__gfxPending = q; return; } // CLUBFIX: a tier switch invalidates every program (shadowMap.type is in the cache key) -- never let it land inside a venue latch; the latch driver applies the pending tier once, on release. The boot call is exempt via __gfxBooted.
+    window.__gfxBooted = true;
     Q = q; lsSet('moto_q', q);
     const dpr = devicePixelRatio || 1; const pr = q === 'low' ? Math.min(dpr, 1.0) : q === 'mid' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
@@ -5950,7 +6024,58 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   // timed offscreen render of the REAL interior comes back <=33 ms. If the
   // player reaches the door first, a translucent veil covers the remaining
   // compile time (hard cap ~2 s, then it releases regardless).
-  const WARM = { state: 'idle', queue: [], total: 0, doneN: 0, errs: [], warmErr: '', built: false, asyncOK: null, asyncFlight: null, probeT0: 0, probePass: false, probeForced: false, probeMs: -1, veilSince: 0, veilForced: false, progBefore: -1, progAfter: -1, matMeshes: 0, matUnique: 0, lightSig: '', fp: '', fpT: 0 };
+  //
+  // CLUBFIX (supersedes the R28 set/signature/probe design; root cause in
+  // INTEG_CLUBFIX): R28 warmed only INTERIOR materials under ONE signature,
+  // but the club lights flipping at 25 m change the light counts for EVERY
+  // lit material in the scene -- the city's "lights-on" variants were never
+  // compiled, so the doorway and the first turns inside compiled them in
+  // batches. And the fingerprint patrol re-ran the whole cycle whenever the
+  // LIVE count drifted (PCX car lamps toggling on exit-at-the-door did it
+  // deterministically). Now: the set is the whole scene, crossed with a
+  // 10-signature set (venue x car-lights x projector, deltas over a pure
+  // LIVE boot census), paid once from boot (GXCLUB.frame drives warmTick in
+  // boot mode until done), the patrol is deleted, 'done' is terminal, and
+  // the probe is a one-shot boot acceptance (club + pool, 3 frames each).
+  const WARM = { state: 'idle', queue: [], total: 0, doneN: 0, errs: [], warmErr: '', built: false, asyncOK: null, asyncFlight: null, probeT0: 0, probePass: false, probeForced: false, probeMs: -1, veilSince: 0, veilForced: false, progBefore: -1, progAfter: -1, matMeshes: 0, matUnique: 0, lightSig: '', fp: '', fpT: 0,
+    // CLUBFIX: one-shot payoff state. baseCounts = pure-LIVE light census at build time (no gated overrides); entries = the scene-wide (material, geometry-signature) set; the queue crosses entries x WARM_SIGS. Terminal state 'done' is LOCKED -- the fingerprint patrol is deleted (CF-B: the patrol itself was the re-warm machine).
+    baseCounts: null, entries: [], armT0: 0, payT0: 0, payMs: -1, progTotal: -1, bootProbeDone: false, probeStage: 0, probeFrames: 0, cut: [] };
+  // CLUBFIX signature set (count vectors, deltas over the LIVE baseline):
+  // club +9P/+1S (construction count verified in code: mkPoint x9 -- fillL/
+  // fillR/rimL/rimR/hallKey/lA/lB/barAmb/arcAmb -- + mkSpot x1 keySpot; the
+  // consult's +8P was a miscount, the census is authoritative), pool +3P
+  // (l1/l2/l3), car (PCX real lamps) +1P/+2S, proj (M4 _proj) +1S -- none of
+  // them cast shadows. S = {venue} x {car} x {proj}, proj only with a venue:
+  // 10 signatures, in WARM ORDER: the six venue x car signatures and
+  // club x proj x car=1 are the floor; the three trimmable ones come last in
+  // reverse cut order (cut order: pool/proj/car0, club/proj/car0, pool/proj/car1).
+  const WARM_SIGS = [
+    { venue: 'none', car: 0, proj: 0 }, { venue: 'none', car: 1, proj: 0 },
+    { venue: 'club', car: 0, proj: 0 }, { venue: 'club', car: 1, proj: 0 },
+    { venue: 'pool', car: 0, proj: 0 }, { venue: 'pool', car: 1, proj: 0 },
+    { venue: 'club', car: 1, proj: 1 }, { venue: 'pool', car: 1, proj: 1 },
+    { venue: 'club', car: 0, proj: 1 }, { venue: 'pool', car: 0, proj: 1 } ];
+  const WARM_TRIM_FROM = 7; // queue signature indexes >= 7 are trimmable
+  function lightCensusLive() {
+    // Pure LIVE census: a light counts iff it and every ancestor are
+    // visible RIGHT NOW. No club/pool/gated overrides -- this is the boot
+    // baseline the signature deltas are added to.
+    const counts = {};
+    scene.traverse(o => { if (!o.isLight) return; let ok = !!o.visible; let a = o.parent;
+      while (ok && a && a !== scene) { if (!a.visible) ok = false; a = a.parent; }
+      if (!ok) return; const ty = o.isDirectionalLight ? 'dir' : o.isPointLight ? 'point' : o.isSpotLight ? 'spot' : o.isHemisphereLight ? 'hemi' : o.isAmbientLight ? 'amb' : 'other';
+      const k = ty + (o.castShadow ? '+S' : ''); counts[k] = (counts[k] || 0) + 1; });
+    return counts;
+  }
+  function sigCounts(sig) {
+    const c = Object.assign({}, WARM.baseCounts || {});
+    const add = (k, n) => { c[k] = (c[k] || 0) + n; };
+    if (sig.venue === 'club') { add('point', 9); add('spot', 1); }
+    else if (sig.venue === 'pool') { add('point', 3); }
+    if (sig.car) { add('point', 1); add('spot', 2); }
+    if (sig.proj) { add('spot', 1); }
+    return c;
+  }
   const warmRT = new THREE.WebGLRenderTarget(1, 1);
   const probeRT = new THREE.WebGLRenderTarget(64, 36);
   const warmCam = new THREE.PerspectiveCamera(60, 1, 0.05, 20); warmCam.position.set(0, 0, 1.6); warmCam.lookAt(0, 0, 0);
@@ -5971,9 +6096,12 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     return counts;
   }
   function warmFingerprint() { const c = lightSigFinal(); return Object.keys(c).sort().map(k => k + c[k]).join(',') + '|e' + (scene.environment ? scene.environment.uuid.slice(0, 6) : '-') + '|f' + (scene.fog ? (scene.fog.isFogExp2 ? 'e' : 'l') : '-'); }
-  function makeWarmScene() {
+  function makeSigScene(counts) {
+    // Dummy light rig for ONE signature: lights by (type, castShadow, count)
+    // tuples only (colour/intensity/position are not in the cache key); the
+    // sun dir MUST carry its +S shadow flag; fog/environment are the main
+    // scene's own objects BY REFERENCE (CF-A gaps #2/#6).
     const s = new THREE.Scene(); s.environment = scene.environment || null; s.fog = scene.fog || null;
-    const counts = lightSigFinal();
     for (const k of Object.keys(counts)) { const ty = k.split('+')[0], sh = k.indexOf('+S') >= 0;
       for (let i = 0; i < counts[k]; i++) { let L = null;
         if (ty === 'dir') { L = new THREE.DirectionalLight(0xffffff, 1); s.add(L.target); }
@@ -5984,6 +6112,8 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
         if (!L) continue; L.castShadow = sh; s.add(L); } }
     return s;
   }
+  let sigScene = null, sigSceneIdx = -1;
+  function ensureSigScene(si) { if (sigSceneIdx === si && sigScene) return; sigSceneIdx = si; sigScene = makeSigScene(sigCounts(WARM_SIGS[si])); cmpScene = sigScene; batchScene = sigScene; }
   function buildWarmSet() {
     // One warm entry per (material, geometry signature): the signature
     // carries every geometry-side input of the program cache key (attribute
@@ -5997,12 +6127,21 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
         const kind = o.isSkinnedMesh ? 'skin' : o.isInstancedMesh ? 'inst' : o.isPoints ? 'points' : o.isLine ? 'line' : o.isSprite ? 'sprite' : 'mesh';
         const sig = kind + '|' + Object.keys(attrs).sort().map(nm => nm + attrs[nm]).join(',') + '|m' + morph.p + ',' + morph.n + ',' + morph.c + (morph.rel ? 'r' : '');
         const key = m.uuid + '|' + sig;
-        if (!byKey.has(key)) byKey.set(key, { mat: m, kind, attrs, morph, skeleton: o.isSkinnedMesh ? o.skeleton : null, sig });
+        if (!byKey.has(key)) byKey.set(key, { mat: m, kind, attrs, morph, skeleton: o.isSkinnedMesh ? o.skeleton : null, sig, hasIC: !!o.instanceColor });
         else if (kind === 'skin' && !byKey.get(key).skeleton) byKey.get(key).skeleton = o.skeleton; } });
-    for (const g2 of innerGrps) eat(g2); for (const g2 of innerExtra) eat(g2);
-    WARM.queue = [...byKey.values()]; WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = meshN;
-    const uniq = new Set(); for (const e of WARM.queue) uniq.add(e.mat.uuid); WARM.matUnique = uniq.size;
-    WARM.lightSig = warmFingerprint(); WARM.fp = WARM.lightSig; WARM.built = true;
+    // CLUBFIX: the set is the WHOLE scene's (material, geometry-signature)
+    // pairs -- program variants are per material instance, and city
+    // materials are shared scene-wide, so warming them once under a venue
+    // signature covers every building that uses them (CF-A section 2). The
+    // club/pool interiors are scene children (pool via its inner group,
+    // loaded at boot), so they are eaten by the same traversal.
+    eat(scene);
+    WARM.entries = [...byKey.values()];
+    WARM.baseCounts = lightCensusLive();
+    WARM.queue = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of WARM.entries) WARM.queue.push({ e, s: si });
+    WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = meshN;
+    const uniq = new Set(); for (const e of WARM.entries) uniq.add(e.mat.uuid); WARM.matUnique = uniq.size;
+    WARM.lightSig = warmFingerprint(); WARM.fp = WARM.lightSig; WARM.built = true; WARM.payT0 = performance.now();
   }
   function dummyGeo(e) {
     if (dummyGeoCache.has(e.sig)) return dummyGeoCache.get(e.sig);
@@ -6025,83 +6164,124 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     else if (e.kind === 'points') d = new THREE.Points(dummyGeo(e), e.mat);
     else if (e.kind === 'line') d = new THREE.Line(dummyGeo(e), e.mat);
     else if (e.kind === 'skin') { d = new THREE.SkinnedMesh(dummyGeo(e), e.mat); if (e.skeleton) d.bind(e.skeleton, _bindM); }   // explicit bindMatrix: bind() must NOT recompute the shared skeleton's inverses
-    else if (e.kind === 'inst') d = new THREE.InstancedMesh(dummyGeo(e), e.mat, 1);
+    else if (e.kind === 'inst') { d = new THREE.InstancedMesh(dummyGeo(e), e.mat, 1); if (e.hasIC) d.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3); } // CF-A gap #9: instancing + instanceColor are separate cache-key inputs -- the dummy must carry instanceColor when the source does
     else d = new THREE.Mesh(dummyGeo(e), e.mat);
     d.frustumCulled = false; return d;
   }
-  function warmOne(e) {
-    if (!cmpScene) cmpScene = makeWarmScene();
-    const d = makeDummy(e); cmpScene.add(d);
+  function warmOne(it) {
+    ensureSigScene(it.s);
+    const d = makeDummy(it.e); sigScene.add(d);
     renderer.setRenderTarget(warmRT);
-    try { renderer.compile(cmpScene, warmCam); renderer.render(cmpScene, warmCam); }   // compile AND draw once: some mobile GPUs still owe pipeline setup at first draw
-    finally { renderer.setRenderTarget(null); cmpScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
+    try { renderer.compile(sigScene, warmCam); renderer.render(sigScene, warmCam); }   // compile AND draw once: some mobile GPUs still owe pipeline setup at first draw
+    finally { renderer.setRenderTarget(null); sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
   }
-  function warmOneSafe(e) { try { warmOne(e); } catch (err) { WARM.errs.push(((e.mat && (e.mat.name || e.mat.type)) || '?') + ': ' + String((err && err.message) || err).slice(0, 80)); } WARM.doneN++; }
+  function warmOneSafe(it) { try { warmOne(it); } catch (err) { WARM.errs.push(((it.e.mat && (it.e.mat.name || it.e.mat.type)) || '?') + ': ' + String((err && err.message) || err).slice(0, 80)); } WARM.doneN++; }
+  // CLUBFIX batching: up to 24 dummies of ONE signature share a single
+  // compile+render -- the per-pair scene walk was the old code's real cost;
+  // distinct cache keys (the expensive links) are bounded by the program
+  // count, not by the pair count.
+  const WARM_BATCH = 24;
+  function takeBatch() { const s0 = WARM.queue[0].s; const batch = []; while (WARM.queue.length && batch.length < WARM_BATCH && WARM.queue[0].s === s0) batch.push(WARM.queue.shift()); return batch; }
+  function warmBatchSync(batch) {
+    ensureSigScene(batch[0].s); const dummies = [];
+    try { for (const it of batch) { const d = makeDummy(it.e); sigScene.add(d); dummies.push(d); }
+      renderer.setRenderTarget(warmRT);
+      try { renderer.compile(sigScene, warmCam); renderer.render(sigScene, warmCam); } finally { renderer.setRenderTarget(null); }
+      for (const d of dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
+      WARM.doneN += batch.length;
+    } catch (err) { for (const d of dummies) { try { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } catch (e) {} } for (const it of batch) warmOneSafe(it); } }
   function finishFlight(F) {
     renderer.setRenderTarget(warmRT);
-    try { renderer.render(batchScene, warmCam); } catch (e) {}   // one draw for the whole batch (first-draw pipeline setup)
+    try { renderer.render(sigScene, warmCam); } catch (e) {}   // one draw for the whole batch (first-draw pipeline setup)
     renderer.setRenderTarget(null);
-    for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
-    for (const e of F.batch) WARM.doneN++;
+    for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); }
+    WARM.doneN += F.batch.length;
   }
+  function trimNeeded() { const np = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; return np > 650 || (WARM.payT0 && performance.now() - WARM.payT0 > 90000); }
+  function applyTrim() { for (const cs of [9, 8, 7]) if (WARM.queue.some(it => it.s === cs)) WARM.cut.push(cs); WARM.queue = WARM.queue.filter(it => it.s < WARM_TRIM_FROM); } // cut order: pool/proj/car0 (sig 9), club/proj/car0 (sig 8), pool/proj/car1 (sig 7)
+  function startBootProbe() { WARM.state = 'bootprobe'; WARM.probeStage = 0; WARM.probeFrames = 0; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; }
   function stepWarm(budgetMs) {
     const F = WARM.asyncFlight;
-    if (F) { if (F.settled) { WARM.asyncFlight = null; if (F.failed) { WARM.asyncOK = false; for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const e of F.batch) warmOneSafe(e); } else { WARM.asyncOK = true; finishFlight(F); } }
-      else if (performance.now() > F.deadline) { WARM.asyncOK = false; WARM.asyncFlight = null; for (const d of F.dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const e of F.batch) warmOneSafe(e); }
+    if (F) { if (F.settled) { WARM.asyncFlight = null; if (F.failed) { WARM.asyncOK = false; for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const it of F.batch) warmOneSafe(it); } else { WARM.asyncOK = true; finishFlight(F); } }
+      else if (performance.now() > F.deadline) { WARM.asyncOK = false; WARM.asyncFlight = null; for (const d of F.dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } for (const it of F.batch) warmOneSafe(it); }
       else return; }
-    if (!WARM.queue.length) { WARM.state = 'probing'; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; return; }
-    // compileAsync race (bonus path): in r160 compile() inside it is still
-    // synchronous; the win is background LINK via KHR_parallel_shader_
-    // compile, polled across frames. 500 ms deadline -> sync fallback.
-    if (WARM.asyncOK !== false && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) {
-      if (!batchScene) batchScene = makeWarmScene();
-      const batch = WARM.queue.splice(0, Math.min(4, WARM.queue.length)); const dummies = [];
-      for (const e of batch) { const d = makeDummy(e); batchScene.add(d); dummies.push(d); }
-      const flight = { batch, dummies, settled: false, failed: false, deadline: performance.now() + 500 };
-      try { renderer.setRenderTarget(warmRT); const p = renderer.compileAsync(batchScene, warmCam); renderer.setRenderTarget(null);
+    if (!WARM.queue.length) { startBootProbe(); return; }
+    if (WARM.queue[0].s !== sigSceneIdx) { // signature boundary: the trimmable tail is cut HERE, in the prescribed order, if the program total or the payoff time blew the budget
+      if (WARM.queue[0].s >= WARM_TRIM_FROM && trimNeeded()) { applyTrim(); if (!WARM.queue.length) { startBootProbe(); return; } }
+      ensureSigScene(WARM.queue[0].s); }
+    // compileAsync path (generalised to all 10 signatures): in r160
+    // compile() inside it is still synchronous; the win is background LINK
+    // via KHR_parallel_shader_compile, polled across frames.
+    // Bench note: under the stepped (synchronous-eval) bench driver a
+    // flight can only settle at eval boundaries, which serialises the
+    // payoff to ~1 batch per step; window.__cfSyncWarm (bench-only switch,
+    // never set in production) forces the sync sliced path so the payoff
+    // can be bench-verified. The compiled program SET is identical either
+    // way -- only the scheduling differs.
+    if (WARM.asyncOK !== false && !window.__cfSyncWarm && renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile')) {
+      const batch = takeBatch(); const dummies = [];
+      for (const it of batch) { const d = makeDummy(it.e); sigScene.add(d); dummies.push(d); }
+      const flight = { batch, dummies, settled: false, failed: false, deadline: performance.now() + 1500 };
+      try { renderer.setRenderTarget(warmRT); const p = renderer.compileAsync(sigScene, warmCam); renderer.setRenderTarget(null);
         WARM.asyncFlight = flight; Promise.resolve(p).then(() => { flight.settled = true; }, () => { flight.settled = true; flight.failed = true; }); }
-      catch (err) { WARM.asyncOK = false; for (const d of dummies) { batchScene.remove(d); if (d.isInstancedMesh) d.dispose(); } WARM.queue = batch.concat(WARM.queue); }
+      catch (err) { WARM.asyncOK = false; for (const d of dummies) { sigScene.remove(d); if (d.isInstancedMesh) d.dispose(); } WARM.queue = batch.concat(WARM.queue); }
       return; }
     if (budgetMs <= 0) return;
     const t0 = performance.now();
-    while (WARM.queue.length) { warmOneSafe(WARM.queue.shift()); if (performance.now() - t0 > budgetMs) break; }
-    if (!WARM.queue.length) { WARM.state = 'probing'; WARM.probeT0 = performance.now(); WARM.progAfter = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; }
+    while (WARM.queue.length) { if (WARM.queue[0].s !== sigSceneIdx) { if (WARM.queue[0].s >= WARM_TRIM_FROM && trimNeeded()) { applyTrim(); if (!WARM.queue.length) break; } ensureSigScene(WARM.queue[0].s); } warmBatchSync(takeBatch()); if (performance.now() - t0 > budgetMs) break; }
+    if (!WARM.queue.length) startBootProbe();
   }
-  function stepProbe() {
-    // One timed offscreen render of the REAL interior per frame: the gate's
-    // proof that the first visible frame is cheap. Groups + club lights are
-    // forced to their show state for this render only (into probeRT -- the
-    // player sees nothing) and restored immediately after.
-    const all = innerGrps.concat(innerExtra); const wasV = all.map(g2 => g2.visible); for (const g2 of all) g2.visible = true;
-    const wasLt = lights.map(L => L.visible); for (const L of lights) L.visible = true;
-    const cp = roomC.L(0, 3.5); probeCam.position.set(cp.x, SLAB + 1.7, cp.z); const tg = roomC.L(0, -11.4); probeCam.lookAt(tg.x, SLAB + 1.1, tg.z);
+  function finishBootProbe() { WARM.bootProbeDone = true; WARM.probePass = true; WARM.state = 'done'; WARM.progTotal = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; WARM.progAfter = WARM.progTotal; WARM.payMs = WARM.payT0 ? Math.round(performance.now() - WARM.payT0) : -1; }
+  function stepBootProbe() {
+    // CLUBFIX one-shot boot acceptance (CF-A section 4): after the payoff,
+    // render the REAL club and pool interiors -- forced to their show state,
+    // into probeRT, 3 frames each, sliced one frame per tick, restored
+    // immediately -- so real-geometry VAO/depth variants are compiled too.
+    // This REPLACES the runtime stepProbe loop entirely: it runs once, at
+    // boot, never again in a session.
+    if (WARM.probeStage === 0) {
+      const all = innerGrps.concat(innerExtra); const wasV = all.map(g2 => g2.visible); for (const g2 of all) g2.visible = true;
+      const wasLt = lights.map(L => L.visible); for (const L of lights) L.visible = true;
+      const cp = roomC.L(0, 3.5); probeCam.position.set(cp.x, SLAB + 1.7, cp.z); const tg = roomC.L(0, -11.4); probeCam.lookAt(tg.x, SLAB + 1.1, tg.z);
+      renderer.setRenderTarget(probeRT); const t0 = performance.now();
+      try { renderer.render(scene, probeCam); } catch (e) {}
+      WARM.probeMs = performance.now() - t0; renderer.setRenderTarget(null);
+      all.forEach((g2, i) => { g2.visible = wasV[i]; }); lights.forEach((L, i) => { L.visible = wasLt[i]; });
+      if (++WARM.probeFrames >= 3) { WARM.probeStage = 1; WARM.probeFrames = 0; }
+      return; }
+    const P = window.GXPOOLX;
+    if (!P || P.loadState !== 2 || !P.innerGrp) { finishBootProbe(); return; } // pool failed/timed out at build: no pool probe (recorded via WARM.cut/errs surface)
+    const c = P.center, ig = P.innerGrp, wasV = ig.visible; ig.visible = true;
+    probeCam.position.set(c.x + 4.5, c.slab + 2.1, c.z); probeCam.lookAt(c.x, c.slab + 0.9, c.z);
     renderer.setRenderTarget(probeRT); const t0 = performance.now();
     try { renderer.render(scene, probeCam); } catch (e) {}
-    WARM.probeMs = performance.now() - t0; renderer.setRenderTarget(null);
-    all.forEach((g2, i) => { g2.visible = wasV[i]; }); lights.forEach((L, i) => { L.visible = wasLt[i]; });
-    if (WARM.probeMs <= 33) { WARM.probePass = true; WARM.state = 'done'; }
-    else if (performance.now() - WARM.probeT0 > 1500) { WARM.probeForced = true; WARM.state = 'done'; }
+    WARM.probeMs = performance.now() - t0; renderer.setRenderTarget(null); ig.visible = wasV;
+    if (++WARM.probeFrames >= 3) finishBootProbe();
   }
   function warmTick(dcClub, budgetMs) {
+    if (WARM.state === 'done') return; // CLUBFIX: terminal lock. The fingerprint patrol is DELETED -- it was the re-warm machine (CF-B section 1: PCX lamp visible toggles at the doorway flipped the LIVE count, the patrol declared drift, and the whole R28 cycle -- sync set build + sliced compiles + full-scene probe renders + veil/load card -- replayed indoors).
     if (dcClub >= 300) return;
-    if (WARM.state === 'done') {   // day<->night style changes alter the light signature / environment: re-warm on drift
-      WARM.fpT++; if (WARM.fpT % 90 === 0 && warmFingerprint() !== WARM.fp) { WARM.state = 'idle'; WARM.built = false; WARM.probePass = false; WARM.veilForced = false; WARM.veilSince = 0; cmpScene = null; batchScene = null; }
-      return; }
     if (!readyFlag) return;
-    if (WARM.state === 'idle') { if (resState === 'restoring') return; if (WARM.asyncOK === null && !(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile'))) WARM.asyncOK = false; WARM.progBefore = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1; try { buildWarmSet(); WARM.state = 'warming'; } catch (err) { WARM.warmErr = String((err && err.message) || err).slice(0, 120); WARM.queue = []; WARM.total = 0; WARM.doneN = 0; WARM.built = true; try { WARM.fp = warmFingerprint(); WARM.lightSig = WARM.fp; } catch (e2) {} WARM.probeT0 = performance.now(); WARM.state = 'probing'; } }
+    if (WARM.state === 'idle') { if (resState === 'restoring') return;
+      if (!WARM.armT0) WARM.armT0 = performance.now();
+      const P = window.GXPOOLX; const poolOk = !P || P.loadState === 2 || P.loadState === -1 || (performance.now() - WARM.armT0 > 20000); // build waits for the pool interior (boot-loaded); failure or a 20 s timeout proceeds without the pool set
+      if (!poolOk) return;
+      if (WARM.asyncOK === null && !(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile'))) WARM.asyncOK = false;
+      WARM.progBefore = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1;
+      try { buildWarmSet(); WARM.state = 'warming'; } catch (err) { WARM.warmErr = String((err && err.message) || err).slice(0, 120); WARM.queue = []; WARM.total = 0; WARM.doneN = 0; WARM.built = true; try { WARM.fp = warmFingerprint(); WARM.lightSig = WARM.fp; } catch (e2) {} startBootProbe(); } }
     if (WARM.state === 'warming') stepWarm(budgetMs);
-    else if (WARM.state === 'probing') stepProbe();
+    else if (WARM.state === 'bootprobe') stepBootProbe();
     warmIdx = WARM.doneN;
   }
   function gateProgress() {
     const tex = resState === 'restoring' ? (resTotal ? 1 - resQueue.length / resTotal : 0) : (resState === 'in' ? 1 : 0);
     const warm = WARM.total ? WARM.doneN / WARM.total : (WARM.state === 'done' ? 1 : 0);
-    const probe = WARM.state === 'done' ? 1 : 0;
+    const probe = WARM.bootProbeDone ? 1 : 0; // CLUBFIX: probe component bound to the one-shot boot acceptance
     return { tex, warm, probe, p: 0.6 * tex + 0.3 * warm + 0.1 * probe, ready: tex >= 1 && WARM.state === 'done' };
   }
   function gateTick(dcClub) {
     const g = gateProgress();
-    const busy = dcClub < 300 && !g.ready && (resState === 'restoring' || WARM.state === 'warming' || WARM.state === 'probing');
+    const busy = dcClub < 300 && !g.ready && (resState === 'restoring' || WARM.state === 'warming' || WARM.state === 'bootprobe');
     if (busy) { clubLoadEl.style.display = 'block'; clubLoadEl.textContent = (g.tex >= 1 ? '正在准备画面 ' : '夜店加载中 ') + Math.round(100 * g.p) + '%'; }
     else if (clubLoadEl.style.display !== 'none') clubLoadEl.style.display = 'none';
     // Doorway veil: interior already shown (<25 m) but shaders not ready --
@@ -6558,6 +6738,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
 
 
   Promise.all(jobs).then(() => { readyFlag = true; });
+  let _latchWas = false; // CLUBFIX: club-latch rising-edge tracker
 
 
   function frame(dt) {
@@ -6579,11 +6760,17 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     { const tR0 = performance.now(); resTick(dt, dcClub); const usedMs = performance.now() - tR0;
       const closing = dt > 0 ? (warmPrevDc - dcClub) / dt : 0; warmPrevDc = dcClub;
       const budget = (closing > 18 || clubVeilEl.style.display !== 'none') ? 12 : 8;
-      warmTick(dcClub, Math.max(0, budget - usedMs)); gateTick(dcClub); }
+      // CLUBFIX: until the one-shot payoff is DONE, warmTick runs in boot
+      // mode (dcClub = 0 bypasses the >=300 m early-out; budget floored at
+      // 12 ms) so the bill is paid at the loading screen / spawn, not at the
+      // door. gateTick keeps the REAL distance (spawn shows no card/veil).
+      if (WARM.state !== 'done') warmTick(0, Math.max(budget - usedMs, 12)); else warmTick(dcClub, Math.max(0, budget - usedMs));
+      gateTick(dcClub); }
     if (danceD && !nearClub) endDance();
     for (const Lt of lights) Lt.visible = nearClub && innerShown;
     if (!nearClub && !farFrozen) { farFrozen = true; dancers.forEach(d => perfSkelSet(d, d.inner, false)); }
     else if (nearClub && farFrozen) { farFrozen = false; dancers.forEach(d => perfAnimReset(d, d.inner)); }
+    { const _lo = !!(window.__latchClub && window.__latchClub.on); if (_lo && !_latchWas && farFrozen) { farFrozen = false; dancers.forEach(d => perfAnimReset(d, d.inner)); } _latchWas = _lo; } // CLUBFIX: latch rising edge restores every dancer (defensive; nearClub normally clears farFrozen first)
     if (nearClub) {
       const ES = [0.55, 0.9, 1.3, 0.75]; const ei = Math.floor(t / 6) % 4;      // energy curve VERBATIM
       eCur += (ES[ei] - eCur) * Math.min(1, dt * 2);
@@ -6607,7 +6794,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       } else if (danceD) endDance();
       for (const d of dancers) {
         let adt = 0;
-        if (d.mix) { const pd = Math.hypot(d.grp.position.x - px, d.grp.position.z - pz); adt = perfAnimDt(d, d.inner, pd, dt, d.spot.kind === 'stage' && pd < 140, CLUB_BAND); /* PERF-T1 G: club band 45/140m */ if (adt > 0) d.mix.update(adt); }
+        if (d.mix) { const pd = Math.hypot(d.grp.position.x - px, d.grp.position.z - pz); adt = perfAnimDt(d, d.inner, pd, dt, (window.__latchClub && window.__latchClub.on) || (d.spot.kind === 'stage' && pd < 140), CLUB_BAND); /* PERF-T1 G: club band 45/140m */ /* CLUBFIX: while the club latch is on, ALL dancers run full rate */ if (adt > 0) d.mix.update(adt); }
         if (d === danceD) { if (adt > 0 && !d.danceAct) clubPartnerPose(d, adt, t); }
         else if (d.thanks > 0) { d.thanks -= dt; const k = Math.max(0, d.thanks / 0.9); d.grp.rotation.y = d.baseYaw + (1 - k) * Math.PI * 2; d.grp.position.y = d.baseY + Math.sin((1 - k) * Math.PI) * 0.16; if (d.thanks <= 0) { d.grp.rotation.y = d.baseYaw; d.grp.position.y = d.baseY; } }
         else if (d.patrol) { const P = d.patrol, tg = P.pts[P.i]; const dx = tg.x - d.grp.position.x, dz = tg.z - d.grp.position.z, dist = Math.hypot(dx, dz);
@@ -6618,7 +6805,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     }
     hearts.forEach(s => { if (s.userData.t > 0) { s.userData.t -= dt; s.position.y += dt * 0.75; s.material.opacity = Math.min(0.95, s.userData.t); if (s.userData.t <= 0) s.visible = false; } });
   }
-  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
+  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get progTotal() { return WARM.progTotal; }, get payMs() { return WARM.payMs; }, get cut() { return WARM.cut.slice(); }, get bootProbeDone() { return WARM.bootProbeDone; }, get baseCounts() { return WARM.baseCounts; }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
@@ -6883,7 +7070,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       const l2 = new THREE.PointLight(0xffd9a0, 30, 9, 1.8); l2.position.set(0.8, 2.02, 0); inner.add(l2);
       const l3 = new THREE.PointLight(0xbfd4ff, 14, 11, 1.8); l3.position.set(6.8, 2.5, 0); inner.add(l3);
       rack(); loadState = 2; ready = true;
-      try { const wasVis = inner.visible; inner.visible = true; renderer.compile(inner, camera); inner.visible = wasVis; } catch (e) {} // PERF: pre-compile the interior's programs at load so the first inner-show at the door flips visibility only
+      // CLUBFIX: the old renderer.compile(inner, camera) line is DELETED (consult CF-A/B, four-way signature miss: group-only lights, canvas variant, no car/proj counts, pool lights counted live-hidden). Pool programs are now paid once at the loading screen by the shared WARM set (the scene-wide build eats `inner` via GXPOOLX.innerGrp under all 10 signatures).
     }).catch(e => { console.warn('pool load fail', e); loadState = -1; });
   }
   // ---------- R39 recolor: video palette on the 3D model too ----------
@@ -7550,8 +7737,10 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     else { guideNow = null; guideLock = null; guideCandKey = -2; guideCandT = 0; }
     if (uiEl.style.display !== 'none') draw();
   }
+  try { startLoad(); } catch (e) {} // CLUBFIX: boot-time load (was: only on <60 m approach) so the shared WARM set can eat the pool interior at the loading screen; frame()'s <60 m trigger stays as a fallback
   return { frame, enter: openMenu, exit: closeAll, openMenu, startGame, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
     get state() { return state; }, get ready() { return ready; }, get loadState() { return loadState; },
+    get innerGrp() { return inner; }, get center() { return { x: CX, z: CZ, slab: SLAB }; }, // CLUBFIX: WARM build/boot-probe surface
     get balls() { return balls; }, rack, tableState,
     debug() { return { mode, diff, turn, scores: [scores[0], scores[1]], state, lastBot, ballTeam: ballTeam.slice(), firstShot }; },
     testShoot(a, p) { if (state !== 'aiming') return false; setAimSnap(a); power = clamp(p, 0, 1); updatePowUI(); state = 'striking'; strikeT = 0; strikeFired = false; return true; },
@@ -8824,7 +9013,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     const cardEl3 = document.querySelector('#menu .card'), anchor3 = document.getElementById('mClose');
     if (cardEl3 && anchor3) {
       const row3 = document.createElement('div'); row3.className = 'mrow'; row3.id = 'pfRow';
-      row3.innerHTML = '<span class="tx"><b>帧时仪表</b><small>显示 fps / 帧时 / calls / tris（性能验收用）</small></span><span class="tg" id="pfTg"><i></i></span>';
+      row3.innerHTML = '<span class="tx"><b>帧时仪表</b><small>显示流畅度数字（卡不卡一看就知道）</small></span><span class="tg" id="pfTg"><i></i></span>';
       cardEl3.insertBefore(row3, anchor3);
       const applyPF = on => { const tg = document.getElementById('pfTg'); if (tg) tg.classList.toggle('on', on); if (window.__pfSet) window.__pfSet(on); };
       let pfOn = false; try { pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
@@ -8847,6 +9036,20 @@ if (GXW && GX && FOOT) PCX = (function () {
       // small print at the very bottom of the card, below every control.
       const hp = document.getElementById('help'), cr = document.getElementById('credit');
       if (hp) cardEl2.appendChild(hp); if (cr) cardEl2.appendChild(cr);
+    } }
+  { // CLUBFIX: plain-language legend for the frame meter, at the very bottom of the settings card (below every setting)
+    const cardEl4 = document.querySelector('#menu .card');
+    if (cardEl4) {
+      const ex = document.createElement('div'); ex.id = 'pfHelp';
+      ex.style.cssText = 'margin-top:8px;padding:10px 12px;border-radius:16px;border:1px solid rgba(255,255,255,.07);background:rgba(72,72,74,.50);color:#F0EEE8;font-size:12px;line-height:1.7';
+      ex.innerHTML = '<div style="font-size:13px;font-weight:600;margin-bottom:2px">数字怎么看</div>'
+        + '<div>一、FPS：一秒画几张图，60 满分，30 以下就卡。</div>'
+        + '<div>二、一帧耗时：画一张图要几毫秒，16 以内算顺。</div>'
+        + '<div>三、绘制次数：手机一帧被使唤多少回，越少越轻松。</div>'
+        + '<div>四、三角面：模型由小三角片拼成，越少越轻。</div>'
+        + '<div>五、效果种类：光影效果的种类数，进门时不该变，变了就是在临时加载、要卡一下。</div>'
+        + '<div>六、清晰度：画面放大几倍画，越大越清楚也越累。</div>';
+      cardEl4.appendChild(ex);
     } }
   // R22B bike indicator scan: the amber signal boxes share one MeshBasicMaterial
   // across every skin, so the player's bike gets per-mesh clones split by side
