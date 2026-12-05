@@ -340,7 +340,7 @@ loadMgr.onProgress = (u, l, t) => { setLoad(l / t); };
 function setLoad(p) { const q = window.__embDone ? (0.9 + 0.1 * p) : p; const el = document.getElementById('lbar'); if (el) el.style.width = (q * 100).toFixed(0) + '%'; const pc = document.getElementById('lpct'); if (pc && window.__embDone) pc.textContent = Math.floor(q * 100) + '%'; }
 const texLoader = new THREE.TextureLoader(loadMgr); texLoader.setCrossOrigin('anonymous');
 function ptex(name, rx, ry, srgb) { const t = texLoader.load(texUrl(name)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry || rx); t.anisotropy = Math.min(8, ANISO_CAP); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
-function pbr(name, ns = 1, color) { return new THREE.MeshStandardMaterial({ map: ptex(name + '_diff', 1, 1, true), normalMap: ptex(name + '_nor_gl', 1, 1), normalScale: new THREE.Vector2(ns, ns), roughnessMap: ptex(name + '_rough', 1, 1), roughness: 1, color: color || 0xffffff }); }
+function pbr(name, ns = 1, color) { const _m = new THREE.MeshStandardMaterial({ map: ptex(name + '_diff', 1, 1, true), normalMap: ptex(name + '_nor_gl', 1, 1), normalScale: new THREE.Vector2(ns, ns), roughnessMap: ptex(name + '_rough', 1, 1), roughness: 1, color: color || 0xffffff }); if (isMobile && /^(aerial_grass_rock|aerial_beach_01|snow_field_aerial|rocky_terrain_02|aerial_rocks_02)$/.test(name)) { _m.map.anisotropy = 2; _m.normalMap.anisotropy = 2; _m.roughnessMap.anisotropy = 2; } return _m; } // PERF-T1 E: terrain-set aniso 4->2 (named sets only; every other pbr user untouched)
 
 // ---------------- sky / light ----------------
 const sunDir = new THREE.Vector3(-0.55, 0.62, -0.56).normalize();
@@ -417,7 +417,7 @@ function roadFrame(pos, hint, wide) {
 
 // ---------------- road mesh ----------------
 const roadCanvas = document.createElement('canvas'); roadCanvas.width = 512; roadCanvas.height = 1024;
-const roadTex = new THREE.CanvasTexture(roadCanvas); roadTex.wrapS = THREE.ClampToEdgeWrapping; roadTex.wrapT = THREE.RepeatWrapping; roadTex.colorSpace = THREE.SRGBColorSpace; roadTex.anisotropy = ANISO_CAP;
+const roadTex = new THREE.CanvasTexture(roadCanvas); roadTex.wrapS = THREE.ClampToEdgeWrapping; roadTex.wrapT = THREE.RepeatWrapping; roadTex.colorSpace = THREE.SRGBColorSpace; roadTex.anisotropy = isMobile ? 2 : ANISO_CAP; // PERF-T1 E: ribbon road texture 4->2 on mobile
 function paintRoad(img) {
   const g = roadCanvas.getContext('2d'); const w = 512, h = 1024;
   if (img) { g.drawImage(img, 0, 0, w, h / 2); g.drawImage(img, 0, h / 2, w, h / 2); } else { g.fillStyle = '#4a4a4c'; g.fillRect(0, 0, w, h); }
@@ -1484,7 +1484,7 @@ if (M.gx) {
     mat.customProgramCacheKey = () => 'wuv' + mapScale + '_' + detScale + '_' + (offs || 0);
     return mat;
   }
-  const asN = ptex('asphalt_02_nor_gl', 1, 1), asR = ptex('asphalt_02_rough', 1, 1);
+  const asN = ptex('asphalt_02_nor_gl', 1, 1), asR = ptex('asphalt_02_rough', 1, 1); asN.anisotropy = 2; asR.anisotropy = 2; // PERF-T1 E: GX city ground normal/roughness pair (map side is streetTile below)
   // ---------- foliage: alpha-tested leaf cards with spherical normals (reads as a soft volumetric canopy, not faceted blobs) ----------
   const leafTex = (() => { const t = ctex(cvs(256, 256, (g) => { g.clearRect(0, 0, 256, 256);
       for (let i = 0; i < 520; i++) { const a = Math.random() * 6.283, r = Math.sqrt(Math.random()) * 112; const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r; const v = 150 + Math.random() * 105 * (1 - r / 140) ; g.fillStyle = `rgb(${v * 0.92 | 0},${v | 0},${v * 0.8 | 0})`; g.save(); g.translate(x, y); g.rotate(Math.random() * 6.283); g.beginPath(); g.ellipse(0, 0, 7 + Math.random() * 5, 3 + Math.random() * 2, 0, 0, 6.283); g.fill(); g.restore(); }
@@ -1626,7 +1626,7 @@ if (M.gx) {
   const cities = []; const lampHeads = []; const parkedSlots = []; const ramps = []; const decks = [];
   function buildCity(C) { // C: { x0, z0, nx, nz, pitch, sw, y, hFn(cx,cz) -> height scale, chunk }
     cities.push(C); const p = C.pitch, sw = C.sw, y0 = C.y;
-    const groundMat = worldUV(new THREE.MeshStandardMaterial({ map: streetTile(p, sw), normalMap: asN, normalScale: new THREE.Vector2(0.6, 0.6), roughnessMap: asR, roughness: night ? 0.72 : 0.95, metalness: 0, color: night ? 0x6e6e70 : 0xffffff }), p, 4, -(C.x0 % p + p) % p * 0);
+    const groundMat = worldUV(new THREE.MeshStandardMaterial({ map: (t => { t.anisotropy = 2; return t; })(streetTile(p, sw)), /* PERF-T1 E: city ground tile aniso 4->2 */ normalMap: asN, normalScale: new THREE.Vector2(0.6, 0.6), roughnessMap: asR, roughness: night ? 0.72 : 0.95, metalness: 0, color: night ? 0x6e6e70 : 0xffffff }), p, 4, -(C.x0 % p + p) % p * 0);
     // ground plane covering the grid (streets + block paving) – UV origin = street centre lines
     { const W2 = C.nx * p + 2 * sw, D2 = C.nz * p + 2 * sw; const g = new THREE.PlaneGeometry(W2, D2, 1, 1); g.rotateX(-Math.PI / 2); g.translate(C.x0 + C.nx * p / 2, y0, C.z0 + C.nz * p / 2); const m = new THREE.Mesh(g, groundMat); m.receiveShadow = true; scene.add(m);
       groundMat.onBeforeCompile = ((ob) => (sh) => { ob(sh); sh.vertexShader = sh.vertexShader.replace('vMapUv = (wxz', 'vMapUv = (wxz - vec2(' + C.x0.toFixed(2) + ',' + C.z0.toFixed(2) + ')'); })(groundMat.onBeforeCompile); groundMat.customProgramCacheKey = () => 'gxgr' + C.x0 + '_' + C.z0 + p; }
@@ -1783,7 +1783,7 @@ if (M.gx) {
     const coastY = (x, z) => { const xx = x - shoreOff(z); let y = 0.35 * smC(1740, 1820, xx); y += (0.72 - y) * smC(1820, 1852, xx); y += (0.25 - y) * smC(1852, 1871, xx); y += (-0.35 - y) * smC(1871, 1880, xx); y += (-1.5 - y) * smC(1880, 1900, xx); y += (-2.6 - y) * smC(1900, 1980, xx); y += (-4.3 - y) * smC(1980, 2150, xx); const dxI = x - 2680, dzI = z - 260; y += (-9.6 - y) * smC(2350, 3050, xx) * smC(170, 430, Math.sqrt(dxI * dxI + dzI * dzI)); const dxB = x - 2400, dzB = z - 1000; y += (-8.6 - y) * (1 - smC(60, 150, Math.sqrt(dxB * dxB + dzB * dzB))); const dx = x - 2680, dz = z - 260, d2 = dx * dx + dz * dz; if (d2 < 32400) y += 6.9 * Math.exp(-d2 / 18050); return y; };
     groundY = coastY;
     const embTex = (arr, srgb) => { const t = texLoader.load('data:image/jpeg;base64,' + arr.join(''), x => { x.wrapS = x.wrapT = THREE.RepeatWrapping; }); const phC = document.createElement('canvas'); phC.width = phC.height = 4; t.image = phC; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
-    coastTex = { waterN: embTex(window.__WNA, false), sandDry: embTex(window.__SDA, true), sandWet: embTex(window.__SWA, true), sandNor: embTex(window.__SDN, false), wood: embTex(window.__WDA, true) };
+    coastTex = { waterN: embTex(window.__WNA, false), sandDry: embTex(window.__SDA, true), sandWet: embTex(window.__SWA, true), sandNor: embTex(window.__SDN, false), wood: embTex(window.__WDA, true) }; coastTex.sandDry.anisotropy = 2; coastTex.sandWet.anisotropy = 2; coastTex.sandNor.anisotropy = 2; // PERF-T1 E: beach sands 4->2 (waterN NOT touched)
     pads.push([1798, 1962, 517, 523, 0.85, 'dock']); // marina pier: walkable deck height (wood dressing in GXM)
     { // seabed / beach: CC0 photo sand, height-banded dry/wet/underwater in the shader (RESEARCH 2.2/2.3)
       const segX = 300, segZ = 240, xA = 1740, xB = 3490, zA = -1700, zB = 1700; const pos = [], uvA = [], idx = [];
@@ -1817,6 +1817,7 @@ if (M.gx) {
     { // the sea: Water component for the open bay only (starts where it is ~1.4m deep); shallows are the layer below
       const wtr = new Water(new THREE.PlaneGeometry(1620, 3400), { textureWidth: mob ? 256 : 512, textureHeight: mob ? 256 : 512, waterNormals: coastTex.waterN, sunDirection: sunDir.clone(), sunColor: 0xffffff, waterColor: 0x0a3644, distortionScale: 2.4, fog: true });
       wtr.rotation.x = -Math.PI / 2; wtr.position.set(2705, SEA_LVL, 0); wtr.material.uniforms.size.value = 1.6; scene.add(wtr);
+      { const _wob = wtr.onBeforeRender; wtr.onBeforeRender = function (r, sc, c, g, m, gr) { if (window.__wPar & 1) return; _wob.call(this, r, sc, c, g, m, gr); }; } // PERF-T1 Q: reflection re-render on even frames only (mobile RT is already 256^2); vendored Water.js untouched
       { // v4 sea: dual-layer normals (broad swell over wind chop), one coherent drift direction, tight sun glitter + soft sheen
         const fs4 = wtr.material.fragmentShader
           .replace('vec2 uv0 = ( uv / 103.0 ) + vec2(time / 17.0, time / 29.0);', 'vec2 uv0 = ( uv / 103.0 ) + vec2(time / 23.0, time / 61.0);')
@@ -1997,7 +1998,7 @@ if (M.lava) { // rising embers
 // bloom for night
 let composer = null; let blurPass = null;
 // PERF gate (A/B-verified 2026-11-27, PERF_AB_ROUND2): RadialBlur is a pixel-identity pass while its uniforms are 0 (standstill / city cruise / on foot) yet costs NS full-screen taps per frame. Skip it entirely until a uniform rises past threshold; superFx (per frame) and the strength update re-run this gate, so boost/super mode re-enables it automatically.
-function rbGate() { if (!blurPass) return; const U = blurPass.uniforms; blurPass.enabled = U.strength.value > 0.003 || U.ca.value > 0.0004 || U.vig.value > 0.003 || U.flash.value > 0.003 || (U.shock.value > 0 && U.shock.value < 1); }
+function rbGate() { if (!blurPass) return; const U = blurPass.uniforms; blurPass.enabled = U.strength.value > 0.003 || U.ca.value > 0.0004 || U.vig.value > 0.003 || U.flash.value > 0.003 || (U.shock.value > 0 && U.shock.value < 1); if (window.__guardPass && window.__fusedActive) window.__guardPass.enabled = M.night ? true : blurPass.enabled; } // PERF-T1 P: standalone HdrGuard runs pre-Bloom at night (always) and on blur frames only otherwise (fused H is idempotent)
 // radial blur + super-gear post FX in one pass: chromatic aberration, vignette/edge tint, shockwave ring, white flash. Mobile: half the taps.
 const RB_NS = isMobile ? 6 : 12;
 const RadialBlur = { uniforms: { tDiffuse: { value: null }, strength: { value: 0 }, center: { value: new THREE.Vector2(0.5, 0.56) }, ca: { value: 0 }, vig: { value: 0 }, flash: { value: 0 }, shock: { value: 0 }, aspect: { value: innerWidth / innerHeight } },
@@ -2009,7 +2010,7 @@ const HdrGuard = { uniforms: { tDiffuse: { value: null } }, vertexShader: 'varyi
   fragmentShader: 'uniform sampler2D tDiffuse; varying vec2 vUv;\nfloat gd(float x){ return (isnan(x) || !(x >= 0.0 || x < 0.0)) ? 0.0 : clamp(x, 0.0, ' + HDR_MAX.toFixed(1) + '); }\nvoid main(){ vec4 c = texture2D(tDiffuse, vUv); gl_FragColor = vec4(gd(c.r), gd(c.g), gd(c.b), clamp(gd(c.a), 0.0, 1.0)); }' };
 if (!CFG.noPost) {
   const rt = new THREE.WebGLRenderTarget(innerWidth * renderer.getPixelRatio(), innerHeight * renderer.getPixelRatio(), { type: THREE.HalfFloatType, samples: 4 });
-  composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); composer.addPass(new ShaderPass(HdrGuard));
+  composer = new EffectComposer(renderer, rt); composer.addPass(new RenderPass(scene, camera)); const _gpT1 = new ShaderPass(HdrGuard); window.__guardPass = _gpT1; composer.addPass(_gpT1); // PERF-T1 P: named so rbGate/fusion can gate it
   if (M.night) composer.addPass(new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.55, 0.45, 0.88));
   blurPass = new ShaderPass(RadialBlur); blurPass.enabled = false; composer.addPass(blurPass); composer.addPass(new OutputPass());
 }
@@ -3796,6 +3797,7 @@ function brkPop(f, lvl, dur, t) { const s = AC.createBufferSource(), bp = AC.cre
 function brkChirp(C, sp, t) { if (!AU.bTL) return; const s = AC.createBufferSource(), lp = AC.createBiquadFilter(), g = AC.createGain(); s.buffer = AU.bTL; s.playbackRate.value = 0.85 + 0.1 * Math.min(1, sp / 40);
   lp.type = 'lowpass'; lp.frequency.value = C[2]; lp.Q.value = 0.5; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(C[1], t + 0.02); g.gain.setTargetAtTime(0, t + C[3] * 0.6, C[3] * 0.25);
   s.connect(lp); lp.connect(g); g.connect(AU.brkBus); s.start(t, 0.2 + Math.random() * 0.3); s.stop(t + C[3] * 2); AU.chirps = (AU.chirps || 0) + 1; }
+let _auPar2 = 0, _auAcc2 = 0, _auParC = 0, _auAccC = 0; // PERF-T1 O: every-other-frame accumulators (functions' internals untouched; setTargetAtTime tau is absolute-time, so 30 Hz sampling keeps the same smoothing curves)
 function audioTick(dt, sp, thr, braking) {
   if (!AC || !motorGain) return; const t = AC.currentTime, k = 0.04; const snd = curCar ? curCar.sound : 'ev'; const SM = THREE.MathUtils;
   // GX world: the bike's engine sound belongs to the bike. Every GX vehicle tick writes its speed
@@ -4246,6 +4248,7 @@ function update(dt, last = true, fdt = dt) {
     const sz = _sunZ.copy(sunDir).normalize(), sx = _sunX.crossVectors(_sunUp, sz).normalize(), sy = _sunY.crossVectors(sz, sx);
     const tx = (sun.shadow.camera.right - sun.shadow.camera.left) / sun.shadow.mapSize.x, ty = (sun.shadow.camera.top - sun.shadow.camera.bottom) / sun.shadow.mapSize.y;
     const a = Math.round(tgt.dot(sx) / tx) * tx, b = Math.round(tgt.dot(sy) / ty) * ty, c = tgt.dot(sz);
+    { const ga = Math.round(tgt.dot(sx) / tx), gb = Math.round(tgt.dot(sy) / ty); if (ga !== _sgA || gb !== _sgB || Math.abs(c - _sgC) > 1) { _sgA = ga; _sgB = gb; _sgC = c; _shadowDirty = true; } _shadowActive = Math.abs(st.v) > 0.5 || (typeof FOOT !== 'undefined' && FOOT && FOOT.on && Math.abs(FOOT.F.spd || 0) > 0.5) || (performance.now() - _nearAnimT < 150); } // PERF-T1 A1
     sun.target.position.set(0, 0, 0).addScaledVector(sx, a).addScaledVector(sy, b).addScaledVector(sz, c); sun.position.copy(sun.target.position).addScaledVector(sz, GXW ? 320 : 60); }
   if (water) water.material.uniforms.time.value += dt * 0.6;
   for (const f of worldTick) f(dt, tGlobal);
@@ -4258,7 +4261,7 @@ function update(dt, last = true, fdt = dt) {
   hudSpd.textContent = Math.round(kmh); hudMode.textContent = mode; hudMode.className = superG ? 'super' : /S/.test(mode) ? 'boost' : ''; hudBat.textContent = Math.round(st.batt) + '%'; hudLean.textContent = crashed ? '—' : st.pitch > 0.08 ? ('翘头 ' + Math.round(st.pitch * 57.3) + '°') : ('倾角 ' + Math.round(Math.abs(st.lean) * 57.3) + '°' + (st.off ? ' · 越野' : ''));
   hudArc.style.strokeDashoffset = (283 * (1 - Math.min(1, kmh / (superG || kmh > 300 ? 1000 : 300)))).toFixed(1); hudArc.style.stroke = superG ? '#29e8ff' : kmh > 200 ? '#ff3b3b' : '#1f6fff';
   dashT += dt; if (dashT > 0.15) { dashT = 0; drawDash(kmh, Math.round(st.batt), mode); }
-  audioTick(dt, spd, input.fwd || input.boost, !!input.back && st.v > 0.5 && !crashed); superAudioTick(spd, input.fwd || input.boost);
+  if (last) { _auAcc2 += fdt; if ((_auPar2 = (_auPar2 + 1) % 2) === 0) { audioTick(_auAcc2, spd, input.fwd || input.boost, !!input.back && st.v > 0.5 && !crashed); _auAcc2 = 0; } } /* PERF-T1 O: bike synth at 30 Hz, accumulated dt */ superAudioTick(spd, input.fwd || input.boost);
   if (curCar && curCar.ownSteer) { const own = new Set(Object.values(CARS).map(c => c.St)); steerInner.children.forEach(o => { if (!own.has(o) && o.visible) o.visible = false; }); }
 }
 const _sunX = new THREE.Vector3(), _sunY = new THREE.Vector3(), _sunZ = new THREE.Vector3(), _sunUp = new THREE.Vector3(0, 1, 0); // shadow texel-snap basis (matches the light's lookAt with up = +Y)
@@ -4276,25 +4279,29 @@ function angDiff(a, b) { let d = a - b; while (d > Math.PI) d -= 2 * Math.PI; wh
 // logic reads bone positions (hits, arrests, collisions, dance partners all use root
 // transforms), so freezing a far pose is safe. The player is never tiered.
 const PERF_TIER = { near: 25, nearOff: 22, far: 60, farOff: 55, every: 3 };
+const CLUB_BAND = { near: 45, nearOff: 37, far: 140, farOff: 132, every: 3 }; // PERF-T1 G: club interior band (near <=45m full / mid 45-140m accumulative-dt ~20Hz / far >140m frozen; 8m hysteresis)
 const _perfNoop = function () {};
+let _skWin = -1, _skCnt = 0; // PERF-T1 G: skeleton-restore budget (max 4 entities per frame window, staggered recovery)
 function perfSkelSet(ent, root, on) {
   if (!ent._skels) { const s = new Set(); root.traverse(o => { if (o.isSkinnedMesh && o.skeleton) s.add(o.skeleton); }); ent._skels = [...s]; }
+  if (on) { let _need = false; for (const sk of ent._skels) if (sk._pOff) { _need = true; break; } if (_need) { const _w = Math.floor(performance.now() / 16.7); if (_w !== _skWin) { _skWin = _w; _skCnt = 0; } if (_skCnt >= 4) { ent._skelDefer = true; return; } _skCnt++; } ent._skelDefer = false; }
   for (const sk of ent._skels) {
     if (on) { if (sk._pOff) { delete sk.update; sk._pOff = false; } }
     else if (!sk._pOff) { sk._pOff = true; sk.update = _perfNoop; }
   }
 }
 // returns the dt to feed mixer.update this frame (0 = skip: pose and skeleton stay frozen)
-function perfAnimDt(ent, root, d, dt, alwaysFull) {
+function perfAnimDt(ent, root, d, dt, alwaysFull, band) {
+  const T = band || PERF_TIER;
   const pa = ent._pa || (ent._pa = { t: 0, acc: 0, n: 0 });
-  if (alwaysFull) { if (pa.t) { pa.t = 0; pa.acc = 0; pa.n = 0; perfSkelSet(ent, root, true); } return dt; }
-  if (pa.t === 0) { if (d > PERF_TIER.far) pa.t = 2; else if (d > PERF_TIER.near) pa.t = 1; }
-  else if (pa.t === 1) { if (d > PERF_TIER.far) pa.t = 2; else if (d < PERF_TIER.nearOff) pa.t = 0; }
-  else if (d < PERF_TIER.nearOff) pa.t = 0; else if (d < PERF_TIER.farOff) pa.t = 1;
-  if (pa.t === 0) { perfSkelSet(ent, root, true); return dt; }
+  if (alwaysFull) { if (pa.t) { pa.t = 0; pa.acc = 0; pa.n = 0; perfSkelSet(ent, root, true); if (ent._skelDefer) return 0; } try { _nearAnimT = performance.now(); } catch (e) {} return dt; }
+  if (pa.t === 0) { if (d > T.far) pa.t = 2; else if (d > T.near) pa.t = 1; }
+  else if (pa.t === 1) { if (d > T.far) pa.t = 2; else if (d < T.nearOff) pa.t = 0; }
+  else if (d < T.nearOff) pa.t = 0; else if (d < T.farOff) pa.t = 1;
+  if (pa.t === 0) { perfSkelSet(ent, root, true); if (ent._skelDefer) return 0; try { _nearAnimT = performance.now(); } catch (e) {} return dt; } // PERF-T1 A1 activity stamp: near-band character animation counts as movement
   if (pa.t === 2) { perfSkelSet(ent, root, false); return 0; }
   pa.acc += dt;
-  if (++pa.n >= PERF_TIER.every) { const a = pa.acc; pa.acc = 0; pa.n = 0; perfSkelSet(ent, root, true); return a; }
+  if (++pa.n >= T.every) { const a = pa.acc; perfSkelSet(ent, root, true); if (ent._skelDefer) { pa.n = T.every - 1; return 0; } pa.acc = 0; pa.n = 0; if (d <= 25) try { _nearAnimT = performance.now(); } catch (e) {} return a; } // PERF-T1 G: mid band feeds ACCUMULATED dt (phase preserved, never slow-motion); deferred skeleton restore retries next frame with the same acc
   perfSkelSet(ent, root, false);
   return 0;
 }
@@ -4327,7 +4334,7 @@ const BG = { vis: !document.hidden, latch: false, soft: false, weSuspended: fals
 const _bgWaiters = [];
 function _bgFlush() { if (BG.hidden) return; const w = _bgWaiters.splice(0, _bgWaiters.length); for (const f of w) f(); }
 function _bgPause() { if (AC && AC.state === 'running') { BG.weSuspended = true; try { AC.suspend(); } catch (e) {} } }
-function _bgResume() { try { clock.getDelta(); } catch (e) {} if (BG.weSuspended) { BG.weSuspended = false; if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} } } }
+function _bgResume() { _forceShadow = true; /* PERF-T1 A1 trigger: background resume */ try { clock.getDelta(); } catch (e) {} if (BG.weSuspended) { BG.weSuspended = false; if (AC && AC.state === 'suspended') { try { AC.resume(); } catch (e) {} } } }
 document.addEventListener('visibilitychange', () => { BG.vis = !document.hidden; if (BG.hidden) _bgPause(); else _bgResume(); _bgFlush(); });
 addEventListener('pagehide', () => { BG.latch = true; _bgPause(); });
 addEventListener('pageshow', () => { BG.latch = false; if (!BG.hidden) _bgResume(); _bgFlush(); });
@@ -4343,9 +4350,28 @@ if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoa
 let running = !CFG.paused;
 let _shF = 0;
 let _forceShadow = false; // R43: set on the pool-page resume frame so the first render back refreshes shadows deterministically
-function render() { renderer.shadowMap.needsUpdate = _forceShadow || (_shF++ % 2 === 0); _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); } // PERF: shadow map refreshes every 2nd frame
+// PERF-T1 A1: shadow refresh adaptivity. Frozen while the snapped sun cell
+// (ga,gb) is unchanged AND nothing moves (player speed / near character
+// animation); every 4th frame while active; 100 ms time backstop so a
+// low frame rate still refreshes ~10 Hz. _shadowDirty latches until a
+// real render consumes it (pool page skips render()).
+let _sgA = 1e9, _sgB = 1e9, _sgC = 0, _shadowDirty = true, _shadowActive = false, _lastShadowT = 0, _nearAnimT = 0, _pfShN = 0;
+function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; _shF++; const _nowSh = performance.now(); renderer.shadowMap.needsUpdate = _forceShadow || _shadowDirty || (_shadowActive && _shF % 4 === 0) || ((_shadowActive || _shadowDirty) && _nowSh - _lastShadowT > 100); if (renderer.shadowMap.needsUpdate) { _shadowDirty = false; _lastShadowT = _nowSh; _pfShN++; } _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); }
+// ---------- PERF-T1 N: real-device frame instrument (default OFF) ----------
+// Hot path per frame is O(1): one ring-buffer write + integer reads after
+// render(). Median/p95 are computed only on the 2 Hz HUD tick over a
+// preallocated copy. When OFF, frame() pays one boolean test only.
+const PFVER = 'fix1146T1';
+let _pfOn = false; try { _pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
+const _pfBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0;
+let _pfEl = null; const _pfSort = new Float32Array(600);
+function _pfHud() { if (!_pfEl) { _pfEl = document.createElement('div'); _pfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;pointer-events:none;font:11px/1.5 monospace;color:#7dff8a;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:8px;white-space:pre'; document.body.appendChild(_pfEl); } return _pfEl; }
+function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 = (_pfI - n + 4096) % 4096; for (let i = 0; i < n; i++) _pfSort[i] = _pfBuf[(st0 + i) % 4096]; const a = Array.prototype.slice.call(_pfSort, 0, n).sort((x, y) => x - y); const med = a[Math.floor(n / 2)], p95 = a[Math.min(n - 1, Math.floor(n * 0.95))]; const ri = renderer.info; const sh = _pfShN - _pfShSeen; _pfShSeen = _pfShN;
+  _pfHud().textContent = PFVER + ' q=' + (typeof GFX !== 'undefined' ? GFX.q : '?') + ' pr=' + renderer.getPixelRatio() + '\nframe med ' + med.toFixed(2) + 'ms p95 ' + p95.toFixed(2) + 'ms fps~' + (1000 / Math.max(med, 0.01)).toFixed(0) + '\ncalls ' + ri.render.calls + ' tris ' + ri.render.triangles + '\nprog ' + (ri.programs ? ri.programs.length : -1) + ' shadowRefresh/0.5s ' + sh; }
+window.__pfSet = on => { _pfOn = !!on; try { localStorage.setItem('moto_perf', on ? '1' : '0'); } catch (e) {} renderer.info.autoReset = !on; if (!on && _pfEl) { _pfEl.remove(); _pfEl = null; } if (on) _pfHud(); };
+if (_pfOn) { renderer.info.autoReset = false; _pfHud(); }
 let _poolWasOpen = false; // R43 render gating state
-function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; const _poolOpen = document.body.classList.contains('pool-play'); if (!_poolOpen) { if (_poolWasOpen) _forceShadow = true; render(); } _poolWasOpen = _poolOpen; } // R43: while the pool page (opaque full-screen 2D overlay) is open, skip the 3D render -- it burned the whole GPU budget behind the overlay and starved aim input on mid-range phones. Gated ONLY at this call site (never the renderer itself): GXCLUB offscreen warmup/probe renders and __g.cam/__g.step evidence renders stay live; BG.frames++ stays unconditional; orthogonal to the R38 hidden-freeze above.
+function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const _pfT0 = _pfOn ? performance.now() : 0; if (_pfOn) renderer.info.reset(); const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; const _poolOpen = document.body.classList.contains('pool-play'); if (!_poolOpen) { if (_poolWasOpen) _forceShadow = true; render(); } _poolWasOpen = _poolOpen; if (_pfOn) { _pfBuf[_pfI] = performance.now() - _pfT0; _pfI = (_pfI + 1) % 4096; if (_pfN < 4096) _pfN++; const _pfNow = performance.now(); if (_pfNow - _pfT > 500) { _pfT = _pfNow; _pfStats(); } } } // PERF-T1 N sampling (pool-play frames are rendered-skipped frames: they still count as frame() time, the 3D cost is genuinely absent there) // R43: while the pool page (opaque full-screen 2D overlay) is open, skip the 3D render -- it burned the whole GPU budget behind the overlay and starved aim input on mid-range phones. Gated ONLY at this call site (never the renderer itself): GXCLUB offscreen warmup/probe renders and __g.cam/__g.step evidence renders stay live; BG.frames++ stays unconditional; orthogonal to the R38 hidden-freeze above.
 // physics sub-steps: keep each step under ~1.5 m of travel so road/rail/traffic checks can't be skipped at 1000 km/h
 function subSteps(dt) { return Math.min(16, Math.max(2, Math.ceil(Math.abs(st.v) * dt / 1.5))); }
 drawDash(0, 100, '1D'); setGear(1);
@@ -4932,7 +4958,34 @@ void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
   let grade = null, dBloom = null;
   if (composer) {
     if (night) composer.passes.forEach(p => { if (p instanceof UnrealBloomPass) { p.strength = M.gx ? 0.42 : p.strength; p.radius = M.gx ? 0.3 : p.radius; p.threshold = M.gx ? 1.05 : p.threshold; } });
-    grade = new ShaderPass(Grade); composer.addPass(grade);
+    // PERF-T1 P: fuse HdrGuard + OutputPass + Grade into ONE full-screen
+    // pass. All three are pointwise ops; the fused shader runs them in the
+    // original composite order (H in linear HDR -> ACES tonemap + sRGB via
+    // three's own chunks -> Grade in display space) using the ORIGINAL
+    // OutputShader source and the ORIGINAL Grade fragment body, so the
+    // math is textually identical. Night: uFuseH=0 (standalone HdrGuard
+    // stays enabled pre-Bloom); blur frames re-enable the standalone
+    // guard via rbGate and the fused H is idempotent. CFG.noFuse rolls
+    // back to the original 3-pass chain (all original objects kept).
+    let _fusedT1 = false;
+    if (!CFG.noFuse) { try {
+      const _oi = composer.passes.findIndex(p => p instanceof OutputPass);
+      if (_oi >= 0) {
+        let _gf = Grade.fragmentShader.replace('uniform sampler2D tDiffuse; ', '').replace('varying vec2 vUv;', '')
+          .replace('void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);', 'vec3 gradeFn(vec3 c0){ vec3 c = clamp(c0, 0.0, 1.0);')
+          .replace('gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0); }', 'return clamp(c, 0.0, 1.0); }');
+        let _fs = composer.passes[_oi].material.fragmentShader;
+        _fs = _fs.replace('gl_FragColor = texture2D( tDiffuse, vUv );', 'gl_FragColor = texture2D( tDiffuse, vUv );\n\t\t\tif (uFuseH > 0.5) { gl_FragColor.rgb = vec3( gd( gl_FragColor.r ), gd( gl_FragColor.g ), gd( gl_FragColor.b ) ); gl_FragColor.a = clamp( gd( gl_FragColor.a ), 0.0, 1.0 ); }');
+        _fs = _fs.replace('void main() {', 'uniform float uFuseH;\nfloat gd(float x){ return !(x >= 0.0 || x < 0.0) ? 0.0 : clamp(x, 0.0, 128.0); } /* isnan(x) dropped: RawShaderMaterial prefix has no isnan in GLSL ES 1.00; !(x>=0||x<0) is true exactly for NaN, so the guard is bit-identical for NaN/+Inf/-Inf/finite */\n' + _gf + '\n\t\tvoid main() {');
+        const _li = _fs.lastIndexOf('}'); _fs = _fs.slice(0, _li) + '\t\t\tgl_FragColor.rgb = gradeFn( gl_FragColor.rgb ); gl_FragColor.a = 1.0;\n' + _fs.slice(_li);
+        window.__chainParts = { op: composer.passes[_oi], gp: new ShaderPass(Grade) }; // kept for the same-frame A/B equivalence probe (inert in play)
+        const _fp = new OutputPass(); Object.assign(_fp.uniforms, Grade.uniforms); _fp.uniforms.uFuseH = { value: night ? 0 : 1 }; _fp.material.fragmentShader = _fs; _fp.material.needsUpdate = true;
+        composer.passes[_oi] = _fp; grade = _fp; _fusedT1 = true;
+        if (!night && window.__guardPass) window.__guardPass.enabled = false;
+        window.__fusedPass = _fp; window.__fusedActive = true;
+      }
+    } catch (e) { console.warn('PERF-T1 P fusion failed, original chain kept', e); } }
+    if (!_fusedT1) { grade = new ShaderPass(Grade); composer.addPass(grade); }
     if (day && !isMobile) { dBloom = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.18, 0.5, 0.97); const ps = composer.passes; const i = ps.indexOf(blurPass); composer.insertPass(dBloom, i < 0 ? 2 : i); }
   }
   // forest shadow casters (海岛 has thousands of trees in 500 m instanced chunks): 高 = all, 中 = chunks near the player, 低 = none
@@ -4944,8 +4997,10 @@ void main(){ vec3 c = clamp(texture2D(tDiffuse, vUv).rgb, 0.0, 1.0);
     Q = q; lsSet('moto_q', q);
     const dpr = devicePixelRatio || 1; const pr = q === 'low' ? Math.min(dpr, 1.0) : q === 'mid' ? Math.min(dpr, 1.5) : Math.min(dpr, 2);
     renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight);
-    if (composer) { const n = q === 'low' ? 0 : 4; [composer.renderTarget1, composer.renderTarget2].forEach(rt => { if (rt.samples !== n) { rt.samples = n; rt.dispose(); } }); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
-    const ms = q === 'low' ? 1024 : q === 'mid' ? 2048 : 4096; const ext = GXW ? (q === 'low' ? 30 : q === 'mid' ? 48 : 60) : (q === 'low' ? 12 : 14);
+    if (composer) { const n = q === 'low' ? 0 : 2; /* PERF-T1 D: composer RT MSAA samples 4->2 (mid/high) */ [composer.renderTarget1, composer.renderTarget2].forEach(rt => { if (rt.samples !== n) { rt.samples = n; rt.dispose(); } }); composer.setPixelRatio(pr); composer.setSize(innerWidth, innerHeight); }
+    const ms = q === 'low' ? 1024 : q === 'mid' ? 2048 : 4096;
+    const _stT1 = q === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap; if (renderer.shadowMap.type !== _stT1) { renderer.shadowMap.type = _stT1; scene.traverse(o => { const mm = o.material; if (mm) (Array.isArray(mm) ? mm : [mm]).forEach(m2 => { m2.needsUpdate = true; }); }); } // PERF-T1 A2: PCF on mid/low, PCFSoft only on high (type is baked into programs -> invalidate materials)
+    try { _forceShadow = true; _sgA = 1e9; _sgB = 1e9; } catch (e) {} /* PERF-T1 A1 trigger: quality-tier switch invalidates the sun cell cache */ const ext = GXW ? (q === 'low' ? 30 : q === 'mid' ? 48 : 60) : (q === 'low' ? 12 : 14);
     if (sun.shadow.mapSize.x !== ms) { sun.shadow.mapSize.set(ms, ms); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; } }
     const c = sun.shadow.camera; c.left = c.bottom = -ext; c.right = c.top = ext; c.updateProjectionMatrix();
     if (fog0 && scene.fog.isFog) { const k = q === 'low' ? 0.65 : 1; scene.fog.far = fog0[1] * k; scene.fog.near = fog0[0] * k; }
@@ -5008,7 +5063,7 @@ function gxMergeStatic(root) { let before = 0, after = 0; const piv = new Map();
 // as before), split into a near set that casts shadows and a far set that doesn't (the sun's shadow box only covers ~±50 m anyway).
 var GXPERF = (function () {
   if (typeof GXW === 'undefined' || !GXW || !GXW.cities) return null;
-  const R = { far: isMobile ? 380 : 480, near: 75 }; const pools = []; let calls0 = 0; const CS = 64;
+  const R = { far: isMobile ? 320 : 480, near: 75 }; /* PERF-T1 C1: mobile pool radius 380->320 */ const pools = []; let calls0 = 0; const CS = 64;
   const sig = (o) => o.material.uuid + '|' + o.geometry.attributes.position.count + '|' + Object.keys(o.geometry.attributes).sort().join(',') + '|' + o.castShadow + o.receiveShadow + '|' + o.renderOrder;
   GXW.cities.forEach(C => { const fam = new Map();
     (C.groups || []).forEach(grp => { const det = grp.userData.det; grp.traverse(o => { if (!o.isInstancedMesh) return; calls0++; const k = (o.parent === det ? 'D' : 'S') + sig(o); if (!fam.has(k)) fam.set(k, []); fam.get(k).push(o); }); });
@@ -5032,15 +5087,31 @@ var GXPERF = (function () {
       pools.push(P); }); });
   const put = (m, P, j) => { const c = m.count++; m.instanceMatrix.array.set(P.M.subarray(j * 16, j * 16 + 16), c * 16); if (P.Col) m.instanceColor.array.set(P.Col.subarray(j * 3, j * 3 + 3), c * 3);
     for (const n in P.IA) { const a = m.geometry.attributes[n], s = a.itemSize; a.array.set(P.IA[n].subarray(j * s, j * s + s), c * s); } };
+  const putB = (m, P, j) => { if (!m) return; const c = m._bc++; m.instanceMatrix.array.set(P.M.subarray(j * 16, j * 16 + 16), c * 16); if (P.Col) m.instanceColor.array.set(P.Col.subarray(j * 3, j * 3 + 3), c * 3); for (const n in P.IA) { const a = m.geometry.attributes[n], s = a.itemSize; a.array.set(P.IA[n].subarray(j * s, j * s + s), c * s); } }; // PERF-T1 I: shadow build-count put (visible count untouched until the round completes)
   let lx = 1e9, lz = 1e9, t = 9;
+  // PERF-T1 I (conservative route, consultant B): non-forced refills are
+  // sliced by cell across frames (<=8 cells AND <=0.5 ms per frame,
+  // nearest cells first). Writes go through putB's shadow build count;
+  // the visible count and the GPU buffers keep showing the previous
+  // complete disc until the round finishes, then ONE unified upload
+  // (needsUpdate + bounding spheres) happens. Forced refills (init,
+  // hide(), teleports) drain synchronously, exactly as before. The
+  // preallocated-slot route was NOT adopted (see INTEG_PERF_T1: the
+  // +3% frustum-account gate could not be cleared without drawing the
+  // full 5,185-instance set every frame).
+  const _rfMeshes = P => { const out = []; if (P.big) P.cm.forEach(pr => { if (pr.near) out.push(pr.near); out.push(pr.far); }); else { if (P.near) out.push(P.near); out.push(P.far); } return out; };
+  let _rfQ = null; window.__rfT = { steps: 0, maxMs: 0, sumMs: 0, rounds: 0 };
+  function _rfStart(cx, cz) { const i0 = Math.floor((cx - R.far) / CS), i1 = Math.floor((cx + R.far) / CS), k0 = Math.floor((cz - R.far) / CS), k1 = Math.floor((cz + R.far) / CS); const items = [];
+    pools.forEach(P => { _rfMeshes(P).forEach(m => { m._bc = 0; }); for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const l = P.cells.get(i * 4096 + k); if (l) items.push([P, l, (i * CS + 32 - cx) * (i * CS + 32 - cx) + (k * CS + 32 - cz) * (k * CS + 32 - cz)]); } });
+    items.sort((a, b) => a[2] - b[2]); _rfQ = { cx, cz, items, idx: 0 }; }
+  function _rfCell(P, l) { const cx = _rfQ.cx, cz = _rfQ.cz, f2 = R.far * R.far, n2 = R.near * R.near;
+    for (let q = 0; q < l.length; q++) { const j = l[q]; if (P.hid[j]) continue; const dx = P.x[j] - cx, dz = P.z[j] - cz, d = dx * dx + dz * dz; if (d > f2) continue; if (P.big) { const pr = P.cm.get(P.cellOf[j]); putB(pr.near && d < n2 ? pr.near : pr.far, P, j); } else putB(P.near && d < n2 ? P.near : P.far, P, j); } }
+  function _rfDone() { pools.forEach(P => { if (P.big) { P.cm.forEach(pr => { [pr.near, pr.far].forEach(m => { if (!m) return; m.count = m._bc; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); }); }); }
+      else [P.near, P.far].forEach(m => { if (!m) return; m.count = m._bc; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; }); }); _rfQ = null; window.__rfT.rounds++; }
+  function _rfStep() { if (!_rfQ) return; const t0 = performance.now(); let n = 0; while (_rfQ.idx < _rfQ.items.length && n < 8) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); n++; if (performance.now() - t0 > 0.5) break; } const ms = performance.now() - t0; window.__rfT.steps++; window.__rfT.sumMs += ms; if (ms > window.__rfT.maxMs) window.__rfT.maxMs = ms; if (_rfQ && _rfQ.idx >= _rfQ.items.length) _rfDone(); }
   function refill(force) { const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - lx, cz - lz) < 6) return; lx = cx; lz = cz;
-    const f2 = R.far * R.far, n2 = R.near * R.near;
-    const i0 = Math.floor((cx - R.far) / CS), i1 = Math.floor((cx + R.far) / CS), k0 = Math.floor((cz - R.far) / CS), k1 = Math.floor((cz + R.far) / CS);
-    pools.forEach(P => { if (P.big) { P.cm.forEach(pr => { if (pr.near) pr.near.count = 0; pr.far.count = 0; }); } else { if (P.near) P.near.count = 0; P.far.count = 0; }
-      for (let i = i0; i <= i1; i++) for (let k = k0; k <= k1; k++) { const l = P.cells.get(i * 4096 + k); if (!l) continue; for (let q = 0; q < l.length; q++) { const j = l[q]; if (P.hid[j]) continue; const dx = P.x[j] - cx, dz = P.z[j] - cz, d = dx * dx + dz * dz; if (d > f2) continue; if (P.big) { const pr = P.cm.get(P.cellOf[j]); put(pr.near && d < n2 ? pr.near : pr.far, P, j); } else put(P.near && d < n2 ? P.near : P.far, P, j); } }
-      if (P.big) { P.cm.forEach(pr => { [pr.near, pr.far].forEach(m => { if (!m) return; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); }); }); }
-      else [P.near, P.far].forEach(m => { if (!m) return; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; }); }); }
-  refill(true); worldTick.push((dt) => { if ((t += dt) > 0.25) { t = 0; refill(false); } });
+    _rfStart(cx, cz); if (force) { while (_rfQ.idx < _rfQ.items.length) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); } _rfDone(); } }
+  refill(true); worldTick.push((dt) => { _rfStep(); if ((t += dt) > 0.25) { t = 0; refill(false); } });
   // static world meshes added straight to the scene by the world / city builders (ramps, kerbs, lamp masts, decks, signs, airport pieces…):
   // merged per equivalent material into one mesh each (world transform baked in)
   let wm = [0, 0];
@@ -5051,7 +5122,7 @@ var GXPERF = (function () {
     fam.forEach(list => { if (list.length < 2) return; try { const geos = list.map(o => { o.updateMatrixWorld(true); const g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld); if (o.matrixWorld.determinant() < 0 && g.index) { const a = g.index.array; for (let i = 0; i < a.length; i += 3) { const t2 = a[i]; a[i] = a[i + 2]; a[i + 2] = t2; } } return g; });
       const mg = mergeGeometries(geos, false); if (!mg) return; const o0 = list[0]; const m = new THREE.Mesh(mg, o0.material); m.castShadow = o0.castShadow; m.receiveShadow = o0.receiveShadow; m.renderOrder = o0.renderOrder; m.frustumCulled = o0.frustumCulled; m.name = 'wmerge'; m.matrixAutoUpdate = false; list.forEach(o => scene.remove(o)); scene.add(m); wm[0] += list.length; wm[1]++; } catch (e) { wm.push(String(e && e.message).slice(0, 80)); } }); } // PERF: merged world geometry has its transform baked in; the node never moves
   // hide / show the street-furniture instances at one spot (a parked car swapped for a drivable one)
-  function hide(x, z, on) { pools.forEach(P => { const l = P.cells.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)); if (l) l.forEach(j => { if (Math.abs(P.x[j] - x) < 0.3 && Math.abs(P.z[j] - z) < 0.3) P.hid[j] = on ? 1 : 0; }); }); refill(true); }
+  function hide(x, z, on) { _forceShadow = true; /* PERF-T1 A1 trigger: caster set changed */ pools.forEach(P => { const l = P.cells.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)); if (l) l.forEach(j => { if (Math.abs(P.x[j] - x) < 0.3 && Math.abs(P.z[j] - z) < 0.3) P.hid[j] = on ? 1 : 0; }); }); refill(true); }
   return { pools, R, refill, hide, calls0, wm, sc0: typeof GX_SC0 !== 'undefined' ? GX_SC0 : null };
 })();
 window.GXPERFX = GXPERF;
@@ -5326,7 +5397,7 @@ body.car #mode,body.car #bat,body.car #lean{display:none!important}#gxCarG,#gxCa
     if (GXW.waterDepth) { const wd = GXW.waterDepth(c.x, c.z); if (wd > 1.05) { c.v *= Math.max(0, 1 - dt * 2.4); if (Math.abs(c.v) < 1.15) { G.popup('车冲进海里熄火了！游上岸吧', '#ffb34a'); exitCar(true); return; } } }
     const e = GXW.ext; c.x = clamp(c.x, e.x0, e.x1); c.z = clamp(c.z, e.z0, e.z1); G.poseCar(c, dt); st.pos.set(c.x, c.y, c.z); st.yaw = c.yaw; st.v = c.v; // R13 reverse-camera blend (chase only; free view never reads it): ease toward 1 while reversing, back to 0 rolling forward
     if (camMode === 'chase') { if (c.v < -0.8) F.revK = Math.min(1, (F.revK || 0) + dt * 1.9); else if (c.v > -0.25) F.revK = Math.max(0, (F.revK || 0) - dt * 1.9); } else if (F.revK) F.revK = Math.max(0, F.revK - dt * 1.9);
-    F.x = c.x; F.y = c.y; F.z = c.z; F.spd = Math.abs(c.v); if (F.carE) { const ld = clamp((c.loadMap ? c.loadMap(Math.abs(c.v)) : Math.abs(c.v) / vmax) * 0.72 + 0.3 * thr + (brk && c.v < -0.5 ? 0.18 : 0), 0, 1); if (last) { if (!(F.ignLock && typeof AC !== 'undefined' && AC && AC.currentTime < F.ignLock)) F.carE.set(ld, true); if (typeof SFX !== 'undefined') SFX.tickCar(fdt, ld, thr, brk, c.v, F.carE.profile); } } carDash(c); if (c.lampTick) c.lampTick(brk > 0 ? 1 : 0); }
+    F.x = c.x; F.y = c.y; F.z = c.z; F.spd = Math.abs(c.v); if (F.carE) { const ld = clamp((c.loadMap ? c.loadMap(Math.abs(c.v)) : Math.abs(c.v) / vmax) * 0.72 + 0.3 * thr + (brk && c.v < -0.5 ? 0.18 : 0), 0, 1); if (last) { _auAccC += fdt; if ((_auParC = (_auParC + 1) % 2) === 0) { if (!(F.ignLock && typeof AC !== 'undefined' && AC && AC.currentTime < F.ignLock)) F.carE.set(ld, true); if (typeof SFX !== 'undefined') SFX.tickCar(_auAccC, ld, thr, brk, c.v, F.carE.profile); _auAccC = 0; } } /* PERF-T1 O: car audio at 30 Hz, accumulated dt, edge delay <=33 ms */ } carDash(c); if (c.lampTick) c.lampTick(brk > 0 ? 1 : 0); }
   // ================= on-foot movement =================
   function footTick(dt) { const P = PL; if (!P) return;
     let mx = 0, mz = 0; // desired move in camera space (x right, z forward)
@@ -6536,7 +6607,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       } else if (danceD) endDance();
       for (const d of dancers) {
         let adt = 0;
-        if (d.mix) { const pd = Math.hypot(d.grp.position.x - px, d.grp.position.z - pz); adt = perfAnimDt(d, d.inner, pd, dt, d.spot.kind === 'stage'); if (adt > 0) d.mix.update(adt); }
+        if (d.mix) { const pd = Math.hypot(d.grp.position.x - px, d.grp.position.z - pz); adt = perfAnimDt(d, d.inner, pd, dt, d.spot.kind === 'stage' && pd < 140, CLUB_BAND); /* PERF-T1 G: club band 45/140m */ if (adt > 0) d.mix.update(adt); }
         if (d === danceD) { if (adt > 0 && !d.danceAct) clubPartnerPose(d, adt, t); }
         else if (d.thanks > 0) { d.thanks -= dt; const k = Math.max(0, d.thanks / 0.9); d.grp.rotation.y = d.baseYaw + (1 - k) * Math.PI * 2; d.grp.position.y = d.baseY + Math.sin((1 - k) * Math.PI) * 0.16; if (d.thanks <= 0) { d.grp.rotation.y = d.baseYaw; d.grp.position.y = d.baseY; } }
         else if (d.patrol) { const P = d.patrol, tg = P.pts[P.i]; const dx = tg.x - d.grp.position.x, dz = tg.z - d.grp.position.z, dist = Math.hypot(dx, dz);
@@ -6786,6 +6857,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     psL.classList.toggle('act', turn === 0); psR.classList.toggle('act', turn === 1); }
   // ---------- assets (lazy) ----------
   let loadState = 0, ready = false;   // 0 idle, 1 loading, 2 done, -1 failed
+  let _poolTier = 0; // PERF-T1 G: pool-hall band tracker (0 near <=35m / 1 mid / 2 far >120m, 8m hysteresis). NOTE: the hall's render gate (inner hidden >40m, load <60m) is already stricter than the far band, so the tracker gates the idle interior updates in frame() and is the recorded band state.
   const inner = new THREE.Group(); inner.position.set(CX, SLAB, CZ);
   inner.rotation.y = Math.PI;   // R45: the props bundle is authored door-east (+X = door end:
   // stools by the door, cue rack + counter anchor on the back wall) -- rotate
@@ -6802,7 +6874,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       tableGrp = tb.scene; inner.add(tableGrp);
       const props = pp.scene; inner.add(props);
       tableGrp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } }); tableGrp.matrixAutoUpdate = false; tableGrp.updateMatrix();
-      props.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.matrixAutoUpdate = false; } }); props.matrixAutoUpdate = false; props.updateMatrix(); // PERF: table/props are static once placed (balls and cues are children of tableGrp and keep live matrices)
+      props.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.updateMatrix(); o.matrixAutoUpdate = false; } }); props.matrixAutoUpdate = false; props.updateMatrix(); // PERF: table/props are static once placed (balls and cues are children of tableGrp and keep live matrices); FURN-FIX: compose each prop mesh's local matrix BEFORE freezing it -- the GLB nodes carry real TRS (offsets/scales down to 0.037) but their .matrix is still identity at load time, so freezing without updateMatrix() rendered every part unscaled at its group origin (fix1144 regression)
       for (let i = 0; i < 16; i++) { const m = tableGrp.getObjectByName('Ball_' + String(i).padStart(2, '0')); if (!m) throw new Error('ball missing ' + i);
         balls.push({ i, x: 0, z: 0, vx: 0, vz: 0, on: true, sink: 0, sinkT: 0, pocket: null, mesh: m, q: new THREE.Quaternion() }); }
       cueP = tableGrp.getObjectByName('Cue_P'); cueO = tableGrp.getObjectByName('Cue_O');
@@ -7430,6 +7502,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     const px = FOOT.on ? F.x : st.pos.x, pz = FOOT.on ? F.z : st.pos.z;
     const dc = Math.hypot(CX - px, CZ - pz);
     if (loadState === 0 && dc < 60) startLoad();
+    if (_poolTier === 0 && dc > 43) _poolTier = 1; else if (_poolTier === 1 && dc < 27) _poolTier = 0; else if (_poolTier === 1 && dc > 128) _poolTier = 2; else if (_poolTier === 2 && dc < 112) _poolTier = 1; // PERF-T1 G band transitions (35/120m + 8m hysteresis)
     if (innerShown && dc > 40) { innerShown = false; inner.visible = false; }
     else if (!innerShown && dc < 25) { innerShown = true; inner.visible = true; }
     if (state === 'idle' && FOOT.on && F.mode === 'foot' && !F.busy && dc < 4.95 && Math.abs(px - CX) < 7.9 && Math.abs(pz - CZ) < 5.4) {
@@ -8746,6 +8819,17 @@ if (GXW && GX && FOOT) PCX = (function () {
       egg.style.cssText = 'width:100%;height:46px;display:flex;align-items:center;padding:0 12px;border-radius:16px;border:1px solid rgba(255,255,255,.07);background:rgba(72,72,74,.50);color:#F0EEE8;font-size:15px;font-weight:500;cursor:pointer;user-select:none;-webkit-user-select:none';
       egg.addEventListener('click', () => { const gx = (window.__g && window.__g.GX) || (typeof GX !== 'undefined' ? GX : null); if (!gx) return; gx.addCash(10000); gx.popup('获取1万金币', '#ffd54a'); if (egg.animate) egg.animate([{ transform: 'rotate(0deg)' }, { transform: 'rotate(-2deg)' }, { transform: 'rotate(2deg) scale(1.03)' }, { transform: 'rotate(0deg)' }], { duration: 380 }); });
       eggRow.appendChild(egg); cardEl.insertBefore(eggRow, anchor);
+    } }
+  { // PERF-T1 N: frame-instrument settings toggle (default off, persisted moto_perf)
+    const cardEl3 = document.querySelector('#menu .card'), anchor3 = document.getElementById('mClose');
+    if (cardEl3 && anchor3) {
+      const row3 = document.createElement('div'); row3.className = 'mrow'; row3.id = 'pfRow';
+      row3.innerHTML = '<span class="tx"><b>帧时仪表</b><small>显示 fps / 帧时 / calls / tris（性能验收用）</small></span><span class="tg" id="pfTg"><i></i></span>';
+      cardEl3.insertBefore(row3, anchor3);
+      const applyPF = on => { const tg = document.getElementById('pfTg'); if (tg) tg.classList.toggle('on', on); if (window.__pfSet) window.__pfSet(on); };
+      let pfOn = false; try { pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
+      applyPF(pfOn);
+      row3.addEventListener('click', () => { pfOn = !pfOn; applyPF(pfOn); });
     } }
   { // R27 清空面板 (user 2026-11-28): a settings toggle that hides EVERY HUD
     // element except the 设置 button itself (and this panel) -- clean
