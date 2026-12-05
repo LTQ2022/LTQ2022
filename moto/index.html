@@ -4413,14 +4413,20 @@ window.__BG = BG;
 
 // ---------------- loop ----------------
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); if (composer) composer.setSize(innerWidth, innerHeight); });
-// STARTFIX: the start gate now holds the loading overlay until the WARM
-// bill is PAID IN FULL. CLUBFIX paid it in post-spawn frame slices, so the
-// bill landed in the first minute of play (user phone verdict 2026-12-05:
-// the opening minute was the laggiest of all). Release = assets done &&
-// WARM done && boot-car uploads paid; a 75 s hard cap keeps the overlay
-// from ever trapping a player (any remainder falls back to the old
-// in-game slicing). While the gate is held, GXCLUB forces the sync payoff
-// path at a 120 ms frame budget (see stepWarm / GXCLUB.frame).
+// STARTFIX2: the start gate holds the loading overlay until the WARM bill
+// is PAID IN FULL -- no early release, ever. STARTFIX's 75 s cap released
+// fix1148 with ~90% of the (then 42,735-pair) bill unpaid, and the
+// remainder was sliced out of the first minute of play at a 12 ms/frame
+// floor with batch-internal program links running 100-600 ms: the user's
+// phone verdict was a full minute of input lag. The bill is now the
+// program-deduped set (~5.2k pairs, see GXCLUB dedupQueue), the player
+// model pays behind the gate too (FOOT / window.__plPaid), and release =
+// assets done && WARM done && boot-car uploads paid && PL paid. The 75 s
+// figure survives ONLY as the slow-device note threshold (and a 180 s PL
+// failsafe) -- pure insurance: past it the gate STAYS, still showing real
+// progress; a player is never released into an unpaid world. While the
+// gate is held, GXCLUB forces the sync payoff path at a 200 ms frame
+// budget (see stepWarm / GXCLUB.frame).
 window.__bootGate = true;
 let __assetsDone = false, __bootReleased = false, __capT0 = 0;
 function __releaseBoot() { if (__bootReleased) return; __bootReleased = true; window.__bootGate = false; const l = document.getElementById('loading'); if (l) { l.style.opacity = 0; setTimeout(() => l.remove(), 800); } window.__ready = true; }
@@ -4429,9 +4435,11 @@ setInterval(() => { if (__bootReleased) return;
   const C = window.GXCLUBX, w = C && C.res ? C.res.warm2 : null;
   const warmDone = !!(w && w.state === 'done');
   const upOk = window.__pcxUploadDone !== false;
-  if (__assetsDone && !__capT0) __capT0 = performance.now(); // the anti-trap cap runs from ASSETS-done (the payoff cannot start earlier), never from navigation -- a slow network alone must not spend it
-  if ((__assetsDone && warmDone && upOk) || (__capT0 && performance.now() - __capT0 > 75000)) { __releaseBoot(); return; }
-  if (__assetsDone && w) { const pc = document.getElementById('lpct'), lb = document.getElementById('lbar'); const f = w.total ? Math.min(1, w.done / w.total) : 0; if (pc) pc.textContent = '正在准备画面 ' + Math.round(100 * f) + '%'; if (lb) lb.style.width = (90 + 10 * f).toFixed(0) + '%'; }
+  if (__assetsDone && !__capT0) __capT0 = performance.now(); // the slow-device clock runs from ASSETS-done (the payoff cannot start earlier), never from navigation -- a slow network alone must not spend it
+  if (__assetsDone) window.__gateWarm = true; // STARTFIX2: FOOT may load + pay the player model behind the gate from here on
+  const plOk = window.__plPaid === true || (__capT0 && performance.now() - __capT0 > 180000); // PL failsafe: insurance only, sized past FOOT's own 150 s retry budget (which spans the whole WARM payoff) + parse time; fires only if FOOT never reports
+  if (__assetsDone && warmDone && upOk && plOk) { __releaseBoot(); return; }
+  if (__assetsDone && w) { const pc = document.getElementById('lpct'), lb = document.getElementById('lbar'); const f = w.total ? Math.min(1, w.done / w.total) : 0; if (pc) pc.textContent = '正在准备画面 ' + Math.round(100 * f) + '%' + ((__capT0 && performance.now() - __capT0 > 75000) ? '（设备较慢，仍在准备中）' : ''); if (lb) lb.style.width = (90 + 10 * f).toFixed(0) + '%'; }
 }, 120);
 if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoad(); }, 100);
 let running = !CFG.paused;
@@ -5302,12 +5310,23 @@ if (GXW && GX && GX.open) FOOT = (function () {
       return GXA.get('casual-walker', 0);
     });
   }
-  const ready = new Promise(r => { const w = () => window.__ready ? r() : setTimeout(w, 300); w(); }).then(() => loadPL()).then(g => {
+  const ready = new Promise(r => { const w = () => (window.__ready || window.__gateWarm) ? r() : setTimeout(w, 300); w(); }).then(() => loadPL()).then(g => {
     prepSk(g.scene, true); PL = rig(g.scene, g.__clips || tevyClips(g)); PL.g = new THREE.Group(); PL.g.add(g.scene); PL.g.visible = false; scene.add(PL.g); PL.anim('idle', 0); if (g.__str) { PL.cadW = STR_CAD_W; PL.cadR = STR_CAD_R; PL.capW = 1.6; PL.capR = 1.6; PL.noFix = true; PL.noLock = true; PL.eyeH = 1.666; PL.plFix = true; } F.ready = true;
-    if (window.GXCLUBX && window.GXCLUBX.warmRoot) window.GXCLUBX.warmRoot(PL.g); // STARTFIX: the player model loads after the start gate by design, so it missed the boot WARM set -- pay its materials here, before the first dismount
+    // STARTFIX2: the player model pays its (deduped) warmRoot bill BEHIND
+    // the start gate -- the gate waits on window.__plPaid. warmRoot needs
+    // WARM done, so retry until it lands; the 150 s budget spans the
+    // whole WARM payoff (a shorter cap would flag "paid" while WARM is
+    // still paying and release with PL unpaid -- bench-caught). After
+    // the budget, flag paid anyway: the gate must never trap on one
+    // model (its compiles then land on the first on-foot frames, as
+    // pre-STARTFIX2), and the gate's own 180 s failsafe is the outer bound.
+    (async () => { const t0 = performance.now();
+      try { while (performance.now() - t0 < 150000) { if (window.GXCLUBX && window.GXCLUBX.warmRoot && await window.GXCLUBX.warmRoot(PL.g)) break; await new Promise(r => setTimeout(r, 500)); } }
+      catch (e) {}
+      window.__plPaid = true; })();
     // pedestrians load after the player (they are not needed to get off the bike)
     Promise.all(PEDS_SLUGS.map(s => GXA.get(s, 1).then(g2 => { prepSk(g2.scene, !mob); PEDT.push({ scene: g2.scene, clips: tevyClips(g2), slug: s }); }).catch(() => null))).then(initPeds);
-  }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); });
+  }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); window.__plPaid = true; }); // STARTFIX2: a failed player load must not trap the start gate either
   // ---------- HUD + touch controls ----------
   const css = `#fHud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(66px + 27.3vw + env(safe-area-inset-top));width:132px;pointer-events:none;z-index:3}
 #fHud .bar{height:6px;border-radius:3px;background:rgba(0,0,0,.55);margin-top:4px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.6)}#fHud .bar i{display:block;height:100%;width:100%;transition:width .2s}
@@ -6156,6 +6175,54 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
         else if (kind === 'skin' && !byKey.get(key).skeleton) byKey.get(key).skeleton = o.skeleton; } });
     return { entries: [...byKey.values()], meshN };
   }
+  // STARTFIX2: program-level dedup. three r160's program cache key
+  // (WebGLPrograms.getProgramCacheKey) is a function of a material
+  // PARAMETER SET plus a small geometry-side parameter set -- not of the
+  // material instance, and not of the census's full geometry signature
+  // (attribute item sizes, morph relative flag, custom attribute names
+  // and skeleton identity never reach the key). matFP/geoKey reproduce
+  // exactly those key inputs, audited line-by-line against the vendored
+  // r160 source (getParameters / getProgramCacheKeyParameters /
+  // getProgramCacheKeyBooleans); every doubtful field resolves FINER
+  // than three (defines values stringified, env map by texture uuid,
+  // shader sources hashed, customProgramCacheKey() called -- it defaults
+  // to the onBeforeCompile source, the SF #1/#2 trap), never coarser, so
+  // two pairs sharing a dedup key always share one program. Bench proof
+  // (probe_sf2mini*): after paying the dedup set, 1,008 consecutive
+  // full-queue pairs across sig 0 and the club signature created ZERO
+  // new programs. Light counts sit in EVERY material's key, so dedup is
+  // strictly within one signature; the 33-signature closure is unchanged.
+  function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  const TEXSLOTS = ['map', 'matcap', 'aoMap', 'lightMap', 'bumpMap', 'normalMap', 'displacementMap', 'emissiveMap', 'metalnessMap', 'roughnessMap', 'anisotropyMap', 'clearcoatMap', 'clearcoatNormalMap', 'clearcoatRoughnessMap', 'iridescenceMap', 'iridescenceThicknessMap', 'sheenColorMap', 'sheenRoughnessMap', 'specularMap', 'specularColorMap', 'specularIntensityMap', 'transmissionMap', 'thicknessMap', 'gradientMap', 'alphaMap'];
+  function matFP(m) { const P = []; P.push(m.type);
+    if (m.isShaderMaterial || m.isRawShaderMaterial) { P.push(m.vertexShader || '', m.fragmentShader || ''); } // raw, not hashed (critic F6): a 32-bit hash collision would merge two programs
+    if (m.defines) { const ks = Object.keys(m.defines); for (const k of ks) P.push('d' + k + '=' + String(m.defines[k])); } // insertion order, NOT sorted (critic F5): three's key walks defines in insertion order, so order is part of the key
+    if (m.extensions) { for (const k of ['derivatives', 'fragDepth', 'drawBuffers', 'shaderTextureLOD', 'clipCullDistance', 'multiDraw']) P.push(m.extensions[k] ? 1 : 0); } // critic F4: HAS_EXTENSIONS bits enter the key (no game material sets them today -- future-proofing)
+    P.push('pr' + (m.precision || ''));
+    if (m.envMap) P.push('E' + m.envMap.uuid); else if (m.isMeshStandardMaterial && scene.environment) P.push('S' + scene.environment.uuid); else P.push('E-');
+    for (const s of TEXSLOTS) { const t = m[s]; P.push(t ? t.channel : -1); }
+    P.push(m.anisotropy > 0 ? 1 : 0, m.clearcoat > 0 ? 1 : 0, m.iridescence > 0 ? 1 : 0, m.sheen > 0 ? 1 : 0, m.transmission > 0 ? 1 : 0);
+    P.push(m.normalMapType || 0); P.push(m.combine === undefined ? '' : m.combine);
+    P.push(m.fog === true ? 1 : 0, m.sizeAttenuation === true ? 1 : 0, m.vertexColors === true ? 1 : 0, m.flatShading === true ? 1 : 0, m.dithering === true ? 1 : 0, m.premultipliedAlpha === true ? 1 : 0);
+    P.push(m.side, m.transparent ? 1 : 0, m.blending, m.alphaTest > 0 ? 1 : 0, m.alphaHash ? 1 : 0);
+    P.push(m.depthPacking === undefined ? '' : m.depthPacking);
+    P.push(m.glslVersion || '', m.isRawShaderMaterial ? 1 : 0);
+    P.push(m.map && m.map.isVideoTexture ? 'V' + (m.map.colorSpace || '') : '');
+    P.push(m.customProgramCacheKey());
+    return P.join('|'); }
+  function geoKey(e, m) { const A = e.attrs, mo = e.morph;
+    const hasP = mo.p > 0, hasN = mo.n > 0, hasC = mo.c > 0;
+    const mc = hasP ? mo.p : hasN ? mo.n : hasC ? mo.c : 0;
+    return [e.kind === 'inst' ? 1 : 0, (e.kind === 'inst' && e.hasIC) ? 1 : 0, e.kind === 'skin' ? 1 : 0,
+      hasP ? 1 : 0, hasN ? 1 : 0, hasC ? 1 : 0, mc,
+      ('tangent' in A) && (!!m.normalMap || (m.anisotropy > 0)) ? 1 : 0,
+      (m.vertexColors === true && A.color === 4) ? 1 : 0,
+      ('uv1' in A) ? 1 : 0, ('uv2' in A) ? 1 : 0, ('uv3' in A) ? 1 : 0,
+      (e.kind === 'points' && ('uv' in A) && (!!m.map || !!m.alphaMap)) ? 1 : 0].join(','); }
+  function dedupQueue(entries) { const seen = new Set(); const fpCache = new Map();
+    const fpOf = m => { if (!fpCache.has(m.uuid)) { let f; try { f = matFP(m); } catch (err) { f = 'U' + m.uuid; } fpCache.set(m.uuid, f); } return fpCache.get(m.uuid); };
+    const q = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of entries) { const k = si + '|' + fpOf(e.mat) + '|' + geoKey(e, e.mat); if (seen.has(k)) continue; seen.add(k); q.push({ e, s: si }); }
+    return q; }
   function buildWarmSet() {
     // CLUBFIX: the set is the WHOLE scene's (material, geometry-signature)
     // pairs -- program variants are per material instance, and city
@@ -6166,7 +6233,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     const got = collectEntries(scene);
     WARM.entries = got.entries;
     WARM.baseCounts = lightCensusLive();
-    WARM.queue = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of WARM.entries) WARM.queue.push({ e, s: si });
+    WARM.queue = dedupQueue(WARM.entries); // STARTFIX2: one representative pair per distinct program (42,735 pairs -> ~5.2k measured); coverage identical, see dedupQueue
     WARM.total = WARM.queue.length; WARM.doneN = 0; WARM.matMeshes = got.meshN;
     const uniq = new Set(); for (const e of WARM.entries) uniq.add(e.mat.uuid); WARM.matUnique = uniq.size;
     WARM.lightSig = warmFingerprint(); WARM.fp = WARM.lightSig; WARM.built = true; WARM.payT0 = performance.now();
@@ -6245,7 +6312,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     if (WARM.state !== 'done' || !WARM.baseCounts || !root) return false;
     try {
       const got = collectEntries(root); if (!got.entries.length) return false;
-      const q = []; for (let si = 0; si < WARM_SIGS.length; si++) for (const e of got.entries) q.push({ e, s: si });
+      const q = dedupQueue(got.entries); // STARTFIX2: same program dedup as the boot bill
       const tot = q.length; let done = 0;
       while (q.length) { const t0 = performance.now();
         while (q.length && performance.now() - t0 < 40) { const s0 = q[0].s; const batch = []; while (q.length && batch.length < WARM_BATCH && q[0].s === s0) batch.push(q.shift()); done += warmBatchLocal(batch); }
@@ -6817,10 +6884,12 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
       // mode (dcClub = 0 bypasses the >=300 m early-out; budget floored at
       // 12 ms) so the bill is paid at the loading screen / spawn, not at the
       // door. gateTick keeps the REAL distance (spawn shows no card/veil).
-      // STARTFIX: while the start gate is held, the payoff budget is
-      // 120 ms a frame and stepWarm forces the sync path -- the loading
-      // screen has no gameplay load to protect, and the bill ends there.
-      if (WARM.state !== 'done') warmTick(0, window.__bootGate ? 120 : Math.max(budget - usedMs, 12)); else warmTick(dcClub, Math.max(0, budget - usedMs));
+      // STARTFIX2: while the start gate is held, the payoff budget is
+      // 200 ms a frame and stepWarm forces the sync path -- the loading
+      // screen has no gameplay load to protect, longer slices amortise
+      // the per-frame scene render, and the bill ends there (the gate
+      // never releases early now, so no remainder can spill into play).
+      if (WARM.state !== 'done') warmTick(0, window.__bootGate ? 200 : Math.max(budget - usedMs, 12)); else warmTick(dcClub, Math.max(0, budget - usedMs));
       gateTick(dcClub); }
     if (danceD && !nearClub) endDance();
     for (const Lt of lights) Lt.visible = nearClub && innerShown;
