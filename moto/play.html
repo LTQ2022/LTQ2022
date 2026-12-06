@@ -4,7 +4,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;touch-action:none
 #app canvas{display:block}
 #loading{position:fixed;inset:0;background:#0b0d10;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#cfd6e0;z-index:30;transition:opacity .8s}
 #loading b{font-size:46px;letter-spacing:8px;font-weight:800;margin-bottom:2px}#loading span{font-size:12px;opacity:.6;margin-bottom:18px}
-#lb{width:200px;height:3px;background:#222;border-radius:3px;overflow:hidden}#lbar{height:100%;width:0;background:linear-gradient(90deg,#ff2bd6,#29e8ff);transition:width .3s}#lpct{font-size:56px;font-weight:800;color:#fff;line-height:1.15;letter-spacing:1px}#lerr{display:none;margin-top:18px;text-align:center}#lerrm{color:#ff7070;font-size:14px;margin-bottom:12px}#lretry{padding:10px 36px;border-radius:22px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff;font-size:15px;font-weight:700}
+#leta{display:block;margin-top:-10px}#lb{width:200px;height:3px;background:#222;border-radius:3px;overflow:hidden}#lbar{height:100%;width:0;background:linear-gradient(90deg,#ff2bd6,#29e8ff);transition:width .3s}#lpct{font-size:56px;font-weight:800;color:#fff;line-height:1.15;letter-spacing:1px}#lerr{display:none;margin-top:18px;text-align:center}#lerrm{color:#ff7070;font-size:14px;margin-bottom:12px}#lretry{padding:10px 36px;border-radius:22px;border:1.5px solid rgba(255,255,255,.45);background:rgba(255,255,255,.08);color:#fff;font-size:15px;font-weight:700}
 #dash{position:fixed;left:50%;top:calc(60px + env(safe-area-inset-top));transform:translateX(-50%);width:37.6vw;max-width:420px;height:28vw;max-height:313px;border-radius:18px;background:rgba(8,10,14,.62);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);color:#fff;text-align:center;pointer-events:none}
 #dash svg{position:absolute;left:7.9%;top:5.1%;width:84.2%;height:auto}
 #spd{position:absolute;left:0;right:0;top:30%;font-size:42px;line-height:1;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-1px}
@@ -85,7 +85,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
 #bTraffic{display:none!important}
 </style></head><body>
 <div id="app"></div><canvas id="fx" style="position:fixed;inset:0;pointer-events:none;z-index:0"></canvas>
-<div id="loading"><b>GTA7</b><div id="lpct">0%</div><span id="lcnt">第 0 / 共 306 个文件</span><div id="lb"><div id="lbar"></div></div><div id="lerr"><div id="lerrm"></div><button id="lretry">重试</button></div></div>
+<div id="loading"><b>GTA7</b><div id="lpct">0%</div><span id="lcnt">正在下载车辆和场景文件</span><span id="leta">正在加载…</span><div id="lb"><div id="lbar"></div></div><div id="lerr"><div id="lerrm"></div><button id="lretry">重试</button></div></div>
 <div id="dash"><svg width="160" height="100" viewBox="0 0 160 100"><path d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="rgba(255,255,255,.12)" stroke-width="6" stroke-linecap="round"/><path id="arc" d="M10 90 A70 70 0 0 1 150 90" fill="none" stroke="#1f6fff" stroke-width="6" stroke-linecap="round" stroke-dasharray="283" stroke-dashoffset="283"/></svg>
 <div id="mode">1D</div><div id="bat">100%</div><div id="spd">0</div><div id="unit">km/h</div><div id="lean">倾角 0°</div></div>
 <div class="btn" id="bL" data-k="left">◀</div><div class="btn" id="bR" data-k="right">▶</div>
@@ -103,18 +103,42 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
 <script>window.__bake=new URLSearchParams(location.search).has('bake');window.__CFG={};</script>
 <script>
 (function () {
-  var LIST = ["gx/emb/ap1.js", "gx/emb/ap2.js", "gx/emb/ap3.js", "gx/emb/mf1.js", "gx/emb/mf2.js", "gx/emb/mf3.js", "gx/emb/mf4.js", "gx/emb/le1.js", "gx/emb/le2.js", "gx/emb/le3.js", "gx/emb/bt1.js", "gx/emb/ws1.js", "gx/emb/ws2.js", "gx/emb/wn1.js", "gx/emb/sd1.js", "gx/emb/sd2.js", "gx/emb/sw1.js", "gx/emb/wd1.js", "gx/emb/cm1.js", "gx/emb/cm2.js", "gx/emb/cm3.js", "gx/emb/cm4.js", "gx/emb/cm5.js", "gx/emb/cm6.js", "gx/emb/cm7.js", "gx/emb/cm8.js", "gx/emb/cm9.js", "gx/emb/cm10.js", "gx/emb/cm11.js", "gx/emb/cm12.js", "gx/emb/cm13.js", "gx/emb/cm14.js", "gx/emb/cm15.js", "gx/emb/al1.js", "gx/emb/al2.js", "gx/emb/al3.js", "gx/emb/al4.js", "gx/emb/al5.js", "gx/emb/al6.js", "gx/emb/al7.js", "gx/emb/al8.js", "gx/emb/al9.js", "gx/emb/al10.js", "gx/emb/al11.js", "gx/emb/al12.js", "gx/emb/al13.js", "gx/emb/al14.js", "gx/emb/al15.js", "gx/emb/al16.js", "gx/emb/al17.js", "gx/emb/al18.js", "gx/emb/ar1.js", "gx/emb/ar2.js", "gx/emb/ar3.js", "gx/emb/ar4.js", "gx/emb/ar5.js", "gx/emb/ar6.js", "gx/emb/ar7.js", "gx/emb/ar8.js", "gx/emb/ar9.js", "gx/emb/ar10.js", "gx/emb/ar11.js", "gx/emb/ar12.js", "gx/emb/ar13.js", "gx/emb/ar14.js", "gx/emb/ar15.js", "gx/emb/ar16.js", "gx/emb/ar17.js", "gx/emb/ar18.js", "gx/emb/ar19.js", "gx/emb/ar20.js", "gx/emb/ar21.js", "gx/emb/ar22.js", "gx/emb/ar23.js", "gx/emb/ar24.js", "gx/emb/ar25.js", "gx/emb/ar26.js", "gx/emb/ar27.js", "gx/emb/ar28.js", "gx/emb/ar29.js", "gx/emb/ar30.js", "gx/emb/ad1.js", "gx/emb/ad2.js", "gx/emb/ad3.js", "gx/emb/ad4.js", "gx/emb/ad5.js", "gx/emb/ad6.js", "gx/emb/ad7.js", "gx/emb/ad8.js", "gx/emb/ad9.js", "gx/emb/ad10.js", "gx/emb/ad11.js", "gx/emb/ad12.js", "gx/emb/ad13.js", "gx/emb/ad14.js", "gx/emb/bb1.js", "gx/emb/bb2.js", "gx/emb/bb3.js", "gx/emb/bb4.js", "gx/emb/bb5.js", "gx/emb/bb6.js", "gx/emb/bb7.js", "gx/emb/bb8.js", "gx/emb/an1.js", "gx/emb/an2.js", "gx/emb/an3.js", "gx/emb/an4.js", "gx/emb/an5.js", "gx/emb/an6.js", "gx/emb/an7.js", "gx/emb/an8.js", "gx/emb/an9.js", "gx/emb/an10.js", "gx/emb/an11.js", "gx/emb/an12.js", "gx/emb/an13.js", "gx/emb/an14.js", "gx/emb/an15.js", "gx/emb/an16.js", "gx/emb/an17.js", "gx/emb/an18.js", "gx/emb/an19.js", "gx/emb/an20.js", "gx/emb/an21.js", "gx/emb/an22.js", "gx/emb/an23.js", "gx/emb/an24.js", "gx/emb/an25.js", "gx/emb/an26.js", "gx/emb/c41.js", "gx/emb/c42.js", "gx/emb/c43.js", "gx/emb/c44.js", "gx/emb/c45.js", "gx/emb/c46.js", "gx/emb/c47.js", "gx/emb/c48.js", "gx/emb/c49.js", "gx/emb/c410.js", "gx/emb/c411.js", "gx/emb/c412.js", "gx/emb/c413.js", "gx/emb/c414.js", "gx/emb/c415.js", "gx/emb/c416.js", "gx/emb/dw1.js", "gx/emb/dw2.js", "gx/emb/dw3.js", "gx/emb/dw4.js", "gx/emb/dw5.js", "gx/emb/dw6.js", "gx/emb/dw7.js", "gx/emb/dw8.js", "gx/emb/dw9.js", "gx/emb/dw10.js", "gx/emb/dw11.js", "gx/emb/sp1.js", "gx/emb/sp2.js", "gx/emb/sp3.js", "gx/emb/sp4.js", "gx/emb/sp5.js", "gx/emb/sp6.js", "gx/emb/sp7.js", "gx/emb/s31.js", "gx/emb/s32.js", "gx/emb/s33.js", "gx/emb/s34.js", "gx/emb/s35.js", "gx/emb/s36.js", "gx/emb/s37.js", "gx/emb/s21.js", "gx/emb/s22.js", "gx/emb/s23.js", "gx/emb/s24.js", "gx/emb/s25.js", "gx/emb/s26.js", "gx/emb/s27.js", "gx/emb/el1.js", "gx/emb/el2.js", "gx/emb/el3.js", "gx/emb/el4.js", "gx/emb/el5.js", "gx/emb/el6.js", "gx/emb/el7.js", "gx/emb/el8.js", "gx/emb/el9.js", "gx/emb/el10.js", "gx/emb/el11.js", "gx/emb/el12.js", "gx/emb/el13.js", "gx/emb/el14.js", "gx/emb/el15.js", "gx/emb/el16.js", "gx/emb/el17.js", "gx/emb/el18.js", "gx/emb/el19.js", "gx/emb/ky1.js", "gx/emb/ky2.js", "gx/emb/ky3.js", "gx/emb/ky4.js", "gx/emb/ky5.js", "gx/emb/ky6.js", "gx/emb/ky7.js", "gx/emb/ky8.js", "gx/emb/ky9.js", "gx/emb/ky10.js", "gx/emb/ky11.js", "gx/emb/bk1.js", "gx/emb/bk2.js", "gx/emb/bk3.js", "gx/emb/bk4.js", "gx/emb/bk5.js", "gx/emb/bk6.js", "gx/emb/bk7.js", "gx/emb/bk8.js", "gx/emb/bk9.js", "gx/emb/bk10.js", "gx/emb/bk11.js", "gx/emb/bk12.js", "gx/emb/bk13.js", "gx/emb/bk14.js", "gx/emb/bk15.js", "gx/emb/bk16.js", "gx/emb/bk17.js", "gx/emb/bk18.js", "gx/emb/bk19.js", "gx/emb/bk20.js", "gx/emb/bk21.js", "gx/emb/bk22.js", "gx/emb/bk23.js", "gx/emb/bk24.js", "gx/emb/bk25.js", "gx/emb/kbc1.js", "gx/emb/kbc2.js", "gx/emb/kbs1.js", "gx/emb/kbs2.js", "gx/emb/kbs3.js", "gx/emb/kbs4.js", "gx/emb/kbh1.js", "gx/emb/kbo1.js", "gx/emb/kbo2.js", "gx/emb/ksp1.js", "gx/emb/ksq1.js", "gx/emb/kdj1.js", "gx/emb/kdj2.js", "gx/emb/kdj3.js", "gx/emb/kdj4.js", "gx/emb/ktr1.js", "gx/emb/kl11.js", "gx/emb/kl21.js", "gx/emb/kvd1.js", "gx/emb/kvs1.js", "gx/emb/kvt1.js", "gx/emb/kvt2.js", "gx/emb/kvc1.js", "gx/emb/kvh1.js", "gx/emb/kvb1.js", "gx/emb/kdf1.js", "gx/emb/kpo1.js", "gx/emb/kdb1.js", "gx/emb/kne1.js", "gx/emb/kne2.js", "gx/emb/kne3.js", "gx/emb/kcn1.js", "gx/emb/kcn2.js", "gx/emb/kch1.js", "gx/emb/kch2.js", "gx/emb/kch3.js", "gx/emb/kpl1.js", "gx/emb/kpl2.js", "gx/emb/kef1.js", "gx/emb/kef2.js", "gx/emb/kef3.js", "gx/emb/kef4.js", "gx/emb/kef5.js", "gx/emb/kac1.js", "gx/emb/klc1.js", "gx/emb/klc2.js", "gx/emb/tw1.js", "gx/emb/tw2.js", "gx/emb/tw3.js", "gx/emb/tw4.js", "gx/emb/tw5.js", "gx/emb/tw6.js", "gx/emb/tw7.js", "gx/emb/tw8.js", "gx/emb/tw9.js", "gx/emb/tw10.js", "gx/emb/tw11.js", "gx/emb/tw12.js", "gx/emb/tw13.js", "gx/emb/tw14.js", "gx/emb/tw15.js", "gx/emb/tw16.js", "gx/emb/tw17.js", "gx/emb/tw18.js", "gx/emb/tw19.js", "gx/emb/rm1.js", "gx/emb/rm2.js", "gx/emb/pt1.js", "gx/emb/pt2.js", "gx/emb/pt3.js", "gx/emb/pt4.js", "gx/emb/pt5.js", "gx/emb/pt6.js", "gx/emb/pt7.js", "gx/emb/pt8.js", "gx/emb/pt9.js", "gx/emb/pt10.js", "gx/emb/pt11.js", "gx/emb/pt12.js", "gx/emb/pt13.js", "gx/emb/pt14.js", "gx/emb/pt15.js", "gx/emb/pt16.js", "gx/emb/pt17.js", "gx/emb/pt18.js", "gx/emb/pt19.js", "gx/emb/pt20.js", "gx/emb/su1.js", "gx/emb/su2.js", "gx/emb/su3.js", "gx/emb/su4.js", "gx/emb/su5.js", "gx/emb/su6.js", "gx/emb/su7.js", "gx/emb/su8.js", "gx/emb/su9.js"];
+  var LIST = ["gx/emb/ap1.js", "gx/emb/ap2.js", "gx/emb/ap3.js", "gx/emb/mf1.js", "gx/emb/mf2.js", "gx/emb/mf3.js", "gx/emb/mf4.js", "gx/emb/le1.js", "gx/emb/le2.js", "gx/emb/le3.js", "gx/emb/bt1.js", "gx/emb/ws1.js", "gx/emb/ws2.js", "gx/emb/wn1.js", "gx/emb/sd1.js", "gx/emb/sd2.js", "gx/emb/sw1.js", "gx/emb/wd1.js", "gx/emb/cm1.js", "gx/emb/cm2.js", "gx/emb/cm3.js", "gx/emb/cm4.js", "gx/emb/cm5.js", "gx/emb/cm6.js", "gx/emb/cm7.js", "gx/emb/cm8.js", "gx/emb/cm9.js", "gx/emb/cm10.js", "gx/emb/cm11.js", "gx/emb/cm12.js", "gx/emb/cm13.js", "gx/emb/cm14.js", "gx/emb/cm15.js", "gx/emb/al1.js", "gx/emb/al2.js", "gx/emb/al3.js", "gx/emb/al4.js", "gx/emb/al5.js", "gx/emb/al6.js", "gx/emb/al7.js", "gx/emb/al8.js", "gx/emb/al9.js", "gx/emb/al10.js", "gx/emb/al11.js", "gx/emb/al12.js", "gx/emb/al13.js", "gx/emb/al14.js", "gx/emb/al15.js", "gx/emb/al16.js", "gx/emb/al17.js", "gx/emb/al18.js", "gx/emb/ar1.js", "gx/emb/ar2.js", "gx/emb/ar3.js", "gx/emb/ar4.js", "gx/emb/ar5.js", "gx/emb/ar6.js", "gx/emb/ar7.js", "gx/emb/ar8.js", "gx/emb/ar9.js", "gx/emb/ar10.js", "gx/emb/ar11.js", "gx/emb/ar12.js", "gx/emb/ar13.js", "gx/emb/ar14.js", "gx/emb/ar15.js", "gx/emb/ar16.js", "gx/emb/ar17.js", "gx/emb/ar18.js", "gx/emb/ar19.js", "gx/emb/ar20.js", "gx/emb/ar21.js", "gx/emb/ar22.js", "gx/emb/ar23.js", "gx/emb/ar24.js", "gx/emb/ar25.js", "gx/emb/ar26.js", "gx/emb/ar27.js", "gx/emb/ar28.js", "gx/emb/ar29.js", "gx/emb/ar30.js", "gx/emb/ad1.js", "gx/emb/ad2.js", "gx/emb/ad3.js", "gx/emb/ad4.js", "gx/emb/ad5.js", "gx/emb/ad6.js", "gx/emb/ad7.js", "gx/emb/ad8.js", "gx/emb/ad9.js", "gx/emb/ad10.js", "gx/emb/ad11.js", "gx/emb/ad12.js", "gx/emb/ad13.js", "gx/emb/ad14.js", "gx/emb/bb1.js", "gx/emb/bb2.js", "gx/emb/bb3.js", "gx/emb/bb4.js", "gx/emb/bb5.js", "gx/emb/bb6.js", "gx/emb/bb7.js", "gx/emb/bb8.js", "gx/emb/an1.js", "gx/emb/an2.js", "gx/emb/an3.js", "gx/emb/an4.js", "gx/emb/an5.js", "gx/emb/an6.js", "gx/emb/an7.js", "gx/emb/an8.js", "gx/emb/an9.js", "gx/emb/an10.js", "gx/emb/an11.js", "gx/emb/an12.js", "gx/emb/an13.js", "gx/emb/an14.js", "gx/emb/an15.js", "gx/emb/an16.js", "gx/emb/an17.js", "gx/emb/an18.js", "gx/emb/an19.js", "gx/emb/an20.js", "gx/emb/an21.js", "gx/emb/an22.js", "gx/emb/an23.js", "gx/emb/an24.js", "gx/emb/an25.js", "gx/emb/an26.js", "gx/emb/c41.js", "gx/emb/c42.js", "gx/emb/c43.js", "gx/emb/c44.js", "gx/emb/c45.js", "gx/emb/c46.js", "gx/emb/c47.js", "gx/emb/c48.js", "gx/emb/c49.js", "gx/emb/c410.js", "gx/emb/c411.js", "gx/emb/c412.js", "gx/emb/c413.js", "gx/emb/c414.js", "gx/emb/c415.js", "gx/emb/c416.js", "gx/emb/dw1.js", "gx/emb/dw2.js", "gx/emb/dw3.js", "gx/emb/dw4.js", "gx/emb/dw5.js", "gx/emb/dw6.js", "gx/emb/dw7.js", "gx/emb/dw8.js", "gx/emb/dw9.js", "gx/emb/dw10.js", "gx/emb/dw11.js", "gx/emb/sp1.js", "gx/emb/sp2.js", "gx/emb/sp3.js", "gx/emb/sp4.js", "gx/emb/sp5.js", "gx/emb/sp6.js", "gx/emb/sp7.js", "gx/emb/s31.js", "gx/emb/s32.js", "gx/emb/s33.js", "gx/emb/s34.js", "gx/emb/s35.js", "gx/emb/s36.js", "gx/emb/s37.js", "gx/emb/s21.js", "gx/emb/s22.js", "gx/emb/s23.js", "gx/emb/s24.js", "gx/emb/s25.js", "gx/emb/s26.js", "gx/emb/s27.js", "gx/emb/el1.js", "gx/emb/el2.js", "gx/emb/el3.js", "gx/emb/el4.js", "gx/emb/el5.js", "gx/emb/el6.js", "gx/emb/el7.js", "gx/emb/el8.js", "gx/emb/el9.js", "gx/emb/el10.js", "gx/emb/el11.js", "gx/emb/el12.js", "gx/emb/el13.js", "gx/emb/el14.js", "gx/emb/el15.js", "gx/emb/el16.js", "gx/emb/el17.js", "gx/emb/el18.js", "gx/emb/el19.js", "gx/emb/ky1.js", "gx/emb/ky2.js", "gx/emb/ky3.js", "gx/emb/ky4.js", "gx/emb/ky5.js", "gx/emb/ky6.js", "gx/emb/ky7.js", "gx/emb/ky8.js", "gx/emb/ky9.js", "gx/emb/ky10.js", "gx/emb/ky11.js", "gx/emb/bk1.js", "gx/emb/bk2.js", "gx/emb/bk3.js", "gx/emb/bk4.js", "gx/emb/bk5.js", "gx/emb/bk6.js", "gx/emb/bk7.js", "gx/emb/bk8.js", "gx/emb/bk9.js", "gx/emb/bk10.js", "gx/emb/bk11.js", "gx/emb/bk12.js", "gx/emb/bk13.js", "gx/emb/bk14.js", "gx/emb/bk15.js", "gx/emb/bk16.js", "gx/emb/bk17.js", "gx/emb/bk18.js", "gx/emb/bk19.js", "gx/emb/bk20.js", "gx/emb/bk21.js", "gx/emb/bk22.js", "gx/emb/bk23.js", "gx/emb/bk24.js", "gx/emb/bk25.js", "gx/emb/kbc1.js", "gx/emb/kbc2.js", "gx/emb/kbs1.js", "gx/emb/kbs2.js", "gx/emb/kbs3.js", "gx/emb/kbs4.js", "gx/emb/kbh1.js", "gx/emb/kbo1.js", "gx/emb/kbo2.js", "gx/emb/ksp1.js", "gx/emb/ksq1.js", "gx/emb/kdj1.js", "gx/emb/kdj2.js", "gx/emb/kdj3.js", "gx/emb/kdj4.js", "gx/emb/ktr1.js", "gx/emb/kl11.js", "gx/emb/kl21.js", "gx/emb/kvd1.js", "gx/emb/kvs1.js", "gx/emb/kvt1.js", "gx/emb/kvt2.js", "gx/emb/kvc1.js", "gx/emb/kvh1.js", "gx/emb/kvb1.js", "gx/emb/kdf1.js", "gx/emb/kpo1.js", "gx/emb/kdb1.js", "gx/emb/kne1.js", "gx/emb/kne2.js", "gx/emb/kne3.js", "gx/emb/kcn1.js", "gx/emb/kcn2.js", "gx/emb/kch1.js", "gx/emb/kch2.js", "gx/emb/kch3.js", "gx/emb/kpl1.js", "gx/emb/kpl2.js", "gx/emb/kef1.js", "gx/emb/kef2.js", "gx/emb/kef3.js", "gx/emb/kef4.js", "gx/emb/kef5.js", "gx/emb/kac1.js", "gx/emb/klc1.js", "gx/emb/klc2.js", "gx/emb/tw1.js", "gx/emb/tw2.js", "gx/emb/tw3.js", "gx/emb/tw4.js", "gx/emb/tw5.js", "gx/emb/tw6.js", "gx/emb/tw7.js", "gx/emb/tw8.js", "gx/emb/tw9.js", "gx/emb/tw10.js", "gx/emb/tw11.js", "gx/emb/tw12.js", "gx/emb/tw13.js", "gx/emb/tw14.js", "gx/emb/tw15.js", "gx/emb/tw16.js", "gx/emb/tw17.js", "gx/emb/tw18.js", "gx/emb/tw19.js", "gx/emb/rm1.js", "gx/emb/rm2.js", "gx/emb/pt1.js", "gx/emb/pt2.js", "gx/emb/pt3.js", "gx/emb/pt4.js", "gx/emb/pt5.js", "gx/emb/pt6.js", "gx/emb/pt7.js", "gx/emb/pt8.js", "gx/emb/pt9.js", "gx/emb/pt10.js", "gx/emb/pt11.js", "gx/emb/pt12.js", "gx/emb/pt13.js", "gx/emb/pt14.js", "gx/emb/pt15.js", "gx/emb/pt16.js", "gx/emb/pt17.js", "gx/emb/pt18.js", "gx/emb/pt19.js", "gx/emb/pt20.js", "gx/emb/su1.js", "gx/emb/su2.js", "gx/emb/su3.js", "gx/emb/su4.js", "gx/emb/su5.js", "gx/emb/su6.js", "gx/emb/su7.js", "gx/emb/su8.js", "gx/emb/su9.js", "gx/emb/wt1.js", "gx/emb/wt2.js", "gx/emb/wt3.js", "gx/emb/wt4.js", "gx/emb/wt5.js", "gx/emb/wt6.js", "gx/emb/wt7.js", "gx/emb/wt8.js", "gx/emb/wt9.js", "gx/emb/wt10.js", "gx/emb/wt11.js", "gx/emb/wt12.js", "gx/emb/wt13.js", "gx/emb/wt14.js", "gx/emb/wt15.js", "gx/emb/wt16.js", "gx/emb/wt17.js", "gx/emb/wt18.js", "gx/emb/wt19.js", "gx/emb/wt20.js", "gx/emb/wt21.js", "gx/emb/wt22.js", "gx/emb/wt23.js", "gx/emb/wt24.js", "gx/emb/wt25.js", "gx/emb/wt26.js", "gx/emb/wt27.js", "gx/emb/wt28.js", "gx/emb/wt29.js", "gx/emb/wt30.js", "gx/emb/wt31.js", "gx/emb/wt32.js", "gx/emb/wt33.js", "gx/emb/wt34.js", "gx/emb/wt35.js", "gx/emb/wt36.js", "gx/emb/wt37.js", "gx/emb/wt38.js", "gx/emb/dn1.js", "gx/emb/dn2.js", "gx/emb/dn3.js", "gx/emb/dn4.js", "gx/emb/dn5.js", "gx/emb/dn6.js", "gx/emb/dn7.js", "gx/emb/dn8.js", "gx/emb/dn9.js", "gx/emb/dn10.js", "gx/emb/dn11.js", "gx/emb/dn12.js", "gx/emb/dn13.js", "gx/emb/dn14.js", "gx/emb/dn15.js", "gx/emb/dn16.js", "gx/emb/dn17.js", "gx/emb/dn18.js", "gx/emb/dn19.js", "gx/emb/dn20.js", "gx/emb/dn21.js", "gx/emb/dn22.js", "gx/emb/dn23.js", "gx/emb/dn24.js", "gx/emb/dn25.js", "gx/emb/dn26.js", "gx/emb/dn27.js", "gx/emb/dn28.js", "gx/emb/dn29.js", "gx/emb/dn30.js", "gx/emb/dn31.js", "gx/emb/dn32.js", "gx/emb/dn33.js", "gx/emb/dn34.js", "gx/emb/dn35.js", "gx/emb/dn36.js", "gx/emb/dn37.js", "gx/emb/dn38.js", "gx/emb/dn39.js", "gx/emb/dn40.js", "gx/emb/sv1.js", "gx/emb/sv2.js", "gx/emb/sv3.js", "gx/emb/sv4.js", "gx/emb/sv5.js", "gx/emb/sv6.js", "gx/emb/sv7.js", "gx/emb/sv8.js", "gx/emb/sv9.js", "gx/emb/sv10.js", "gx/emb/sv11.js", "gx/emb/sv12.js", "gx/emb/sv13.js", "gx/emb/sv14.js", "gx/emb/sv15.js", "gx/emb/sv16.js", "gx/emb/sv17.js", "gx/emb/sv18.js", "gx/emb/sv19.js", "gx/emb/sv20.js", "gx/emb/sv21.js", "gx/emb/sv22.js", "gx/emb/pl1.js", "gx/emb/pl2.js", "gx/emb/pl3.js", "gx/emb/pl4.js", "gx/emb/pp1.js", "gx/emb/sh_o1.js", "gx/emb/sh_o2.js", "gx/emb/sh_o3.js", "gx/emb/sh_o4.js", "gx/emb/sh_cap.js"];
+
+  window.__LOAD = (function () {
+    var order = ['emb','assets','world','people','shop','audio','warm','upload'];
+    var stages = { emb:{w:34,f:0,label:'正在下载车辆和场景文件'}, assets:{w:8,f:0,label:'正在拼装城市、车辆和人物'}, world:{w:12,f:0,label:'正在拼装城市、车辆和人物'}, people:{w:8,f:0,label:'正在准备人物'}, shop:{w:3,f:0,label:'正在应用改装'}, audio:{w:3,f:0,label:'正在准备声音'}, warm:{w:24,f:0,label:'正在准备夜店、台球和全部车辆画面'}, upload:{w:8,f:0,label:'正在做最后检查'} };
+    var shown = 0, rate = 0, lastShown = 0, lastT = Date.now(), degraded = [];
+    function render() {
+      var total = 0, label = '马上进入游戏';
+      for (var i = 0; i < order.length; i++) { var st = stages[order[i]]; total += st.w * st.f; if (st.f < 1 && label === '马上进入游戏') label = st.label; }
+      if (total > shown) shown = total;
+      var now = Date.now(), dtMin = (now - lastT) / 60000;
+      if (!document.hidden && dtMin > 0.001 && shown > lastShown) { var inst = (shown - lastShown) / dtMin; rate = rate ? rate * 0.75 + inst * 0.25 : inst; lastShown = shown; lastT = now; }
+      else if (document.hidden || dtMin > 0.5) { lastT = now; lastShown = shown; }
+      var pct = total >= 100 ? 100 : Math.min(99, Math.floor(shown));
+      var pc = document.getElementById('lpct'), ct = document.getElementById('lcnt'), br = document.getElementById('lbar'), et = document.getElementById('leta');
+      if (pc) pc.textContent = pct + '%';
+      if (ct) ct.textContent = label + (degraded.length ? '（' + degraded.join('；') + '）' : '');
+      if (br) br.style.width = pct + '%';
+      if (et) {
+        if (total >= 100) et.textContent = '马上进入游戏';
+        else if (!rate || shown < 3) et.textContent = '正在加载…';
+        else { var eta = (100 - shown) / rate; et.textContent = eta < 1 ? '预计还需不到 1 分钟' : '预计还需约 ' + Math.ceil(eta) + ' 分钟'; }
+      }
+      return total;
+    }
+    return { stages: stages, degraded: degraded,
+      set: function (id, f, label) { var st = stages[id]; if (!st) return; st.f = Math.max(st.f, Math.min(1, Math.max(0, f || 0))); if (label) st.label = label; render(); },
+      degrade: function (msg) { if (degraded.indexOf(msg) < 0) degraded.push(msg); render(); },
+      render: render, get shown() { return shown; } };
+  })();
   var TOTAL = LIST.length, TIMEOUT = 20000, PRE = 6;
   var state = [], preloaded = {}, done = 0, nextIdx = 0, running = false, liveAtt = null;
   for (var i = 0; i < TOTAL; i++) state.push(0);
   var pctEl = document.getElementById('lpct'), cntEl = document.getElementById('lcnt'), barEl = document.getElementById('lbar');
   var errBox = document.getElementById('lerr'), errMsg = document.getElementById('lerrm'), retryBtn = document.getElementById('lretry');
-  function upd() {
-    var p = Math.floor(done / TOTAL * 90);
-    if (pctEl) pctEl.textContent = p + '%';
-    if (cntEl) cntEl.textContent = '第 ' + done + ' / 共 ' + TOTAL + ' 个文件';
-    if (barEl) barEl.style.width = p + '%';
-  }
+  function upd() { window.__LOAD.set('emb', TOTAL ? done / TOTAL : 1, '正在下载车辆和场景文件 · 第 ' + done + ' / 共 ' + TOTAL + ' 个文件'); }
   function yieldFrame() {
     return new Promise(function (r) {
       var hit = false; function f() { if (!hit) { hit = true; r(); } }
@@ -234,7 +258,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     }
     running = false;
     window.__embDone = true;
-    if (cntEl) cntEl.textContent = '第 ' + TOTAL + ' / 共 ' + TOTAL + ' 个文件 · 正在进入游戏…';
+    window.__LOAD.set('emb', 1); window.__LOAD.set('assets', 0, '正在拼装城市、车辆和人物');
     var src = document.getElementById('mainmod');
     if (src) {
       var s = document.createElement('script');
@@ -337,7 +361,7 @@ const camera = new THREE.PerspectiveCamera(62, innerWidth / innerHeight, 0.2, 90
 const clock = new THREE.Clock();
 const loadMgr = new THREE.LoadingManager();
 loadMgr.onProgress = (u, l, t) => { setLoad(l / t); };
-function setLoad(p) { const q = window.__embDone ? (0.9 + 0.1 * p) : p; const el = document.getElementById('lbar'); if (el) el.style.width = (q * 100).toFixed(0) + '%'; const pc = document.getElementById('lpct'); if (pc && window.__embDone) pc.textContent = Math.floor(q * 100) + '%'; }
+function setLoad(p) { if (window.__LOAD) window.__LOAD.set('assets', p); }
 const texLoader = new THREE.TextureLoader(loadMgr); texLoader.setCrossOrigin('anonymous');
 function ptex(name, rx, ry, srgb) { const t = texLoader.load(texUrl(name)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry || rx); t.anisotropy = Math.min(8, ANISO_CAP); if (srgb) t.colorSpace = THREE.SRGBColorSpace; return t; }
 function pbr(name, ns = 1, color) { const _m = new THREE.MeshStandardMaterial({ map: ptex(name + '_diff', 1, 1, true), normalMap: ptex(name + '_nor_gl', 1, 1), normalScale: new THREE.Vector2(ns, ns), roughnessMap: ptex(name + '_rough', 1, 1), roughness: 1, color: color || 0xffffff }); if (isMobile && /^(aerial_grass_rock|aerial_beach_01|snow_field_aerial|rocky_terrain_02|aerial_rocks_02)$/.test(name)) { _m.map.anisotropy = 2; _m.normalMap.anisotropy = 2; _m.roughnessMap.anisotropy = 2; } return _m; } // PERF-T1 E: terrain-set aniso 4->2 (named sets only; every other pbr user untouched)
@@ -599,10 +623,10 @@ var GXA = (function () {
   const ktx2 = new KTX2Loader().setTranscoderPath(CFG.basis || basis).detectSupport(renderer);
   const L = new GLTFLoader(); L.setKTX2Loader(ktx2); L.setMeshoptDecoder(MeshoptDecoder);
   const BASE = CFG.gxBase || 'gx/';
-  const cache = {}; let pending = 0; const waiters = []; const errs = [];
-  function get(slug, lod = 1) { const k = slug + '_l' + lod; if (cache[k]) return cache[k]; pending++;
-    return cache[k] = new Promise((ok, no) => L.load(BASE + k + '.glb', g => { g.scene.updateMatrixWorld(true); ok(g); }, undefined, e => { errs.push(k + ': ' + (e && e.message || e)); console.warn('GXA', k, e); no(e); }))
-      .finally(() => { if (--pending === 0) waiters.splice(0).forEach(f => f()); }); }
+  const cache = {}; let pending = 0, started = 0, doneN = 0; const waiters = []; const errs = [];
+  function get(slug, lod = 1) { const k = slug + '_l' + lod; if (cache[k]) return cache[k]; pending++; started++;
+    return cache[k] = new Promise((ok, no) => { const _to = setTimeout(() => { errs.push(k + ': timeout'); if (window.__LOAD) window.__LOAD.degrade('有场景模型加载超时'); no(new Error('GXA timeout ' + k)); }, 120000); L.load(BASE + k + '.glb', g => { clearTimeout(_to); g.scene.updateMatrixWorld(true); ok(g); }, undefined, e => { clearTimeout(_to); errs.push(k + ': ' + (e && e.message || e)); console.warn('GXA', k, e); no(e); }); })
+      .catch(e => { delete cache[k]; throw e; }).finally(() => { doneN++; if (--pending === 0) waiters.splice(0).forEach(f => f()); }); }
   const idle = () => new Promise(r => pending === 0 ? r() : waiters.push(r));
   // ---------- geometry helpers ----------
   const f32 = (a) => { if (a.array instanceof Float32Array && !a.isInterleavedBufferAttribute) return a.clone(); const n = a.count, k = a.itemSize, o = new Float32Array(n * k); for (let i = 0; i < n; i++) { o[i * k] = a.getX(i); if (k > 1) o[i * k + 1] = a.getY(i); if (k > 2) o[i * k + 2] = a.getZ(i); if (k > 3) o[i * k + 3] = a.getW(i); } return new THREE.BufferAttribute(o, k); };
@@ -656,7 +680,7 @@ var GXA = (function () {
     const build = (node, parentGrp, pSrc) => { node.children.forEach(ch => { if (names.has(ch.name)) { const pg = new THREE.Group(); pg.name = ch.name; const rel = new THREE.Matrix4().copy(pSrc.matrixWorld).invert().multiply(ch.matrixWorld); rel.decompose(pg.position, pg.quaternion, pg.scale); pg.userData.rest = pg.quaternion.clone(); pg.userData.restP = pg.position.clone(); parentGrp.add(pg); parts[ch.name] = pg;
         const sub = new Set(names); sub.delete(ch.name); flatten([ch], ch, sub).forEach(m => pg.add(m)); build(ch, pg, ch); } else build(ch, parentGrp, pSrc); }); };
     build(src, root, src); return { root, parts, gltf: g }; }); }
-  return { get, idle, flatten, place, footprint, rigged, DIMS, EMK, errs, get pending() { return pending; } };
+  return { get, idle, flatten, place, footprint, rigged, DIMS, EMK, errs, get pending() { return pending; }, get started() { return started; }, get done() { return doneN; } };
 })();
 if (typeof window !== "undefined") window.GXAX = GXA;
 // ================= GX car models (police cruiser + civilian sedans/SUVs), available on every map =================
@@ -837,7 +861,8 @@ var GXCAR = (function () {
   const GW = {}; // slug -> { meshes: [InstancedMesh], n }
   const glbTpl = {}; function carTpl(slug) { return glbTpl[slug] || (glbTpl[slug] = GXA.rigged(slug, GLBLOD[slug] || 1, [...WN, 'light_bar_lens']).then(R => { const wf = R.parts.wheel_FL; const geoMeshes = wf ? wf.children.filter(o => o.isMesh) : [];
       const box = new THREE.Box3().setFromObject(R.root); const ims = geoMeshes.map(m => { const im = new THREE.InstancedMesh(m.geometry, m.material, 64); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.frustumCulled = false; scene.add(im); return im; });
-      GW[slug] = { ims, n: 0 }; return { R, box }; })); }
+      GW[slug] = { ims, n: 0 }; R.root.visible = false; scene.add(R.root); return { R, box }; }).catch(e => { delete glbTpl[slug]; throw e; })); }
+  Object.values(GLBCAR).forEach(slug => carTpl(slug).catch(() => {})); // JE: traffic/police/ambulance/IFV templates resident behind gate
   // handling class per model: acceleration, top speed, braking, steering lock, mass (pushes other cars), turning in place (tracked)
   const GXCLS = { bus: { cls: 'bus', acc: 3.2, vmax: 22, brk: 7.5, maxSteer: 0.62, mass: 4, roll: 2.4, pitchK: 2.2 }, truck: { cls: 'truck', acc: 2.8, vmax: 24, brk: 7, maxSteer: 0.58, mass: 4, roll: 2.2, pitchK: 2.2 }, ambulance: { cls: 'van', acc: 6, vmax: 38, brk: 12, maxSteer: 0.6, mass: 2, roll: 1.6, pitchK: 1.5 },
     ifv: { cls: 'ifv', acc: 3.4, vmax: 18, brk: 8, maxSteer: 0.6, mass: 6, tracked: true, roll: 0.6, pitchK: 1.2 }, pickup: { cls: 'car', acc: 8.5, vmax: 42, mass: 1.4 } };
@@ -1817,7 +1842,7 @@ if (M.gx) {
     { // the sea: Water component for the open bay only (starts where it is ~1.4m deep); shallows are the layer below
       const wtr = new Water(new THREE.PlaneGeometry(1620, 3400), { textureWidth: mob ? 256 : 512, textureHeight: mob ? 256 : 512, waterNormals: coastTex.waterN, sunDirection: sunDir.clone(), sunColor: 0xffffff, waterColor: 0x0a3644, distortionScale: 2.4, fog: true });
       wtr.rotation.x = -Math.PI / 2; wtr.position.set(2705, SEA_LVL, 0); wtr.material.uniforms.size.value = 1.6; scene.add(wtr);
-      { const _wob = wtr.onBeforeRender; wtr.onBeforeRender = function (r, sc, c, g, m, gr) { if ((window.__wPar & 1) || window.__vLatchN > 0) return; _wob.call(this, r, sc, c, g, m, gr); }; } // PERF-T1 Q: reflection re-render on even frames only (mobile RT is already 256^2); vendored Water.js untouched // CLUBFIX: reflection pass fully skipped while a venue latch is on (indoor: the sea is not visible, its reflection render is pure waste)
+      { const _wob = wtr.onBeforeRender; wtr.onBeforeRender = function (r, sc, c, g, m, gr) { const px = c.position.x, pz = c.position.z; const dx = px < 1895 ? 1895 - px : px > 3515 ? px - 3515 : 0; const dz = pz < -1700 ? -1700 - pz : pz > 1700 ? pz - 1700 : 0; const wd = Math.hypot(dx, dz); window.__waterNear = wd <= 250; if (window.__vLatchN > 0 || wd > 500) return; if (wd > 250 ? (window.__frameN % 4 !== 0) : (window.__wPar & 1)) return; _wob.call(this, r, sc, c, g, m, gr); }; } // JE: inland segments no longer pay alternate-frame full reflection pass (bimodal judder); far coast 1/4 rate, near coast 1/2 // PERF-T1 Q: reflection re-render on even frames only (mobile RT is already 256^2); vendored Water.js untouched // CLUBFIX: reflection pass fully skipped while a venue latch is on (indoor: the sea is not visible, its reflection render is pure waste)
       { // v4 sea: dual-layer normals (broad swell over wind chop), one coherent drift direction, tight sun glitter + soft sheen
         const fs4 = wtr.material.fragmentShader
           .replace('vec2 uv0 = ( uv / 103.0 ) + vec2(time / 17.0, time / 29.0);', 'vec2 uv0 = ( uv / 103.0 ) + vec2(time / 23.0, time / 61.0);')
@@ -3729,14 +3754,16 @@ const ENG = { zx: ['zx_idle', 'zx_lo', 'zx_mid', 'zx_hi'], gh: ['gh_lo', 'gh_hi'
 // brakes v5: hiss = friction-hiss level, lp = hiss lowpass Hz; chirp = [min m/s, level, lowpass Hz, length s] or null (no tyre chirp at all)
 const BRK = { ev: { hiss: 0.13, lp: 1400, chirp: null }, gh: { hiss: 0.2, lp: 1900, chirp: [24, 0.05, 1500, 0.1] }, zx: { hiss: 0.24, lp: 2400, chirp: [25, 0.11, 2800, 0.2] } };
 let AC = null, master = null, motorOsc, motorGain, motorFilt, windGain, motorOsc2, sndOn = lsGet('moto_snd') !== '0';
-const AU = { rpm: 1300, brk: 0, thrS: 0, ghF: 60, loaded: {}, requested: [], errors: [], car: {} };
+const AU = { rpm: 1300, brk: 0, thrS: 0, ghF: 60, loaded: {}, requested: [], errors: [], car: {}, abCache: {} };
+function fetchAudioAB(name) { if (!AU.abCache[name]) { const ctl = typeof AbortController !== 'undefined' ? new AbortController() : null; const to = ctl ? setTimeout(() => ctl.abort(), 60000) : 0; AU.abCache[name] = fetch(SFX_BASE + name + '.mp3', ctl ? { signal: ctl.signal } : undefined).then(r => { if (to) clearTimeout(to); if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); }).catch(e => { if (to) clearTimeout(to); delete AU.abCache[name]; throw e; }); } return AU.abCache[name]; }
 function setSound(on) { sndOn = on; lsSet('moto_snd', on ? '1' : '0'); if (master) master.gain.setTargetAtTime(on ? 1 : 0, AC.currentTime, 0.05); const b = document.getElementById('bSnd'); if (b) { b.classList.toggle('sel', on); b.innerHTML = (on ? '🔊 声音 开' : '🔇 声音 关') + '<small>发动机声 + 刹车声</small>'; } }
 function loadSfx(name, onBuf) {
   AU.requested.push(name);
-  try { fetch(SFX_BASE + name + '.mp3').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+  try { fetchAudioAB(name).then(ab => ab.slice(0))
     .then(ab => new Promise((ok, no) => { const p = AC.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }))
     .then(buf => { AU.loaded[name] = buf.duration; onBuf(buf); }).catch(e => { AU.errors.push(name + ': ' + (e && e.message || e)); }); } catch (e) { AU.errors.push(name + ': ' + e.message); }
 }
+{ const _names = Object.keys(SFXM).concat(['bgm']); let _done = 0; Promise.allSettled(_names.map(n => fetchAudioAB(n).then(() => { _done++; if (window.__LOAD) window.__LOAD.set('audio', _done / _names.length); }))).then(rs => { const bad = rs.filter(r => r.status === 'rejected').length; if (bad && window.__LOAD) window.__LOAD.degrade('有声音文件未下载，首次使用时再补'); window.__audioReady = true; if (window.__LOAD) window.__LOAD.set('audio', 1); }); }
 function loopSrc(name, buf, dest) {
   const m = SFXM[name], s = AC.createBufferSource(); s.buffer = buf; s.loop = true;
   // decoder delay may shift the content by a few ms; the padding is circular so any window of length m.len is still seamless
@@ -3774,6 +3801,7 @@ function audioStart() {
   AU.tireHP = AC.createBiquadFilter(); AU.tireHP.type = 'highpass'; AU.tireHP.frequency.value = 220; AU.tireHP.connect(AU.brkBus);
   AU.gTL = AC.createGain(); AU.gTL.gain.value = 0; AU.gTL.connect(AU.tireHP); loadSfx('brk4_tire', b => { AU.bTL = b; AU.sTL = loopSrc('brk4_tire', b, AU.gTL); });
   if (curCar) engBus(curCar.sound);
+  try { Object.keys(ENG).forEach(id => engBus(id)); ['car','van','diesel','ifv','rolls','m4','silvia'].forEach(pr => { try { carEng(pr).start(); } catch (e) {} }); } catch (e) {} // JE: resident engine graphs at gain 0 (Quick: build once, adjust params)
   window.__audio = AU;
 }
 // background music (moto/sfx/bgm.mp3, 50 s from the user's video): own gain into the shared compressor, independent of 声音 (master);
@@ -3785,7 +3813,7 @@ function bgmLoopBuf(buf) { const sr = buf.sampleRate, x = Math.floor(Math.min(1.
   for (let c = 0; c < buf.numberOfChannels; c++) { const a = buf.getChannelData(c), o = out.getChannelData(c); o.set(a.subarray(0, L)); for (let i = 0; i < x; i++) { const t = i / x; o[i] = a[i] * Math.sin(t * Math.PI / 2) + a[L + i] * Math.cos(t * Math.PI / 2); } }
   return out; }
 function bgmLoad() { if (!AC || BGM.loading || BGM.buf) return; BGM.loading = true;
-  fetch(SFX_BASE + 'bgm.mp3').then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.arrayBuffer(); })
+  fetchAudioAB('bgm').then(ab => ab.slice(0))
     .then(ab => new Promise((ok, no) => { const p = AC.decodeAudioData(ab, ok, no); if (p && p.catch) p.catch(no); }))
     .then(buf => { BGM.buf = bgmLoopBuf(buf); const s = AC.createBufferSource(); s.buffer = BGM.buf; s.loop = true; s.connect(BGM.g); s.start(); BGM.src = s; if (bgmOn) bgmFade(true); })
     .catch(e => { BGM.err = String(e && e.message || e); BGM.loading = false; }); }
@@ -3896,7 +3924,7 @@ function pulseAM(lfo, depth) { const sh = AC.createWaveShaper(); sh.curve = PULS
 // Idle wander: two slow detuned sine LFOs summed onto .detune (cents) - a real engine never holds
 // an exact rpm at idle; +-20-35 cents of slow random-walk pitch drift kills the 'electronic organ' feel.
 function wander(osc, cents, f1, f2) { const a = AC.createOscillator(); a.frequency.value = f1 || 0.11; const ag = AC.createGain(); ag.gain.value = cents * 0.62; a.connect(ag); ag.connect(osc.detune); const b = AC.createOscillator(); b.frequency.value = f2 || 0.043; const bg = AC.createGain(); bg.gain.value = cents * 0.38; b.connect(bg); bg.connect(osc.detune); a.start(); b.start(); }
-function noiseSrc() { const nb = AC.createBuffer(1, AC.sampleRate, AC.sampleRate), a = nb.getChannelData(0); for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1; const n = AC.createBufferSource(); n.buffer = nb; n.loop = true; return n; }
+function noiseSrc() { const n = AC.createBufferSource(); n.buffer = AU.nBuf; n.loop = true; return n; } // JE: reuse shared noise buffer, no 1s alloc/fill per boarding
 AU.veh = {}; AU.vehCur = null;
 const DRVCURVE = (() => { const c = new Float32Array(1025); for (let i = 0; i < 1025; i++) { const x = i / 512 - 1; c[i] = Math.tanh(2.2 * x); } return c; })(); // SOUND: tanh drive curve for modified-exhaust profiles
 function carEng(profile) {
@@ -3941,7 +3969,7 @@ function carEng(profile) {
   E.stop = () => { if (!E.g) return; const srcs = [E.o, E.o2, E.os, E.os2, E.lfo]; for (let i = 0; i < srcs.length; i++) { if (srcs[i]) { try { srcs[i].stop(); } catch (e) {} } } try { E.g.disconnect(); } catch (e) {} E.g = null; };
   AU.veh[profile] = E; return E;
 }
-function retireCarE(E) { if (!E) return; E.set(0, false); const p = E.profile; setTimeout(() => { if (AU.veh[p] === E && AU.vehCur !== p) E.stop(); }, 600); }
+function retireCarE(E) { if (!E) return; E.set(0, false); } // JE: graph stays resident at gain 0; next boarding is params only
 function carSndProfile(c) { if (c && c.pcSnd) return c.pcSnd; const k = (c && (c.cls || c.kind)) || 'car'; return k === 'ifv' ? 'ifv' : (k === 'bus' || k === 'truck') ? 'diesel' : k === 'van' ? 'van' : 'car'; }
 // ---------------- SOUND pack (cars only; bike untouched) ----------------
 // Procedural WebAudio one-shots + car brake branch, all landing on master so the
@@ -4239,7 +4267,7 @@ function update(dt, last = true, fdt = dt) {
   // fresh free view starts and is part of the verified swipe fix, not a restore).
   if (camMode === 'free' && !fpOvr) { const ctr = tgt.clone().add(new THREE.Vector3(0, -0.4, 0)); const a = (crashed ? 0 : st.yaw) + orb.theta; want = ctr.clone().add(new THREE.Vector3(-Math.sin(a) * Math.cos(orb.phi) * orb.dist, Math.sin(orb.phi) * orb.dist, -Math.cos(a) * Math.cos(orb.phi) * orb.dist)); }
   if (!camInit) { camPos.copy(want); camLook.copy(tgt); camInit = true; }
-  camPos.lerp(want, Math.min(1, dt * (camMode === 'free' ? 40 : crashed ? 1.5 : 11 + spd * 0.45))); camLook.lerp(camMode === 'free' && !fpOvr ? tgt.clone().add(new THREE.Vector3(0, -0.45, 0)) : fpOvr ? tgt : tgt.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(crashed ? 0 : 2.5 - 3.5 * Math.max(revK, (FOOT && FOOT.on && FOOT.F.revK) || 0))), Math.min(1, dt * (camMode === 'free' ? 40 : 7 + spd * 0.5)));   // R13: the 2.5 look-ahead shrinks through 0 to -1.0 as either reverse blend (bike revK / car F.revK) engages, so the swung-around camera looks back through the vehicle
+  camPos.lerp(want, 1 - Math.exp(-dt * (camMode === 'free' ? 40 : crashed ? 1.5 : 11 + spd * 0.45))); camLook.lerp(camMode === 'free' && !fpOvr ? tgt.clone().add(new THREE.Vector3(0, -0.45, 0)) : fpOvr ? tgt : tgt.clone().add(new THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)).multiplyScalar(crashed ? 0 : 2.5 - 3.5 * Math.max(revK, (FOOT && FOOT.on && FOOT.F.revK) || 0))), 1 - Math.exp(-dt * (camMode === 'free' ? 40 : 7 + spd * 0.5)));   // R13: the 2.5 look-ahead shrinks through 0 to -1.0 as either reverse blend (bike revK / car F.revK) engages, so the swung-around camera looks back through the vehicle
   const cf = roadFrame(camPos, st.hint); const cy = surfaceY(cf, camPos.x, camPos.z); if (camPos.y < cy + 0.6) camPos.y = cy + 0.6; if (GX) GX.cam(camPos, tgt);
   camera.position.copy(camPos); const kmh0 = spd * 3.6; const sp01 = THREE.MathUtils.clamp((kmh0 - 80) / 220, 0, 1); const hyper = THREE.MathUtils.clamp((kmh0 - 300) / 150, 0, 1);
   const v01 = Math.min(1, spd / SUPER_V); const shake = (!crashed && camMode !== 'free') ? (0.006 + 0.03 * sp01 * sp01 + 0.05 * hyper + superK * (0.012 + 0.04 * v01 * v01)) * (st.off ? 2.5 : 1) : 0; camera.position.x += (Math.random() - 0.5) * shake + Math.sin(tGlobal * 23) * shake * 0.5; camera.position.y += (Math.random() - 0.5) * shake + Math.sin(tGlobal * 31) * shake * 0.4;
@@ -4261,7 +4289,7 @@ function update(dt, last = true, fdt = dt) {
   dt = fdt; superFx(dt, spd); driftFx(dt); if (GX) GX.frame(dt); if (bikeBody && !window.__mw) window.__mw = gxWatch(bikeBody); if (!window.__mrg && tGlobal > 1.2 && bikeBody) { window.__mrg = gxMergeStatic(bikeBody); } if (FOOT) FOOT.frame(dt); if (GXV) GXV.frame(dt); if (GXM) GXM.frame(dt); if (GXCLUB) GXCLUB.frame(dt); if (GXPOOL) GXPOOL.frame(dt);
   // HUD
   const kmh = spd * 3.6; const mode = crashed ? '—' : (input.back && st.v <= 0.4 && !input.fwd ? 'R' : (superG ? '超级档' + (input.boost ? '·S' : '') : gear + (input.boost ? 'S' : 'D')));
-  hudSpd.textContent = Math.round(kmh); hudMode.textContent = mode; hudMode.className = superG ? 'super' : /S/.test(mode) ? 'boost' : ''; hudBat.textContent = Math.round(st.batt) + '%'; hudLean.textContent = crashed ? '—' : st.pitch > 0.08 ? ('翘头 ' + Math.round(st.pitch * 57.3) + '°') : ('倾角 ' + Math.round(Math.abs(st.lean) * 57.3) + '°' + (st.off ? ' · 越野' : ''));
+  { const _hs = String(Math.round(kmh)); if (hudSpd.textContent !== _hs) hudSpd.textContent = _hs; if (hudMode.textContent !== mode) hudMode.textContent = mode; const _hc = superG ? 'super' : /S/.test(mode) ? 'boost' : ''; if (hudMode.className !== _hc) hudMode.className = _hc; const _hb = Math.round(st.batt) + '%'; if (hudBat.textContent !== _hb) hudBat.textContent = _hb; const _hl = crashed ? '—' : st.pitch > 0.08 ? ('翘头 ' + Math.round(st.pitch * 57.3) + '°') : ('倾角 ' + Math.round(Math.abs(st.lean) * 57.3) + '°' + (st.off ? ' · 越野' : '')); if (hudLean.textContent !== _hl) hudLean.textContent = _hl; }
   hudArc.style.strokeDashoffset = (283 * (1 - Math.min(1, kmh / (superG || kmh > 300 ? 1000 : 300)))).toFixed(1); hudArc.style.stroke = superG ? '#29e8ff' : kmh > 200 ? '#ff3b3b' : '#1f6fff';
   dashT += dt; if (dashT > 0.15) { dashT = 0; drawDash(kmh, Math.round(st.batt), mode); }
   if (last) { _auAcc2 += fdt; if ((_auPar2 = (_auPar2 + 1) % 2) === 0) { audioTick(_auAcc2, spd, input.fwd || input.boost, !!input.back && st.v > 0.5 && !crashed); _auAcc2 = 0; } } /* PERF-T1 O: bike synth at 30 Hz, accumulated dt */ superAudioTick(spd, input.fwd || input.boost);
@@ -4322,18 +4350,17 @@ function cityOffApply(kind) {
       pool.cm.forEach((pr, ck) => { const c = pool._cfCent.get(ck); if (!c) return; if (!_cfCellHidden(cx, cz, R, dirx, dirz, c.x, c.z)) return;
         [pr.near, pr.far].forEach(m => { if (m && m.visible) { hidden.push(m); m.visible = false; } }); });
     } else if (pool.near || pool.far) { // dyn pools have no cell granularity: cull per instance through the pool's own hid[] flags + forced refill (near street furniture around the venue is kept by the same radius/corridor rule)
-      let touched = false;
-      for (let j = 0; j < pool.N; j++) { if (pool.hid[j]) continue; if (!_cfCellHidden(cx, cz, R, dirx, dirz, pool.x[j], pool.z[j])) continue; pool.hid[j] = 1; dynHid.push([pool, j]); touched = true; }
-      if (touched) P.refill(true);
+      for (let j = 0; j < pool.N; j++) { if (pool.hid[j]) continue; if (!_cfCellHidden(cx, cz, R, dirx, dirz, pool.x[j], pool.z[j])) continue; pool.hid[j] = 1; dynHid.push([pool, j]); }
     }
     // static (non-dyn) pools and the wmerge meshes have NO cell granularity -- deliberately untouched (recorded in INTEG_CLUBFIX).
   }
+  if (dynHid.length && P) P.refill(true); // JE: one whole-pool refill, not one per touched pool (was up to 9)
   _cityOff = { hidden, dynHid };
 }
 function cityOffRestore() {
   if (!_cityOff) return; const co = _cityOff; _cityOff = null; // one-way: flag cleared FIRST, then visibility flips back in one go
   for (const m of co.hidden) m.visible = m.count > 0; // refill semantics: a cell mesh is visible exactly when it holds instances
-  if (co.dynHid.length) { for (const [pool, j] of co.dynHid) pool.hid[j] = 0; const P = window.GXPERFX; if (P) P.refill(true); }
+  if (co.dynHid.length) { for (const [pool, j] of co.dynHid) pool.hid[j] = 0; const P = window.GXPERFX; if (P) P.refill(true, true); } // JE: sliced restore refill/finalize, not one stacked frame
 }
 worldTick.push(() => {
   if (typeof FOOT === 'undefined' || typeof st === 'undefined') return;
@@ -4344,9 +4371,11 @@ worldTick.push(() => {
   if (_cityOff) for (const m of _cityOff.hidden) if (m.visible) m.visible = false; // a GXPERF refill may resurrect a cell mesh (visible = count > 0); re-assert the off state, never recompute
   window.__shadowHold = window.__vLatchN > 0;
   if (window.__vLatchN === 0) {
-    if (window.__cfShadowWas) { window.__cfShadowWas = false; _forceShadow = true; } // one catch-up shadow frame on release (GFX.apply + hide() refreshes were held too)
-    if (window.__gfxPending != null && typeof GFX !== 'undefined') { const q = window.__gfxPending; window.__gfxPending = null; GFX.apply(q); }
-  } else window.__cfShadowWas = true;
+    if (window.__cfShadowWas) { window.__cfShadowWas = false; window.__cfReleaseT = performance.now(); } // JE: split release stack across frames
+    else if (window.__cfReleaseT) { const _rt = performance.now() - window.__cfReleaseT;
+      if (_rt > 34 && !window.__cfShadowDone) { window.__cfShadowDone = true; _forceShadow = true; }
+      if (_rt > 500) { window.__cfReleaseT = 0; window.__cfShadowDone = false; if (window.__gfxPending != null && typeof GFX !== 'undefined') { const q = window.__gfxPending; window.__gfxPending = null; GFX.apply(q); } } }
+  } else { window.__cfShadowWas = true; window.__cfReleaseT = 0; window.__cfShadowDone = false; }
 });
 const _perfNoop = function () {};
 let _skWin = -1, _skCnt = 0; // PERF-T1 G: skeleton-restore budget (max 4 entities per frame window, staggered recovery)
@@ -4430,18 +4459,42 @@ addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; cam
 window.__bootGate = true;
 let __assetsDone = false, __bootReleased = false, __capT0 = 0;
 function __releaseBoot() { if (__bootReleased) return; __bootReleased = true; window.__bootGate = false; const l = document.getElementById('loading'); if (l) { l.style.opacity = 0; setTimeout(() => l.remove(), 800); } window.__ready = true; }
-loadMgr.onLoad = () => { __assetsDone = true; };
+loadMgr.onLoad = () => { __assetsDone = true; if (window.__LOAD) window.__LOAD.set('assets', 1); };
+let __finalProbeStarted = false;
+function __runFinalProbe() {
+  if (__finalProbeStarted) return; __finalProbeStarted = true;
+  const cp = camera.position.clone(), cq = camera.quaternion.clone(), cf = camera.fov;
+  const wasBlur = blurPass ? blurPass.enabled : false;
+  try {
+    const spots = [[1015, 8, 455, 1015, 4, 510], [948, 8, -365, 948, 4, -420], [1150, 25, -430, 1150, 8, -560], [1900, 25, 0, 2705, 0, 0], [1480, 20, 560, 1480, 4, 620]];
+    for (const sp of spots) { camera.position.set(sp[0], sp[1], sp[2]); camera.lookAt(sp[3], sp[4], sp[5]); _forceShadow = true; render(); render(); }
+    if (blurPass) { blurPass.uniforms.strength.value = Math.max(blurPass.uniforms.strength.value, 0.05); blurPass.enabled = true; render(); blurPass.uniforms.strength.value = 0; blurPass.enabled = wasBlur; if (typeof rbGate === 'function') rbGate(); }
+  } catch (e) { if (window.__LOAD) window.__LOAD.degrade('最后检查有项目未完成'); }
+  finally { if (blurPass) { blurPass.uniforms.strength.value = 0; blurPass.enabled = wasBlur; } camera.position.copy(cp); camera.quaternion.copy(cq); camera.fov = cf; camera.updateProjectionMatrix(); }
+  window.__finalProbeDone = true; if (window.__LOAD) window.__LOAD.set('upload', 1);
+}
 setInterval(() => { if (__bootReleased) return;
   const C = window.GXCLUBX, w = C && C.res ? C.res.warm2 : null;
   const warmDone = !!(w && w.state === 'done');
-  const upOk = window.__pcxUploadDone !== false;
-  if (__assetsDone && !__capT0) __capT0 = performance.now(); // the slow-device clock runs from ASSETS-done (the payoff cannot start earlier), never from navigation -- a slow network alone must not spend it
-  if (__assetsDone) window.__gateWarm = true; // STARTFIX2: FOOT may load + pay the player model behind the gate from here on
-  const plOk = window.__plPaid === true || (__capT0 && performance.now() - __capT0 > 180000); // PL failsafe: insurance only, sized past FOOT's own 150 s retry budget (which spans the whole WARM payoff) + parse time; fires only if FOOT never reports
-  if (__assetsDone && warmDone && upOk && plOk) { __releaseBoot(); return; }
-  if (__assetsDone && w) { const pc = document.getElementById('lpct'), lb = document.getElementById('lbar'); const f = w.total ? Math.min(1, w.done / w.total) : 0; if (pc) pc.textContent = '正在准备画面 ' + Math.round(100 * f) + '%' + ((__capT0 && performance.now() - __capT0 > 75000) ? '（设备较慢，仍在准备中）' : ''); if (lb) lb.style.width = (90 + 10 * f).toFixed(0) + '%'; }
+  const upOk = window.__pcxUploadDone === true;
+  if (__assetsDone && !__capT0) __capT0 = performance.now();
+  if (__assetsDone) window.__gateWarm = true;
+  const plOk = window.__plPaid === true;
+  const worldOk = window.__worldReady === true, peopleOk = window.__peopleReady === true, shopOk = window.__shopReady === true, audioOk = window.__audioReady === true;
+  if (window.__LOAD) {
+    if (typeof GXA !== 'undefined' && GXA.started) window.__LOAD.set('world', worldOk ? 1 : Math.min(0.95, GXA.done / Math.max(1, GXA.started)));
+    if (peopleOk) window.__LOAD.set('people', 1); else if (window.__peopleCoreReady) window.__LOAD.set('people', 0.7);
+    if (shopOk) window.__LOAD.set('shop', 1);
+    if (audioOk) window.__LOAD.set('audio', 1);
+    if (w) window.__LOAD.set('warm', warmDone ? 1 : (w.total ? Math.min(0.99, w.done / w.total) : 0));
+    if (upOk && !window.__finalProbeDone) window.__LOAD.set('upload', 0.5);
+    if (__capT0 && performance.now() - __capT0 > 75000 && !warmDone) window.__LOAD.set('warm', w && w.total ? Math.min(0.99, w.done / w.total) : 0, '正在准备夜店、台球和全部车辆画面（设备较慢，仍在准备中）');
+    window.__LOAD.render();
+  }
+  if (__assetsDone && warmDone && upOk && plOk && worldOk && peopleOk && shopOk && audioOk && !window.__finalProbeDone) __runFinalProbe();
+  const rfOk = !(window.GXPERFX && window.GXPERFX.rfBusy);
+  if (__assetsDone && warmDone && upOk && plOk && worldOk && peopleOk && shopOk && audioOk && window.__finalProbeDone && rfOk) { if (window.__LOAD) { window.__LOAD.set('upload', 1); window.__LOAD.render(); } __releaseBoot(); return; }
 }, 120);
-if (M.night) setTimeout(() => { if (!window.__ready && riderReady) loadMgr.onLoad(); }, 100);
 let running = !CFG.paused;
 let _shF = 0;
 let _forceShadow = false; // R43: set on the pool-page resume frame so the first render back refreshes shadows deterministically
@@ -4451,20 +4504,21 @@ let _forceShadow = false; // R43: set on the pool-page resume frame so the first
 // low frame rate still refreshes ~10 Hz. _shadowDirty latches until a
 // real render consumes it (pool page skips render()).
 let _sgA = 1e9, _sgB = 1e9, _sgC = 0, _shadowDirty = true, _shadowActive = false, _lastShadowT = 0, _nearAnimT = 0, _pfShN = 0;
-function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; _shF++; const _nowSh = performance.now(); renderer.shadowMap.needsUpdate = _forceShadow || _shadowDirty || (_shadowActive && _shF % 4 === 0) || ((_shadowActive || _shadowDirty) && _nowSh - _lastShadowT > 100); if (window.__shadowHold) renderer.shadowMap.needsUpdate = false; /* CLUBFIX: venue latch holds the shadow pass frozen -- even _forceShadow (GFX.apply is deferred by the latch, hide() refreshes stay latched) waits; the latch release fires one catch-up refresh */ else if (renderer.shadowMap.needsUpdate) { _shadowDirty = false; _lastShadowT = _nowSh; _pfShN++; } if (!window.__shadowHold) _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); }
+function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; window.__frameN = (window.__frameN || 0) + 1; _shF++; const _nowSh = performance.now(); renderer.shadowMap.needsUpdate = _forceShadow || _shadowDirty || (_shadowActive && _shF % 4 === 0) || ((_shadowActive || _shadowDirty) && _nowSh - _lastShadowT > 100); window.__waterNear = Math.hypot(Math.max(1895 - camera.position.x, 0, camera.position.x - 3515), Math.max(Math.abs(camera.position.z) - 1700, 0)) <= 250; if (window.__waterNear && (window.__frameN % 2 === 0) && !_forceShadow && _nowSh - _lastShadowT < 100) renderer.shadowMap.needsUpdate = false; /* JE: reflection frame defers shadow to next frame (phase separation) */ if (window.__shadowHold) renderer.shadowMap.needsUpdate = false; /* CLUBFIX: venue latch holds the shadow pass frozen -- even _forceShadow (GFX.apply is deferred by the latch, hide() refreshes stay latched) waits; the latch release fires one catch-up refresh */ else if (renderer.shadowMap.needsUpdate) { _shadowDirty = false; _lastShadowT = _nowSh; _pfShN++; } if (!window.__shadowHold) _forceShadow = false; if (composer) composer.render(); else renderer.render(scene, camera); }
 // ---------- PERF-T1 N: real-device frame instrument (default OFF) ----------
 // Hot path per frame is O(1): one ring-buffer write + integer reads after
 // render(). Median/p95 are computed only on the 2 Hz HUD tick over a
 // preallocated copy. When OFF, frame() pays one boolean test only.
-const PFVER = 'fix1148SF';
+const PFVER = 'fix1150JE';
 let _pfOn = false; try { _pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
-const _pfBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0;
+const _pfBuf = new Float32Array(4096); const _pfPBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0, _pfLastT = 0, _pfPresMed = 0;
 let _pfEl = null; const _pfSort = new Float32Array(600);
 function _pfHud() { if (!_pfEl) { _pfEl = document.createElement('div'); _pfEl.style.cssText = 'position:fixed;left:8px;top:8px;z-index:9999;pointer-events:none;font:11px/1.5 monospace;color:#e8e8e8;background:rgba(0,0,0,.55);padding:6px 8px;border-radius:8px'; document.body.appendChild(_pfEl); } return _pfEl; }
-function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 = (_pfI - n + 4096) % 4096; for (let i = 0; i < n; i++) _pfSort[i] = _pfBuf[(st0 + i) % 4096]; const a = Array.prototype.slice.call(_pfSort, 0, n).sort((x, y) => x - y); const med = a[Math.floor(n / 2)], p95 = a[Math.min(n - 1, Math.floor(n * 0.95))]; const ri = renderer.info; const sh = _pfShN - _pfShSeen; _pfShSeen = _pfShN; // CLUBFIX display rework: sampling above is byte-identical; only the readout changed (shadowRefresh still sampled into sh, no longer displayed)
+function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 = (_pfI - n + 4096) % 4096; for (let i = 0; i < n; i++) _pfSort[i] = _pfBuf[(st0 + i) % 4096]; const a = Array.prototype.slice.call(_pfSort, 0, n).sort((x, y) => x - y); const med = a[Math.floor(n / 2)], p95 = a[Math.min(n - 1, Math.floor(n * 0.95))]; { for (let i = 0; i < n; i++) _pfSort[i] = _pfPBuf[(st0 + i) % 4096]; const pa = Array.prototype.slice.call(_pfSort, 0, n).filter(x => x > 0).sort((x, y) => x - y); _pfPresMed = pa.length ? pa[Math.floor(pa.length / 2)] : 0; } const ri = renderer.info; const sh = _pfShN - _pfShSeen; _pfShSeen = _pfShN; // CLUBFIX display rework: sampling above is byte-identical; only the readout changed (shadowRefresh still sampled into sh, no longer displayed)
   const fps = Math.round(1000 / Math.max(med, 0.01)); const grade = fps >= 50 ? '流畅' : fps >= 30 ? '还行' : '卡'; const col = fps >= 50 ? '#4ade80' : fps >= 30 ? '#facc15' : '#f87171'; const q = typeof GFX !== 'undefined' ? GFX.q : '?';
   _pfHud().innerHTML = '<div style="font-size:22px;font-weight:700;color:' + col + '">' + fps + ' FPS ' + grade + '</div>'
     + '<div>一帧耗时 ' + med.toFixed(1) + 'ms（16 以内算顺；慢帧 ' + p95.toFixed(1) + 'ms）</div>'
+    + '<div>画面间隔 ' + _pfPresMed.toFixed(1) + 'ms（越均匀越不抽）</div>'
     + '<div>绘制次数 ' + ri.render.calls + '（越少越轻）</div>'
     + '<div>三角面 ' + (ri.render.triangles / 10000).toFixed(1) + ' 万（越少越轻）</div>'
     + '<div>效果种类 ' + (ri.programs ? ri.programs.length : -1) + '（进门时不该变）</div>'
@@ -4473,7 +4527,7 @@ function _pfStats() { const n = Math.min(_pfN, 600); if (!n) return; const st0 =
 window.__pfSet = on => { _pfOn = !!on; try { localStorage.setItem('moto_perf', on ? '1' : '0'); } catch (e) {} renderer.info.autoReset = !on; if (!on && _pfEl) { _pfEl.remove(); _pfEl = null; } if (on) _pfHud(); };
 if (_pfOn) { renderer.info.autoReset = false; _pfHud(); }
 let _poolWasOpen = false; // R43 render gating state
-function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const _pfT0 = _pfOn ? performance.now() : 0; if (_pfOn) renderer.info.reset(); const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; const _poolOpen = document.body.classList.contains('pool-play'); if (!_poolOpen) { if (_poolWasOpen) _forceShadow = true; render(); } _poolWasOpen = _poolOpen; if (_pfOn) { _pfBuf[_pfI] = performance.now() - _pfT0; _pfI = (_pfI + 1) % 4096; if (_pfN < 4096) _pfN++; const _pfNow = performance.now(); if (_pfNow - _pfT > 500) { _pfT = _pfNow; _pfStats(); } } } // PERF-T1 N sampling (pool-play frames are rendered-skipped frames: they still count as frame() time, the 3D cost is genuinely absent there) // R43: while the pool page (opaque full-screen 2D overlay) is open, skip the 3D render -- it burned the whole GPU budget behind the overlay and starved aim input on mid-range phones. Gated ONLY at this call site (never the renderer itself): GXCLUB offscreen warmup/probe renders and __g.cam/__g.step evidence renders stay live; BG.frames++ stays unconditional; orthogonal to the R38 hidden-freeze above.
+function frame() { if (!running) return; requestAnimationFrame(frame); if (BG.hidden) { clock.getDelta(); return; } const _pfT0 = _pfOn ? performance.now() : 0; if (_pfOn) { renderer.info.reset(); _pfPBuf[_pfI] = _pfLastT ? _pfT0 - _pfLastT : 0; _pfLastT = _pfT0; } const dt = Math.min(clock.getDelta(), 0.05); const sub = subSteps(dt); for (let i = 0; i < sub; i++) update(dt / sub, i === sub - 1, dt); BG.frames++; const _poolOpen = document.body.classList.contains('pool-play'); if (!_poolOpen) { if (_poolWasOpen) _forceShadow = true; render(); } _poolWasOpen = _poolOpen; if (_pfOn) { _pfBuf[_pfI] = performance.now() - _pfT0; _pfI = (_pfI + 1) % 4096; if (_pfN < 4096) _pfN++; const _pfNow = performance.now(); if (_pfNow - _pfT > 500) { _pfT = _pfNow; _pfStats(); } } } // PERF-T1 N sampling (pool-play frames are rendered-skipped frames: they still count as frame() time, the 3D cost is genuinely absent there) // R43: while the pool page (opaque full-screen 2D overlay) is open, skip the 3D render -- it burned the whole GPU budget behind the overlay and starved aim input on mid-range phones. Gated ONLY at this call site (never the renderer itself): GXCLUB offscreen warmup/probe renders and __g.cam/__g.step evidence renders stay live; BG.frames++ stays unconditional; orthogonal to the R38 hidden-freeze above.
 // physics sub-steps: keep each step under ~1.5 m of travel so road/rail/traffic checks can't be skipped at 1000 km/h
 function subSteps(dt) { return Math.min(16, Math.max(2, Math.ceil(Math.abs(st.v) * dt / 1.5))); }
 drawDash(0, 100, '1D'); setGear(1);
@@ -5210,11 +5264,15 @@ var GXPERF = (function () {
     items.sort((a, b) => a[2] - b[2]); _rfQ = { cx, cz, items, idx: 0 }; }
   function _rfCell(P, l) { const cx = _rfQ.cx, cz = _rfQ.cz, f2 = R.far * R.far, n2 = R.near * R.near;
     for (let q = 0; q < l.length; q++) { const j = l[q]; if (P.hid[j]) continue; const dx = P.x[j] - cx, dz = P.z[j] - cz, d = dx * dx + dz * dz; if (d > f2) continue; if (P.big) { const pr = P.cm.get(P.cellOf[j]); putB(pr.near && d < n2 ? pr.near : pr.far, P, j); } else putB(P.near && d < n2 ? P.near : P.far, P, j); } }
-  function _rfDone() { pools.forEach(P => { if (P.big) { P.cm.forEach(pr => { [pr.near, pr.far].forEach(m => { if (!m) return; m.count = m._bc; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; if (m.count) m.computeBoundingSphere(); }); }); }
-      else [P.near, P.far].forEach(m => { if (!m) return; m.count = m._bc; m.instanceMatrix.needsUpdate = true; if (P.Col) m.instanceColor.needsUpdate = true; for (const n in P.IA) m.geometry.attributes[n].needsUpdate = true; m.visible = m.count > 0; }); }); _rfQ = null; window.__rfT.rounds++; }
-  function _rfStep() { if (!_rfQ) return; const t0 = performance.now(); let n = 0; while (_rfQ.idx < _rfQ.items.length && n < 8) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); n++; if (performance.now() - t0 > 0.5) break; } const ms = performance.now() - t0; window.__rfT.steps++; window.__rfT.sumMs += ms; if (ms > window.__rfT.maxMs) window.__rfT.maxMs = ms; if (_rfQ && _rfQ.idx >= _rfQ.items.length) _rfDone(); }
-  function refill(force) { const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - lx, cz - lz) < 6) return; lx = cx; lz = cz;
-    _rfStart(cx, cz); if (force) { while (_rfQ.idx < _rfQ.items.length) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); } _rfDone(); } }
+  let _rfFin = null;
+  function _rfDone() { const list = []; pools.forEach(P => { if (P.big) { P.cm.forEach(pr => { [pr.near, pr.far].forEach(m => { if (m) list.push([P, m, true]); }); }); }
+      else [P.near, P.far].forEach(m => { if (m) list.push([P, m, false]); }); }); _rfFin = { list, idx: 0 }; _rfQ = null; window.__rfT.rounds++; }
+  function _rfFinStep(all) { if (!_rfFin) return; const t0 = performance.now(); let n = 0;
+    while (_rfFin.idx < _rfFin.list.length && (all || n < 6)) { const [P, m, big] = _rfFin.list[_rfFin.idx++]; m.count = m._bc; m.instanceMatrix.needsUpdate = true; if (P.Col && m.instanceColor) m.instanceColor.needsUpdate = true; for (const nm in P.IA) m.geometry.attributes[nm].needsUpdate = true; m.visible = m.count > 0; if (big && m.count) m.computeBoundingSphere(); n++; if (!all && performance.now() - t0 > 2) break; }
+    if (_rfFin.idx >= _rfFin.list.length) _rfFin = null; }
+  function _rfStep() { if (_rfFin) { _rfFinStep(false); return; } if (!_rfQ) return; const t0 = performance.now(); let n = 0; while (_rfQ.idx < _rfQ.items.length && n < 8) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); n++; if (performance.now() - t0 > 0.5) break; } const ms = performance.now() - t0; window.__rfT.steps++; window.__rfT.sumMs += ms; if (ms > window.__rfT.maxMs) window.__rfT.maxMs = ms; if (_rfQ && _rfQ.idx >= _rfQ.items.length) _rfDone(); }
+  function refill(force, sliced) { if (_rfFin && !force) return; if (_rfFin && force) _rfFinStep(true); const cx = camera.position.x, cz = camera.position.z; if (!force && Math.hypot(cx - lx, cz - lz) < 6) return; lx = cx; lz = cz;
+    _rfStart(cx, cz); if (force) { while (_rfQ.idx < _rfQ.items.length) { const it = _rfQ.items[_rfQ.idx++]; _rfCell(it[0], it[1]); } _rfDone(); if (!sliced) _rfFinStep(true); } } // JE: finalize uploads sliced across frames (force+sliced = latch restore)
   refill(true); worldTick.push((dt) => { _rfStep(); if ((t += dt) > 0.25) { t = 0; refill(false); } });
   // static world meshes added straight to the scene by the world / city builders (ramps, kerbs, lamp masts, decks, signs, airport pieces…):
   // merged per equivalent material into one mesh each (world transform baked in)
@@ -5227,7 +5285,7 @@ var GXPERF = (function () {
       const mg = mergeGeometries(geos, false); if (!mg) return; const o0 = list[0]; const m = new THREE.Mesh(mg, o0.material); m.castShadow = o0.castShadow; m.receiveShadow = o0.receiveShadow; m.renderOrder = o0.renderOrder; m.frustumCulled = o0.frustumCulled; m.name = 'wmerge'; m.matrixAutoUpdate = false; list.forEach(o => scene.remove(o)); scene.add(m); wm[0] += list.length; wm[1]++; } catch (e) { wm.push(String(e && e.message).slice(0, 80)); } }); } // PERF: merged world geometry has its transform baked in; the node never moves
   // hide / show the street-furniture instances at one spot (a parked car swapped for a drivable one)
   function hide(x, z, on) { _forceShadow = true; /* PERF-T1 A1 trigger: caster set changed */ pools.forEach(P => { const l = P.cells.get(Math.floor(x / CS) * 4096 + Math.floor(z / CS)); if (l) l.forEach(j => { if (Math.abs(P.x[j] - x) < 0.3 && Math.abs(P.z[j] - z) < 0.3) P.hid[j] = on ? 1 : 0; }); }); refill(true); }
-  return { pools, R, refill, hide, calls0, wm, sc0: typeof GX_SC0 !== 'undefined' ? GX_SC0 : null };
+  return { pools, R, refill, hide, calls0, wm, sc0: typeof GX_SC0 !== 'undefined' ? GX_SC0 : null, get rfBusy() { return !!_rfQ || !!_rfFin; } };
 })();
 window.GXPERFX = GXPERF;
 // glow / smoke sprite pools (explosions, car strobes, steam…) sit at opacity 0 most of the time but still cost a draw call each:
@@ -5299,7 +5357,7 @@ if (GXW && GX && GX.open) FOOT = (function () {
     for (let i = 0; i < frames; i++) { const s = frames - 1 - i; times[i] = dur - t.times[s]; for (let k = 0; k < n; k++) values[i * n + k] = t.values[s * n + k]; }
     return new t.constructor(t.name, times, values); }); return new THREE.AnimationClip(clip.name, dur, tracks); }
   function loadPL() {
-    const solP = load(CFG.riderBase ? CFG.riderBase + 'Soldier.glb' : 'soldier.glb').then(sol => { const s = {}; sol.animations.forEach(c => { s[c.name.toLowerCase()] = inPlace(c); }); COPM = { scene: sol.scene, clips: { idle: s.idle, walk: s.walk, run: s.run } }; return COPM.clips; }).catch(() => null);
+    const solP = Promise.race([load(CFG.riderBase ? CFG.riderBase + 'Soldier.glb' : 'soldier.glb'), new Promise((_, no) => setTimeout(() => no(new Error('soldier timeout')), 60000))]).then(sol => { const s = {}; sol.animations.forEach(c => { s[c.name.toLowerCase()] = inPlace(c); }); COPM = { scene: sol.scene, clips: { idle: s.idle, walk: s.walk, run: s.run } }; return COPM.clips; }).catch(() => null);
     const strP = parseEmbeddedGLB(STR_B64).catch(() => null);
     return Promise.all([solP, strP]).then(([, mg]) => {
       if (mg) { const byName = {}; (mg.animations || []).forEach(c => { byName[c.name] = c; });
@@ -5310,7 +5368,7 @@ if (GXW && GX && GX.open) FOOT = (function () {
       return GXA.get('casual-walker', 0);
     });
   }
-  const ready = new Promise(r => { const w = () => (window.__ready || window.__gateWarm) ? r() : setTimeout(w, 300); w(); }).then(() => loadPL()).then(g => {
+  const ready = loadPL().then(g => { // JE full preload: player model builds behind loading gate and enters WARM set
     prepSk(g.scene, true); PL = rig(g.scene, g.__clips || tevyClips(g)); PL.g = new THREE.Group(); PL.g.add(g.scene); PL.g.visible = false; scene.add(PL.g); PL.anim('idle', 0); if (g.__str) { PL.cadW = STR_CAD_W; PL.cadR = STR_CAD_R; PL.capW = 1.6; PL.capR = 1.6; PL.noFix = true; PL.noLock = true; PL.eyeH = 1.666; PL.plFix = true; } F.ready = true;
     // STARTFIX2: the player model pays its (deduped) warmRoot bill BEHIND
     // the start gate -- the gate waits on window.__plPaid. warmRoot needs
@@ -5320,13 +5378,13 @@ if (GXW && GX && GX.open) FOOT = (function () {
     // the budget, flag paid anyway: the gate must never trap on one
     // model (its compiles then land on the first on-foot frames, as
     // pre-STARTFIX2), and the gate's own 180 s failsafe is the outer bound.
-    (async () => { const t0 = performance.now();
-      try { while (performance.now() - t0 < 150000) { if (window.GXCLUBX && window.GXCLUBX.warmRoot && await window.GXCLUBX.warmRoot(PL.g)) break; await new Promise(r => setTimeout(r, 500)); } }
-      catch (e) {}
-      window.__plPaid = true; })();
-    // pedestrians load after the player (they are not needed to get off the bike)
-    Promise.all(PEDS_SLUGS.map(s => GXA.get(s, 1).then(g2 => { prepSk(g2.scene, !mob); PEDT.push({ scene: g2.scene, clips: tevyClips(g2), slug: s }); }).catch(() => null))).then(initPeds);
-  }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); window.__plPaid = true; }); // STARTFIX2: a failed player load must not trap the start gate either
+    try { const _off = getOfficer(); if (_off && _off.g) _off.g.visible = false; } catch (e) {}
+    window.__peopleCoreReady = true;
+    const _wst = window.GXCLUBX && window.GXCLUBX.res ? window.GXCLUBX.res.warm2.state : 'idle';
+    if (_wst === 'idle') window.__plPaid = true; // in scene before WARM build (build waits people) -> main set pays PL
+    else (async () => { try { if (window.GXCLUBX && window.GXCLUBX.warmRoot) await window.GXCLUBX.warmRoot(PL.g); } catch (e) {} window.__plPaid = true; })();
+    Promise.all(PEDS_SLUGS.map(s => GXA.get(s, 1).then(g2 => { prepSk(g2.scene, !mob); PEDT.push({ scene: g2.scene, clips: tevyClips(g2), slug: s }); }).catch(() => null))).then(() => { try { initPeds(); } catch (e) { if (window.__LOAD) window.__LOAD.degrade('行人加载失败'); } window.__pedsReady = true; if (window.__staffReady) window.__peopleReady = true; });
+  }).catch(e => { F.err = String(e && e.message || e); console.warn('FOOT assets', F.err); if (window.__LOAD) window.__LOAD.degrade('人物模型加载失败'); window.__peopleCoreReady = true; window.__pedsReady = true; window.__plPaid = true; if (window.__staffReady) window.__peopleReady = true; });
   // ---------- HUD + touch controls ----------
   const css = `#fHud{position:fixed;left:calc(12px + env(safe-area-inset-left));top:calc(66px + 27.3vw + env(safe-area-inset-top));width:132px;pointer-events:none;z-index:3}
 #fHud .bar{height:6px;border-radius:3px;background:rgba(0,0,0,.55);margin-top:4px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.6)}#fHud .bar i{display:block;height:100%;width:100%;transition:width .2s}
@@ -5944,9 +6002,10 @@ if (GXW && GX && FOOT) GXV = (function () {
   // ---------- staff (CC0 people standing at the counters, idle clip) ----------
   const staff = [];
   function cloneSk(src) { const dst = src.clone(true); const db = {}; dst.traverse(o => { if (o.isBone) db[o.name] = o; }); const sm = [], dm = []; src.traverse(o => { if (o.isSkinnedMesh) sm.push(o); }); dst.traverse(o => { if (o.isSkinnedMesh) dm.push(o); }); dm.forEach((m, i) => { const s = sm[i]; m.bind(new THREE.Skeleton(s.skeleton.bones.map(b => db[b.name]), s.skeleton.boneInverses), s.bindMatrix); }); return dst; }
-  FOOT.ready.then(() => { const slugs = ['road-worker', 'cyclist', 'dog-walker', 'hiker', 'casual-walker']; VEN.forEach((v, k) => { if (!v.staff) return; const slug = slugs[k % slugs.length];
-    GXA.get(slug, 1).then(g => { const m = cloneSk(g.scene); m.traverse(o => { if (o.isMesh) { o.castShadow = !mob; o.frustumCulled = false; } }); const grp = new THREE.Group(); grp.add(m); grp.position.set(v.staff.x, Math.max(0.18, GXW.gy(v.staff.x, v.staff.z, 1e9)), v.staff.z); grp.rotation.y = v.staffYaw || 0; scene.add(grp);
-      const mix = new THREE.AnimationMixer(m); const clip = g.animations.find(a => a.name === 'idle'); if (clip) { const a = mix.clipAction(clip); a.time = Math.random() * 3; a.play(); } staff.push({ grp, mix, v }); }).catch(() => null); }); });
+  FOOT.ready.then(() => { const slugs = ['road-worker', 'cyclist', 'dog-walker', 'hiker', 'casual-walker']; const jobs = []; VEN.forEach((v, k) => { if (!v.staff) return; const slug = slugs[k % slugs.length];
+    jobs.push(GXA.get(slug, 1).then(g => { const m = cloneSk(g.scene); m.traverse(o => { if (o.isMesh) { o.castShadow = !mob; o.frustumCulled = false; } }); const grp = new THREE.Group(); grp.add(m); grp.position.set(v.staff.x, Math.max(0.18, GXW.gy(v.staff.x, v.staff.z, 1e9)), v.staff.z); grp.rotation.y = v.staffYaw || 0; scene.add(grp);
+      const mix = new THREE.AnimationMixer(m); const clip = g.animations.find(a => a.name === 'idle'); if (clip) { const a = mix.clipAction(clip); a.time = Math.random() * 3; a.play(); } staff.push({ grp, mix, v }); }).catch(() => null)); });
+    Promise.allSettled(jobs).then(() => { window.__staffReady = true; if (window.__pedsReady) window.__peopleReady = true; }); }).catch(() => { window.__staffReady = true; if (window.__pedsReady) window.__peopleReady = true; });
   // ---------- per frame ----------
   let potT = 0;
   function frame(dt) {
@@ -6120,8 +6179,9 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     add('point', sig.dp); add('spot', sig.ds); // STARTFIX: car/projector deltas are explicit (dp, ds) counts -- see the closure table at WARM_SIGS
     return c;
   }
-  const warmRT = new THREE.WebGLRenderTarget(1, 1);
-  const probeRT = new THREE.WebGLRenderTarget(64, 36);
+  const _rtSamples = composer && composer.renderTarget1 ? composer.renderTarget1.samples : 0;
+  const warmRT = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: _rtSamples }); // JE: match composer framebuffer format/MSAA so driver pipeline first-draw is paid behind gate
+  const probeRT = new THREE.WebGLRenderTarget(64, 36, { type: THREE.HalfFloatType, samples: _rtSamples });
   const warmCam = new THREE.PerspectiveCamera(60, 1, 0.05, 20); warmCam.position.set(0, 0, 1.6); warmCam.lookAt(0, 0, 0);
   const probeCam = new THREE.PerspectiveCamera(58, 16 / 9, 0.1, 160);
   const clubVeilEl = document.createElement('div'); clubVeilEl.id = 'clubVeil'; clubVeilEl.style.cssText = 'position:fixed;inset:0;background:rgba(8,10,16,.45);color:#fff;font:700 15px/1.5 "PingFang SC",Arial,sans-serif;z-index:6;display:none;align-items:center;justify-content:center;pointer-events:none'; clubVeilEl.textContent = '正在准备画面';
@@ -6383,9 +6443,11 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     if (!readyFlag) return;
     if (WARM.state === 'idle') { if (resState === 'restoring') return;
       if (!WARM.armT0) WARM.armT0 = performance.now();
-      const P = window.GXPOOLX; const poolOk = !P || P.loadState === 2 || P.loadState === -1 || (performance.now() - WARM.armT0 > 20000); // build waits for the pool interior (boot-loaded); failure or a 20 s timeout proceeds without the pool set
-      const B = window.__pcxBoot; const pcxOk = !B || B.settled || (performance.now() - WARM.armT0 > 20000); // STARTFIX: the build also waits for the boot-built fleet (M4) to settle, so its materials are IN the one-shot set -- a lost parse race would leave them to compile at first view
-      if (!poolOk || !pcxOk) return;
+      const P = window.GXPOOLX; const poolOk = !!P && (P.loadState === 2 || P.loadState === -1);
+      const B = window.__pcxBoot; const pcxOk = !!B && B.settled;
+      const gxaOk = typeof GXA === 'undefined' || GXA.pending === 0;
+      const peopleOk = window.__peopleReady === true, shopOk = window.__shopReady === true, worldOk = window.__worldReady === true;
+      if (!poolOk || !pcxOk || !gxaOk || !peopleOk || !shopOk || !worldOk) return; // JE full preload: build set only after scene complete; failures settle as explicit degraded flags, no timeout-as-paid
       if (WARM.asyncOK === null && !(renderer.extensions && renderer.extensions.has('KHR_parallel_shader_compile'))) WARM.asyncOK = false;
       WARM.progBefore = (renderer.info && renderer.info.programs) ? renderer.info.programs.length : -1;
       try { buildWarmSet(); WARM.state = 'warming'; } catch (err) { WARM.warmErr = String((err && err.message) || err).slice(0, 120); WARM.queue = []; WARM.total = 0; WARM.doneN = 0; WARM.built = true; try { WARM.fp = warmFingerprint(); WARM.lightSig = WARM.fp; } catch (e2) {} startBootProbe(); } }
@@ -6585,7 +6647,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
 
   // ---- cast + interior ----
   let readyFlag = false, eCur = 0.6, farFrozen = false; const jobs = [];
-  function job(glob, fn) { jobs.push(parseEmbeddedGLB(window[glob].join('')).then(fn).catch(e => console.warn('club asset fail', glob, e))); }
+  function job(glob, fn) { jobs.push(parseEmbeddedGLB(window[glob].join('')).then(fn).catch(e => { console.warn('club asset fail', glob, e); if (window.__LOAD) window.__LOAD.degrade('夜店有模型加载失败'); })); }
 
 
   // dancers (13)
@@ -7182,7 +7244,8 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   function startLoad() {
     if (loadState !== 0) return; loadState = 1;
     const files = ['gx/emb/pl1.js', 'gx/emb/pl2.js', 'gx/emb/pl3.js', 'gx/emb/pl4.js', 'gx/emb/pp1.js'];
-    loadScriptSeq(files).then(() => Promise.all([parseEmbeddedGLB(window.__PLTB.join('')), parseEmbeddedGLB(window.__PLPB.join(''))])).then(([tb, pp]) => {
+    const have = window.__PLTB && window.__PLTB.length >= 4 && window.__PLPB && window.__PLPB.length >= 1;
+    (have ? Promise.resolve() : loadScriptSeq(files)).then(() => Promise.all([parseEmbeddedGLB(window.__PLTB.join('')), parseEmbeddedGLB(window.__PLPB.join(''))])).then(([tb, pp]) => { window.__PLTB = null; window.__PLPB = null;
       tableGrp = tb.scene; inner.add(tableGrp);
       const props = pp.scene; inner.add(props);
       tableGrp.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; o.frustumCulled = false; } }); tableGrp.matrixAutoUpdate = false; tableGrp.updateMatrix();
@@ -7196,7 +7259,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       const l3 = new THREE.PointLight(0xbfd4ff, 14, 11, 1.8); l3.position.set(6.8, 2.5, 0); inner.add(l3);
       rack(); loadState = 2; ready = true;
       // CLUBFIX: the old renderer.compile(inner, camera) line is DELETED (consult CF-A/B, four-way signature miss: group-only lights, canvas variant, no car/proj counts, pool lights counted live-hidden). Pool programs are now paid once at the loading screen by the shared WARM set (the scene-wide build eats `inner` via GXPOOLX.innerGrp under all 10 signatures).
-    }).catch(e => { console.warn('pool load fail', e); loadState = -1; });
+    }).catch(e => { console.warn('pool load fail', e); loadState = -1; if (window.__LOAD) window.__LOAD.degrade('台球厅加载失败，可进门重试'); });
   }
   // ---------- R39 recolor: video palette on the 3D model too ----------
   function recolor() {
@@ -7924,7 +7987,7 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
   // ================= TANK =================
   const TK = { ld: false, x: B.tank[0], z: B.tank[1], y: 0, yaw: B.tank[2], v: 0, tur: B.tank[2], gun: 0, pitch: 0, pv: 0, roll: 0, wa: 0, home: B.tank.slice(), eng: engine('tank'), kind: 'tank', r: 4.2, label: '🪖 开坦克', drag: true };
   const RW = []; for (let i = 1; i <= 7; i++) RW.push('road_wheel_L' + i, 'road_wheel_R' + i);
-  GXA.rigged('main-battle-tank', 0, [...RW, 'sprocket_L', 'sprocket_R', 'idler_L', 'idler_R', 'turret', 'gun']).then(R => { TK.root = R.root; TK.parts = R.parts; scene.add(R.root); R.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const _tankP = GXA.rigged('main-battle-tank', 0, [...RW, 'sprocket_L', 'sprocket_R', 'idler_L', 'idler_R', 'turret', 'gun']).then(R => { TK.root = R.root; TK.parts = R.parts; scene.add(R.root); R.root.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
     // road wheels: two InstancedMeshes (left / right geometry), 7 each, re-posed every frame
     TK.rw = ['L', 'R'].map(s => { const src = R.parts['road_wheel_' + s + '1']; const list = []; for (let i = 1; i <= 7; i++) { const p = R.parts['road_wheel_' + s + i]; list.push(p); p.visible = false; } return { list, ims: src.children.filter(o => o.isMesh).map(m => { const im = new THREE.InstancedMesh(m.geometry, m.material, 7); im.castShadow = true; im.frustumCulled = false; scene.add(im); return im; }) }; });
     TK.ld = true; place(TK); }).catch(e => console.warn('tank', e));
@@ -8182,7 +8245,7 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
   { // ---- decode + load the embedded GLB (async; heliPose/crashH guard on HL.root) ----
     const _bin = atob(APACHE_B64), _buf = new Uint8Array(_bin.length);
     for (let i = 0; i < _bin.length; i++) _buf[i] = _bin.charCodeAt(i);
-    new GLTFLoader().parse(_buf.buffer, '', (g) => {
+    window.__heliP = new Promise(res => { new GLTFLoader().parse(_buf.buffer, '', (g) => {
       const inner = g.scene, root = new THREE.Group();
       root.name = 'apache'; root.rotation.order = 'YXZ'; root.add(inner);
       inner.traverse(o => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
@@ -8190,8 +8253,8 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
       for (let k = 0; k < 4; k++) { const c = inner.getObjectByName('cone_' + k); if (c) cones.push(c); }
       HL.root = root; HL.rotor = inner.getObjectByName('rotor_main'); HL.cones = cones;
       HL.tailR = inner.getObjectByName('rotor_tail'); HL.cannon = inner.getObjectByName('cannon');
-      scene.add(root); heliPose(0);
-    }, (e) => console.warn('apache GLB load failed', e));
+      scene.add(root); heliPose(0); res(true);
+    }, (e) => { console.warn('apache GLB load failed', e); if (window.__LOAD) window.__LOAD.degrade('直升机加载失败'); res(false); }); });
   }
   function colOnH() { const h = HL; const s = Math.abs(Math.sin(h.yaw)), c = Math.abs(Math.cos(h.yaw)); const hx = s * 5.6 + c * 1.8, hz = c * 5.6 + s * 1.8; if (!h.col) h.col = [0, 0, 0, 0, 0, 0, 'b']; const b = h.col; b[0] = h.x - hx; b[1] = h.x + hx; b[2] = h.z - hz; b[3] = h.z + hz; b[4] = h.y; b[5] = h.y + 3.4; GXW.addCol(b); }
   function colOffH() { const b = HL.col; if (b) b[0] = b[1] = b[2] = b[3] = -1e7; }
@@ -8346,7 +8409,7 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
     if (B.propL) B.propL.rotation.z -= B.v * dt * 2.4; if (B.propR) B.propR.rotation.z -= B.v * dt * 2.4;
     if (B.wake) B.wake.material.opacity = clamp(spd / 27, 0, 1) * 0.5;
     hud.innerHTML = `🚤 快艇 <b>${Math.round(spd * 3.6)}</b> km/h${dMin < 0.5 ? ' · <span class="w">浅滩！</span>' : ''}<br><small>▲ 油门 · ▼ 刹车/倒船 · ◀▶ 转向 · 靠码头停稳按 🚶 下船</small>`; };
-  parseEmbeddedGLB(window.__BTB.join('')).then(bm => { BT.g = bm.scene; BT.g.rotation.order = 'YXZ'; BT.g.updateMatrixWorld(true);
+  const _boatP = parseEmbeddedGLB(window.__BTB.join('')).then(bm => { BT.g = bm.scene; BT.g.rotation.order = 'YXZ'; BT.g.updateMatrixWorld(true);
     // rebuilt 7m center-console (Blender loft, own fittings baked in): find prop anchor, swap in a clean spinner (local +Z = boat fwd)
     let propAnchor = null; BT.g.traverse(o => { if (o.name === 'prop_L') propAnchor = o; if (o.name === 'prop_R') BT.propR = o; if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     if (propAnchor) { const wp = new THREE.Vector3(); propAnchor.getWorldPosition(wp); const par = propAnchor.parent; par.remove(propAnchor);
@@ -8372,7 +8435,7 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
     FOOT.VEH.push(BT); }).catch(e => console.warn('boat load fail', e));
   // ---------- WS: Type 052D destroyer (172) anchored SE offshore, bow to south-by-west ----------
   const WS = { x: 2400, z: 1000, yaw: 1.92, g: null }; // ~500 m off the waterline SE of the base: a 156 m ship only reads true-size if it anchors where players actually are
-  parseEmbeddedGLB(window.__WSB.join('')).then(sm => { const g = sm.scene; WS.g = g; g.rotation.order = 'YXZ'; g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
+  const _wsP = parseEmbeddedGLB(window.__WSB.join('')).then(sm => { const g = sm.scene; WS.g = g; g.rotation.order = 'YXZ'; g.traverse(o => { if (o.isMesh) { o.castShadow = false; o.receiveShadow = false; } });
     g.position.set(WS.x, GXW.waterY, WS.z); g.rotation.y = WS.yaw; scene.add(g);
     const ax = Math.cos(WS.yaw), az = -Math.sin(WS.yaw); // hull axis (bow dir) in world xz
     const segs = [[-78, -50.5, 4.1], [-50.5, -39, 9.25], [-39, -26, 7.5], [-26, -1, 11.6], [-1, 24, 13.3], [24, 40, 9.1], [40, 78, 7.7]]; // [stern s0, s1, topY world] along the hull: flight deck / hangar / aft house / funnel / bridge / CIWS / forecastle
@@ -8384,14 +8447,15 @@ body.veh[data-veh=heli] #dash{display:none!important}body.veh[data-veh=heli] .mb
   worldTick.push((dt) => { if (!WS.g) return; const t = tGlobal; WS.g.position.y = GXW.waterY + Math.sin(t * 0.24) * 0.06 + Math.sin(t * 0.41 + 1.7) * 0.03; WS.g.rotation.z = Math.sin(t * 0.19) * 0.0022; WS.g.rotation.x = Math.sin(t * 0.15 + 0.6) * 0.0012; });
 
 
-  Object.values(TYPES).forEach(T2 => T2.build());
+  Object.values(TYPES).forEach(T2 => { T2.build(); T2.load(); }); // JE: near rigs resident behind gate
   const AIR = { PLANES, AIRL, LIGHT, TRN, JT, frame: airFrame, makePlane, AIRT, alphaTrim };
   const JV = JT;
   // ---------- registration with FOOT (enter prompt), respawn of wrecks ----------
   TK.ok = () => !!TK.ld; FOOT.VEH.push(TK);
   // gates: the barrier booms lift when anyone drives up
-  const gates = []; GXA.rigged('military-guard-tower', 1, ['boom', 'searchlight_head']).then(R => { [[1060, 421, -Math.PI / 2], [1060, 439, Math.PI / 2]].forEach(([x, z, yw], k) => { const root = k ? R.root.clone(true) : R.root; const b = []; root.traverse(o => { if (o.name === 'boom') b.push(o); if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  const gates = []; const _guardP = GXA.rigged('military-guard-tower', 1, ['boom', 'searchlight_head']).then(R => { [[1060, 421, -Math.PI / 2], [1060, 439, Math.PI / 2]].forEach(([x, z, yw], k) => { const root = k ? R.root.clone(true) : R.root; const b = []; root.traverse(o => { if (o.name === 'boom') b.push(o); if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
       root.position.set(x - 3.6, 0, z - Math.sin(-yw) * 7.5); root.rotation.y = yw; scene.add(root); const boom = b[0]; if (boom) boom.scale.x = 0.95; gates.push({ x, z, boom, a: 0 }); GXW.addCol([x - 6.5, x - 0.8, root.position.z - 3, root.position.z + 3, 0, 9, 'b']); }); }).catch(() => null);
+  Promise.allSettled([_tankP, window.__heliP, _boatP, _wsP, _guardP].concat(Object.values(TYPES).map(T2 => T2.rigP))).then(() => { window.__worldReady = true; if (window.__LOAD) window.__LOAD.set('world', 1); });
   let FOG0 = null;
   function frame(dt) { fxTick(dt);
     const cur = FOOT.on && FOOT.mode === 'veh' && F.vo && F.vo.kind === 'plane' ? F.vo : null; const inT = FOOT.on && FOOT.mode === 'veh' && F.vo === TK, inJ = !!cur; AIR.frame(dt, cur); heliFrame(dt); boatFrame(dt); coastFrame(dt); GV.frame(dt);
@@ -8938,22 +9002,23 @@ if (GXW && GX && FOOT) PCX = (function () {
     if (anims && anims.length) { car._animNames = anims.map(a => a.name); if (def.animClip) { const clip = anims.find(a => a.name === def.animClip); if (clip) { car._mixer = new THREE.AnimationMixer(inner); car._showAct = car._mixer.clipAction(clip); car._showAct.setLoop(THREE.LoopRepeat); } } }
     car.ready = true; G.poseCar(car, 1);
   }
+  let _carParseQ = Promise.resolve(); // JE: serialize fleet GLB parses to cap peak memory
   function buildCar(def) {
     const car = { g: new THREE.Group(), body: new THREE.Group(), wheels: [], wslot: [], kind: 'pcar', pcId: def.id, pcSnd: def.snd, ready: false, L: def.L + 0.12, HW: def.W / 2 + 0.06, H: def.H, WR: (def.wrF + def.wrR) / 2, wb: def.wb, x: 0, y: 0, z: 0, yaw: 0, v: 0, steer: 0, hint: 0, parked: true, acc: def.acc, vmax: def.vmax, brk: def.brk, maxSteer: def.maxSteer, mass: def.mass, loadMap: def.loadMap };
     car.g.add(car.body);
     const blob = new THREE.Mesh(GXCAR.blobGeo, GXCAR.blobMat); blob.renderOrder = 1; blob.scale.set(def.W / 2.3, 1, def.L / 5.2); car.g.add(blob);
     scene.add(car.g); FOOT.PARKED.push(car);
-    car._readyP = parseEmbeddedGLB(def.b64()).then(gl => setupModel(car, def, gl.scene, gl.animations)).catch(e => console.warn('pcar load fail', def.id, e));
+    car._readyP = (_carParseQ = _carParseQ.catch(() => {}).then(() => parseEmbeddedGLB(def.b64()))).then(gl => { setupModel(car, def, gl.scene, gl.animations); const _g = { wraith: '__CWRB', dawn: '__CDNB', silvia: '__CSLB', m4cs: '__CM4B' }[def.id]; if (_g) window[_g] = null; }).catch(e => { console.warn('pcar load fail', def.id, e); if (window.__LOAD) window.__LOAD.degrade(def.name + '加载失败'); });
     return car;
   }
-  const cars = {}; DEFS.forEach(d => cars[d.id] = d.lazy ? null : buildCar(d));
+  const cars = {}; DEFS.forEach(d => cars[d.id] = buildCar(d)); // JE full preload: whole fleet resident behind gate
   // STARTFIX: boot-fleet readiness for the WARM build gate + the M4's
   // upload payoff (its programs ride the main WARM set; its first-view
   // uploads are paid here, once, behind the loading screen).
-  { const bps = DEFS.filter(d => !d.lazy).map(d => cars[d.id] && cars[d.id]._readyP).filter(Boolean);
+  { const bps = DEFS.map(d => cars[d.id] && cars[d.id]._readyP).filter(Boolean);
     window.__pcxUploadDone = false; window.__pcxBoot = { settled: !bps.length };
     if (bps.length) Promise.allSettled(bps).then(() => { window.__pcxBoot.settled = true; });
-    const ups = DEFS.filter(d => !d.lazy).map(d => { const c = cars[d.id]; return c && c._readyP ? c._readyP.then(() => { if (window.GXCLUBX && window.GXCLUBX.payUploads) window.GXCLUBX.payUploads(c.g); }) : null; }).filter(Boolean);
+    const ups = DEFS.map(d => { const c = cars[d.id]; return c && c._readyP ? c._readyP.then(() => { if (window.GXCLUBX && window.GXCLUBX.payUploads) window.GXCLUBX.payUploads(c.g); }) : null; }).filter(Boolean);
     if (ups.length) Promise.allSettled(ups).then(() => { window.__pcxUploadDone = true; }); else window.__pcxUploadDone = true; } // critic SF #5: the flag waits for EVERY boot car's upload payoff, not the first
   // park the fleet in a row behind the spawn point (lazy cars park when first built)
   function parkOne(d, i) { const c = cars[d.id]; if (!c) return; const s = GXW.spawn, sy = Math.sin(s[2]), cy = Math.cos(s[2]);
@@ -8984,7 +9049,8 @@ if (GXW && GX && FOOT) PCX = (function () {
     if (loadingCars[def.id]) return loadingCars[def.id];
     const files = []; for (let i = 1; i <= def.lazy.n; i++) files.push('gx/emb/' + def.lazy.pre + i + '.js');
     loadEl.style.display = 'block'; loadEl.textContent = '正在加载 ' + def.name + ' … 0%';
-    const p = loadScriptSeq(files, (i, n) => { loadEl.textContent = '正在加载 ' + def.name + ' … ' + Math.floor(i / n * 100) + '%'; })
+    const _haveChunks = def.lazy && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB' }[def.lazy.pre]] && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB' }[def.lazy.pre]].length >= def.lazy.n;
+    const p = (_haveChunks ? Promise.resolve() : loadScriptSeq(files, (i, n) => { loadEl.textContent = '正在加载 ' + def.name + ' … ' + Math.floor(i / n * 100) + '%'; }))
       .then(() => { const c = buildCar(def); cars[def.id] = c; parkOne(def, DEFS.indexOf(def)); return c._readyP.then(() => c); })
       .catch(e => { console.warn('lazy car load fail', def.id, e); loadEl.textContent = def.name + ' 加载失败，点车辆按钮重试'; setTimeout(() => { loadEl.style.display = 'none'; }, 2600); return null; })
       .then(async c => { if (c && window.GXCLUBX && window.GXCLUBX.warmRoot) { loadEl.textContent = def.name + ' 准备中 …'; try { await window.GXCLUBX.warmRoot(c.g, f => { loadEl.textContent = def.name + ' 准备中 … ' + Math.round(f * 100) + '%'; }); } catch (e) {} } return c; }) // STARTFIX CARWARM: a lazy car's own materials were never in the boot set (it is built after it) -- pay them under every signature plus its uploads NOW, behind the summon card, so its first driving frames do not compile
@@ -9244,7 +9310,7 @@ if (window.__g) window.__g.PCX = PCX;
 (() => {
   'use strict';
   const SHOP_ON = true; // GXSHOP master switch (code channel)
-  if (!SHOP_ON || /[?&]noshop\b/.test(location.search)) { window.__GXSHOP_OFF = 1; return; }
+  if (!SHOP_ON || /[?&]noshop\b/.test(location.search)) { window.__GXSHOP_OFF = 1; window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); return; }
   if (window.__GXSHOP) return; window.__GXSHOP = 1;
   const G = () => window.__g && window.__g.GX;
   const PCX = () => window.__g && window.__g.PCX;
@@ -9391,7 +9457,7 @@ if (window.__g) window.__g.PCX = PCX;
   // ---------- lazy chunk loading ----------
   let imgPromise = null;
   function loadChunks(files) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } const s = document.createElement('script'); s.onload = () => { i++; step(); }; s.onerror = () => rej(new Error('shop chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }; step(); }); }
-  function ensureImgs() { if (!imgPromise) imgPromise = loadChunks(['gx/emb/sh_o1.js', 'gx/emb/sh_o2.js', 'gx/emb/sh_o3.js', 'gx/emb/sh_o4.js', 'gx/emb/sh_cap.js']); return imgPromise; }
+  function ensureImgs() { if (!imgPromise) imgPromise = (window.__SHIMG && window.__SHIMG.o1 && window.__SHIMG.cap_black) ? Promise.resolve() : loadChunks(['gx/emb/sh_o1.js', 'gx/emb/sh_o2.js', 'gx/emb/sh_o3.js', 'gx/emb/sh_o4.js', 'gx/emb/sh_cap.js']); return imgPromise; }
   const m54meshes = []; const m54origMap = new Map();
   function findM54() {
     const T = THREE_(); if (!T || !window.__g.scene) return;
@@ -9786,9 +9852,10 @@ if (window.__g) window.__g.PCX = PCX;
     buyCtx = null; renderPanel();
   }
   function applyAll(st) {
-    applyOutfit(st.outfit, st.cap); applyAcc(st.acc);
+    const jobs = [applyOutfit(st.outfit, st.cap)]; applyAcc(st.acc);
     for (const id of Object.keys(PAINTS)) { const idx = st.paint[id] || 0; if (id === 'bike') applyBikePaint(idx); else if (idx) applyPaint(id, idx); }
-    for (const id of Object.keys(WHEEL_SLOTS)) { const idx = st.wheels[id] || 0; if (idx) applyWheels(id, idx); }
+    for (const id of Object.keys(WHEEL_SLOTS)) { const idx = st.wheels[id] || 0; if (idx) jobs.push(applyWheels(id, idx)); }
+    return Promise.allSettled(jobs);
   }
   // ---------- settings entry + boot poller ----------
   function insertEntry() {
@@ -9806,8 +9873,8 @@ if (window.__g) window.__g.PCX = PCX;
   function poll() {
     insertEntry();
     const pcx = PCX();
-    if (pcx) for (const id of Object.keys(pcx.cars)) { const c = pcx.cars[id]; if (c && c.ready && !appliedCars.has(id)) { appliedCars.add(id); const pi = S.paint[id] || 0; if (pi) applyPaint(id, pi); const wi = S.wheels[id] || 0; if (wi) applyWheels(id, wi); } }
-    if (!bootApplied) { findM54(); if (m54meshes.length) { bootApplied = true; applyAll(S); } }
+    if (pcx) for (const id of Object.keys(pcx.cars)) { const c = pcx.cars[id]; if (c && c.ready && !appliedCars.has(id)) { appliedCars.add(id); const pi = S.paint[id] || 0; if (pi) applyPaint(id, pi); } }
+    if (!bootApplied) { findM54(); const carsReady = pcx && (Object.values(pcx.cars).every(c => c && c.ready) || (window.__pcxBoot && window.__pcxBoot.settled)); if (m54meshes.length && carsReady) { bootApplied = true; Promise.resolve().then(() => applyAll(S)).catch(() => { if (window.__LOAD) window.__LOAD.degrade('改装未应用'); }).then(() => { window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); }); } else if (carsReady && window.__peopleCoreReady && !m54meshes.length) { bootApplied = true; if (window.__LOAD) window.__LOAD.degrade('改装未应用'); window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); } }
     if (bikeUs && bikeUs.some(h => !h.captured)) applyBikePaint(S.paint.bike || 0);
   }
   setInterval(poll, 2500); setTimeout(poll, 800);
