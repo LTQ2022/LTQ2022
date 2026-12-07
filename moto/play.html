@@ -134,10 +134,51 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
       render: render, get shown() { return shown; } };
   })();
   var TOTAL = LIST.length, TIMEOUT = 20000;
+  // ---- LOADOPT2 (user 2026-12-07 23:36): selectable preload menu ----
+  // The boot list is split by module. Phase 1 (before the game module is
+  // injected) pays only: core (world/player/e-bike) + the WARM-engine
+  // minimum club set (GXCLUB hosts the shared shader-payoff engine, its
+  // constructor guard needs these six groups) + whichever optional
+  // modules the player picked. Everything else keeps downloading and
+  // executing in the background AFTER release, throttled, and each
+  // module's heavy payoff (parse/build/WARM) happens either in the
+  // background queue (club cast) or at its use point behind a visible
+  // progress gate (cars / pool / shop) -- never as a mid-action freeze.
+  var LO_PREFIXES = ['sh_cap','sh_o','kbc','kbs','kbh','kbo','ksp','kdj','ktr','kl1','kl2','kvd','kvs','kvt','kvc','kvh','kvb','kdf','kpo','kdb','kne','kcn','kch','kpl','kac','klc','c4','s3','s2','ap','mf','le','bt','ws','wn','sd','sw','wd','cm','al','ar','ad','bb','an','dw','sp','el','ky','bk','tw','rm','pt','su','wt','dn','sv','pl','pp'];
+  var LO_MOD_OF_PREFIX = { ap:'core', mf:'core', bt:'core', ws:'core', wn:'core', sd:'core', sw:'core', wd:'core', al:'warm', an:'warm', kbc:'warm', tw:'warm', rm:'warm', pt:'warm', cm:'cars', wt:'cars', dn:'cars', sv:'cars', pl:'pool', pp:'pool', sh_o:'shop', sh_cap:'shop' };
+  function loPrefix(path) { var b = path.split('/').pop().replace(/\.js$/, ''); for (var i = 0; i < LO_PREFIXES.length; i++) { var p = LO_PREFIXES[i]; if (b.indexOf(p) === 0 && /^\d+$/.test(b.slice(p.length))) return p; } if (b === 'sh_cap') return 'sh_cap'; return b; }
+  function loModuleOf(path) { return LO_MOD_OF_PREFIX[loPrefix(path)] || 'club'; }
+  var LO_COUNTS = { core:{n:0,bytes:0}, warm:{n:0,bytes:0}, cars:{n:0,bytes:0}, club:{n:0,bytes:0}, pool:{n:0,bytes:0}, shop:{n:0,bytes:0} };
+  var LO_MOD_OF_FILE = [];
+  for (var loi = 0; loi < LIST.length; loi++) { var lom = loModuleOf(LIST[loi]); LO_MOD_OF_FILE.push(lom); LO_COUNTS[lom].n++; }
+  var loSel = { mode: 'fast', mods: { cars: false, club: false, pool: false, shop: false } };
+  try { var loSaved = JSON.parse(localStorage.getItem('moto_loadopt') || 'null'); if (loSaved && loSaved.mode) { loSel.mode = loSaved.mode; if (loSaved.mods) for (var lok in loSel.mods) loSel.mods[lok] = !!loSaved.mods[lok]; } } catch (e) {}
+  var loParams = new URLSearchParams(location.search);
+  var loAuto = false;
+  if (loParams.get('lo')) { loSel.mode = loParams.get('lo'); loAuto = true; if (loParams.get('mods') !== null) { for (var lok2 in loSel.mods) loSel.mods[lok2] = false; loParams.get('mods').split(',').forEach(function (m) { if (m in loSel.mods) loSel.mods[m] = true; }); } }
+  function loEffectiveMods() { if (loSel.mode === 'full') return { cars: true, club: true, pool: true, shop: true }; if (loSel.mode === 'fast') return { cars: false, club: false, pool: false, shop: false }; var m = { cars: !!loSel.mods.cars, club: !!loSel.mods.club, pool: !!loSel.mods.pool, shop: !!loSel.mods.shop }; if (m.shop) m.cars = true; return m; }
+  var LO_EFF = loEffectiveMods();
+  var ORDER = [], PH1N = 0;
+  (function () { var rest = []; for (var i = 0; i < LIST.length; i++) { var m = LO_MOD_OF_FILE[i]; var ph1 = (m === 'core' || m === 'warm' || (m !== 'club' && LO_EFF[m]) || (m === 'club' && LO_EFF.club)); if (ph1) ORDER.push(i); else rest.push(i); } PH1N = ORDER.length; for (var j = 0; j < rest.length; j++) ORDER.push(rest[j]); })();
+  var loExecByMod = { core: 0, warm: 0, cars: 0, club: 0, pool: 0, shop: 0 };
+  var loExecByPrefix = {};
+  var loWaiters = [];
+  function loPokeWaiters() { for (var i = loWaiters.length - 1; i >= 0; i--) { if (loWaiters[i].test()) { var w = loWaiters.splice(i, 1)[0]; w.res(); } } }
+  function loMarkExecuted(listIdx) { var m = LO_MOD_OF_FILE[listIdx]; loExecByMod[m]++; var p = loPrefix(LIST[listIdx]); loExecByPrefix[p] = (loExecByPrefix[p] || 0) + 1; loPokeWaiters(); }
+  function loPrefixTotal(p) { var n = 0; for (var i = 0; i < LIST.length; i++) if (loPrefix(LIST[i]) === p) n++; return n; }
+  window.__LOADOPT = {
+    get mode() { return loSel.mode; }, modules: LO_EFF, counts: LO_COUNTS,
+    bg: { get done() { return Math.max(0, done - PH1N); }, get total() { return TOTAL - PH1N; } },
+    ph1: PH1N, total: TOTAL,
+    moduleProgress: function (m) { var c = LO_COUNTS[m]; return c && c.n ? loExecByMod[m] / c.n : 1; },
+    whenPrefix: function (p) { var tot = loPrefixTotal(p); if ((loExecByPrefix[p] || 0) >= tot) return Promise.resolve(); return new Promise(function (res) { loWaiters.push({ test: function () { return (loExecByPrefix[p] || 0) >= tot; }, res: res }); }); },
+    whenModule: function (m) { if (loExecByMod[m] >= LO_COUNTS[m].n) return Promise.resolve(); return new Promise(function (res) { loWaiters.push({ test: function () { return loExecByMod[m] >= LO_COUNTS[m].n; }, res: res }); }); },
+    prioritize: function (m) { var from = Math.max(fetchNext, execIdx); if (from >= TOTAL) return; var head = [], tail = []; for (var i = from; i < TOTAL; i++) { if (LO_MOD_OF_FILE[ORDER[i]] === m) head.push(ORDER[i]); else tail.push(ORDER[i]); } for (var j = 0; j < head.length; j++) ORDER[from + j] = head[j]; for (var k = 0; k < tail.length; k++) ORDER[from + head.length + k] = tail[k]; poke(); }
+  };
   var done = 0, running = false;
   var pctEl = document.getElementById('lpct'), cntEl = document.getElementById('lcnt'), barEl = document.getElementById('lbar');
   var errBox = document.getElementById('lerr'), errMsg = document.getElementById('lerrm'), retryBtn = document.getElementById('lretry');
-  function upd() { window.__LOAD.set('emb', TOTAL ? done / TOTAL : 1, '正在下载车辆和场景文件 · 第 ' + done + ' / 共 ' + TOTAL + ' 个文件'); }
+  function upd() { if (execIdx >= PH1N) return; window.__LOAD.set('emb', PH1N ? done / PH1N : 1, '正在下载车辆和场景文件 · 先加载 ' + done + ' / 共 ' + PH1N + ' 个文件' + (PH1N < TOTAL ? '（其余后台补齐）' : '')); }
   function yieldFrame() {
     return new Promise(function (r) {
       var hit = false; function f() { if (!hit) { hit = true; r(); } }
@@ -182,13 +223,13 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     if (errMsg) { errMsg.style.color = '#ffcf5a'; errMsg.textContent = '网络断了，正在自动重试…'; }
     if (retryBtn) retryBtn.style.display = 'none';
     if (errBox) errBox.style.display = 'block';
-    if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + TOTAL + ' 个文件';
+    if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + (loInjected ? TOTAL : PH1N) + ' 个文件';
   }
   function showGiveUp(name) {
     if (errMsg) { errMsg.style.color = ''; errMsg.textContent = '网络仍未恢复：' + name; }
     if (retryBtn) { retryBtn.textContent = '点击重试'; retryBtn.style.display = ''; }
     if (errBox) errBox.style.display = 'block';
-    if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + TOTAL + ' 个文件 · 点「点击重试」从这里继续';
+    if (cntEl) cntEl.textContent = '已加载 ' + done + ' / 共 ' + (loInjected ? TOTAL : PH1N) + ' 个文件 · 点「点击重试」从这里继续';
   }
   function hideErr() { if (errBox) errBox.style.display = 'none'; }
   // ---- LOADDIET: parallel fetch pool + strictly ordered execution ----
@@ -234,7 +275,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
         // response headers land, so a half-open / stalled body stream
         // is aborted and retried like any other stall.
         to = ctl ? setTimeout(function () { timedOut = true; try { ctl.abort(); } catch (e) {} }, TIMEOUT) : 0;
-        var resp = await fetch(LIST[i], ctl ? { signal: ctl.signal } : undefined);
+        var resp = await fetch(LIST[ORDER[i]], ctl ? { signal: ctl.signal } : undefined);
         if (!resp || !resp.ok) throw new Error('http ' + (resp ? resp.status : 0));
         txt = await resp.text(); okFetch = true;
       } catch (e) { okFetch = false; }
@@ -258,7 +299,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     while (true) {
       if (failedIdx >= 0) return;
       if (fetchNext >= TOTAL) return;
-      if (fetchNext - execIdx >= FETCHWIN + FETCHN) { await waitPoke(120); continue; }
+      if (fetchNext - execIdx >= (loInjected ? 6 : FETCHWIN + FETCHN)) { await waitPoke(120); continue; }
       // D5: window check and index take are atomic (no await between
       // them), so fetchNext can never run more than FETCHWIN+FETCHN
       // (=35) files past execIdx: at most 11 in flight and at most 35
@@ -279,28 +320,9 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
   }
   var activeWorkers = 0;
   function startPool() { while (activeWorkers < FETCHN) { activeWorkers++; fetchWorker().catch(function (e) { try { console.warn('boot fetchWorker', e); } catch (x) {} }).then(function () { activeWorkers--; }); } }
-  async function run() {
-    if (running) return; running = true; hideErr(); startPool();
-    while (execIdx < TOTAL) {
-      await waitVisible();
-      // D2 backstop: if a failure is latched at a NEWER index but the
-      // execution cursor's file has no live owner and no buffered text
-      // (its worker is gone and fetchNext already passed it), nobody
-      // will ever deliver it -- promote the give-up to execIdx instead
-      // of waiting forever with no error shown.
-      if (failedIdx >= 0 && failedIdx !== execIdx && texts[execIdx] === undefined && !inflight[execIdx] && (fetchNext > execIdx || activeWorkers === 0)) failedIdx = execIdx;
-      if (failedIdx === execIdx) { running = false; showGiveUp(LIST[execIdx]); return; }
-      var txt = texts[execIdx];
-      if (txt === undefined) { await waitPoke(60); continue; }
-      texts[execIdx] = null;
-      var sc = document.createElement('script');
-      sc.textContent = txt; txt = null;
-      document.head.appendChild(sc);
-      try { sc.remove(); } catch (e) {}
-      execIdx++; done++; hideErr(); upd();
-      if (done % 4 === 0) await yieldFrame();
-    }
-    running = false;
+  var loInjected = false;
+  function loInjectModule() {
+    if (loInjected) return; loInjected = true;
     window.__embDone = true;
     window.__LOAD.set('emb', 1); window.__LOAD.set('assets', 0, '正在拼装城市、车辆和人物');
     var src = document.getElementById('mainmod');
@@ -311,6 +333,36 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
       document.body.appendChild(s);
     }
   }
+  async function run() {
+    if (running) return; running = true; hideErr(); startPool();
+    while (execIdx < TOTAL) {
+      await waitVisible();
+      // D2 backstop: if a failure is latched at a NEWER index but the
+      // execution cursor's file has no live owner and no buffered text
+      // (its worker is gone and fetchNext already passed it), nobody
+      // will ever deliver it -- promote the give-up to execIdx instead
+      // of waiting forever with no error shown.
+      if (failedIdx >= 0 && failedIdx !== execIdx && texts[execIdx] === undefined && !inflight[execIdx] && (fetchNext > execIdx || activeWorkers === 0)) failedIdx = execIdx;
+      if (failedIdx === execIdx) { running = false; showGiveUp(LIST[ORDER[execIdx]]); return; }
+      var txt = texts[execIdx];
+      if (txt === undefined) { await waitPoke(60); continue; }
+      texts[execIdx] = null;
+      var sc = document.createElement('script');
+      sc.textContent = txt; txt = null;
+      document.head.appendChild(sc);
+      try { sc.remove(); } catch (e) {}
+      loMarkExecuted(ORDER[execIdx]);
+      execIdx++; done++; hideErr(); upd();
+      if (execIdx === PH1N) loInjectModule();
+      if (execIdx > PH1N) { // background phase: stay gentle -- small
+        // buffer, frequent yields; the game is already playable and
+        // module use-points can prioritize() their own files forward.
+        if (done % 2 === 0) await visSleep(90);
+      } else if (done % 4 === 0) await yieldFrame();
+    }
+    running = false;
+    loInjectModule();
+  }
   // D6: run() never runs bare -- any unexpected rejection lands on an
   // explicit give-up path (with a degrade trace), never as an
   // Uncaught (in promise) with the pipeline silently dead.
@@ -318,7 +370,7 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     run().catch(function (e) {
       running = false;
       try { console.error('boot run failed', e); if (window.__LOAD) window.__LOAD.degrade('加载异常，请点重试'); } catch (x) {}
-      if (execIdx < TOTAL) { if (failedIdx < 0) failedIdx = execIdx; showGiveUp(LIST[execIdx]); }
+      if (execIdx < TOTAL) { if (failedIdx < 0) failedIdx = execIdx; showGiveUp(LIST[ORDER[execIdx]]); }
     });
   }
   if (retryBtn) retryBtn.addEventListener('click', function () {
@@ -329,8 +381,68 @@ body.ui-clear #bReset,body.ui-clear #bCam,body.ui-clear #bInspect,body.ui-clear 
     if (failedIdx >= 0) { texts[failedIdx] = undefined; if (fetchNext > failedIdx) fetchNext = failedIdx; failedIdx = -1; }
     runSafe();
   });
-  upd();
-  runSafe();
+  // ---- LOADOPT2 menu: pick how much to pay before entering ----
+  // Default = fast (phone-friendliest: phase-1 payload is core+WARM
+  // minimum only, ~24% of the full list; the rest backfills in the
+  // background and at use points). The choice is remembered.
+  var loStarted = false;
+  function loStart() {
+    if (loStarted) return; loStarted = true;
+    LO_EFF = loEffectiveMods(); window.__LOADOPT.modules = LO_EFF;
+    ORDER = []; PH1N = 0;
+    (function () { var rest = []; for (var i = 0; i < LIST.length; i++) { var m = LO_MOD_OF_FILE[i]; var ph1 = (m === 'core' || m === 'warm' || (m !== 'club' && LO_EFF[m]) || (m === 'club' && LO_EFF.club)); if (ph1) ORDER.push(i); else rest.push(i); } PH1N = ORDER.length; for (var j = 0; j < rest.length; j++) ORDER.push(rest[j]); })();
+    try { localStorage.setItem('moto_loadopt', JSON.stringify(loSel)); } catch (e) {}
+    var menu = document.getElementById('loMenu'); if (menu) menu.style.display = 'none';
+    var ld = document.getElementById('loading'); if (ld) ld.style.justifyContent = 'center';
+    upd(); runSafe();
+  }
+  window.__LOADOPT.choose = function (mode, mods) { if (mode) loSel.mode = mode; if (mods) for (var k in loSel.mods) loSel.mods[k] = !!mods[k]; loStart(); };
+  (function buildLoMenu() {
+    var ld = document.getElementById('loading'); if (!ld) { loStart(); return; }
+    var mb = Math.round(367509061 / 1048576);
+    function ph1Bytes(mode, mods) { var eff = mode === 'full' ? { cars: 1, club: 1, pool: 1, shop: 1 } : mode === 'fast' ? {} : mods; var n = 0; for (var i = 0; i < LIST.length; i++) { var m = LO_MOD_OF_FILE[i]; if (m === 'core' || m === 'warm' || eff[m]) n++; } return n; }
+    var el = document.createElement('div');
+    el.id = 'loMenu';
+    el.style.cssText = 'margin-top:22px;width:min(92vw,430px);background:rgba(58,58,60,.55);border:1px solid rgba(255,255,255,.35);border-radius:20px;padding:16px 16px 14px;color:#fff;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:inset 0 1px 0 rgba(255,255,255,.35);text-align:left';
+    el.innerHTML = '<div style="font-size:16px;font-weight:800;margin-bottom:4px">选择加载方式</div>'
+      + '<div style="font-size:12px;opacity:.75;margin-bottom:12px">先加载的越少，进游戏越快；没先加载的会在后台补齐，到门口/点按钮时显示进度，不会卡住操作。</div>'
+      + '<div id="loModes"></div>'
+      + '<div id="loCustom" style="display:none;margin:8px 0 2px;font-size:13px"></div>'
+      + '<button id="loGo" style="margin-top:12px;width:100%;padding:12px;border-radius:14px;border:1px solid rgba(255,255,255,.5);background:rgba(174,174,178,.35);color:#fff;font-size:16px;font-weight:800">开始加载</button>'
+      + '<div id="loInfo" style="margin-top:8px;font-size:11px;opacity:.7;text-align:center"></div>';
+    ld.appendChild(el);
+    var modesEl = el.querySelector('#loModes'), customEl = el.querySelector('#loCustom'), infoEl = el.querySelector('#loInfo');
+    var MODES = [
+      { id: 'fast', name: '⚡ 快速进入', desc: '世界+人物+电摩先就绪，其余后台补' },
+      { id: 'custom', name: '☑ 自选先加载', desc: '勾选的模块先付清，其余后台补' },
+      { id: 'full', name: '📦 全量加载', desc: '全部付清再进（原来的方式，最稳最慢）' }];
+    var MODLBL = { cars: '🚗 车队（4 辆车）', club: '💃 夜店（舞者+家具）', pool: '🎱 台球厅', shop: '🛠️ 改装店（需车队）' };
+    function renderMenu() {
+      modesEl.innerHTML = '';
+      MODES.forEach(function (md) {
+        var b = document.createElement('button');
+        b.style.cssText = 'display:block;width:100%;text-align:left;margin-bottom:8px;padding:10px 12px;border-radius:14px;border:1.5px solid ' + (loSel.mode === md.id ? '#fff' : 'rgba(255,255,255,.25)') + ';background:' + (loSel.mode === md.id ? 'rgba(255,255,255,.22)' : 'rgba(255,255,255,.06)') + ';color:#fff';
+        b.innerHTML = '<div style="font-size:15px;font-weight:700">' + md.name + '</div><div style="font-size:11px;opacity:.75">' + md.desc + '</div>';
+        b.addEventListener('click', function () { loSel.mode = md.id; renderMenu(); });
+        modesEl.appendChild(b);
+      });
+      customEl.style.display = loSel.mode === 'custom' ? 'block' : 'none';
+      if (loSel.mode === 'custom') {
+        customEl.innerHTML = '';
+        Object.keys(MODLBL).forEach(function (k) {
+          var lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:8px;padding:5px 2px';
+          var cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!loSel.mods[k]; cb.style.cssText = 'width:19px;height:19px;accent-color:#d1d1d6';
+          cb.addEventListener('change', function () { loSel.mods[k] = cb.checked; renderMenu(); });
+          lab.appendChild(cb); lab.appendChild(document.createTextNode(MODLBL[k])); customEl.appendChild(lab);
+        });
+      }
+      var n = ph1Bytes(loSel.mode, loSel.mods);
+      infoEl.textContent = '先加载 ' + n + ' / 共 ' + TOTAL + ' 个文件（全量约 ' + mb + ' MB）· 选择会记住';
+    }
+    renderMenu();
+    el.querySelector('#loGo').addEventListener('click', loStart);
+    if (loAuto) loStart();
+  })();
 })();
 </script>
 <script type="text/plain" id="mainmod">import * as THREE from 'three';
@@ -4559,6 +4671,15 @@ setInterval(() => { if (__bootReleased) return;
   const rfOk = !(window.GXPERFX && window.GXPERFX.rfBusy);
   if (__assetsDone && warmDone && upOk && plOk && worldOk && peopleOk && shopOk && audioOk && window.__finalProbeDone && rfOk) { if (window.__LOAD) { window.__LOAD.set('upload', 1); window.__LOAD.render(); } __releaseBoot(); return; }
 }, 120);
+// LOADOPT2: per-module readiness surface (menu promise made observable):
+// every optional module reports {ready, f} -- the use-point gates above
+// are what flip these, never a mid-action compile.
+window.__MODREADY = {
+  get cars() { const P = window.__g && window.__g.PCX; if (!P) return { ready: false, f: 0 }; const tot = (P.DEFS || []).length || 4; const rd = Object.values(P.cars || {}).filter(c => c && c.ready).length; return { ready: rd >= tot, f: tot ? rd / tot : 0 }; },
+  get club() { const C = window.GXCLUBX; if (!C) return { ready: false, f: 0 }; const d = C.deferred || { done: 0, pending: 0 }; return { ready: !!C.contentReady, f: C.contentReady ? 1 : (d.done + d.pending ? d.done / (d.done + d.pending) : 0) }; },
+  get pool() { const P = window.GXPOOLX; if (!P) return { ready: false, f: 0 }; return { ready: P.loadState === 2 && !!P.warmPaid, f: P.loadState === 2 ? (P.warmPaid ? 1 : 0.7) : 0 }; },
+  get shop() { return { ready: !!window.__shopReady, f: window.__shopReady ? 1 : 0 }; }
+};
 let running = !CFG.paused;
 let _shF = 0;
 let _forceShadow = false; // R43: set on the pool-page resume frame so the first render back refreshes shadows deterministically
@@ -4573,7 +4694,7 @@ function render() { window.__wPar = ((window.__wPar || 0) + 1) & 1; window.__fra
 // Hot path per frame is O(1): one ring-buffer write + integer reads after
 // render(). Median/p95 are computed only on the 2 Hz HUD tick over a
 // preallocated copy. When OFF, frame() pays one boolean test only.
-const PFVER = 'fix1151LD';
+const PFVER = 'fix1152LO';
 let _pfOn = false; try { _pfOn = localStorage.getItem('moto_perf') === '1'; } catch (e) {}
 const _pfBuf = new Float32Array(4096); const _pfPBuf = new Float32Array(4096); let _pfI = 0, _pfN = 0, _pfT = 0, _pfShSeen = 0, _pfLastT = 0, _pfPresMed = 0;
 let _pfEl = null; const _pfSort = new Float32Array(600);
@@ -6537,7 +6658,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     if (!readyFlag) return;
     if (WARM.state === 'idle') { if (resState === 'restoring') return;
       if (!WARM.armT0) WARM.armT0 = performance.now();
-      const P = window.GXPOOLX; const poolOk = !!P && (P.loadState === 2 || P.loadState === -1);
+      const P = window.GXPOOLX; const poolOk = !!P && (P.loadState === 2 || P.loadState === -1 || (window.__LOADOPT && !window.__LOADOPT.modules.pool && P.loadState === 0)); // LOADOPT2: a deferred pool (not picked for phase 1) must not hold the WARM build hostage; its own payoff rides its use-point gate (GXPOOL.ensureReady + warmRoot)
       const B = window.__pcxBoot; const pcxOk = !!B && B.settled;
       const gxaOk = typeof GXA === 'undefined' || GXA.pending === 0;
       const peopleOk = window.__peopleReady === true, shopOk = window.__shopReady === true, worldOk = window.__worldReady === true;
@@ -6553,12 +6674,13 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     const tex = resState === 'restoring' ? (resTotal ? 1 - resQueue.length / resTotal : 0) : (resState === 'in' ? 1 : 0);
     const warm = WARM.total ? WARM.doneN / WARM.total : (WARM.state === 'done' ? 1 : 0);
     const probe = WARM.bootProbeDone ? 1 : 0; // CLUBFIX: probe component bound to the one-shot boot acceptance
-    return { tex, warm, probe, p: 0.6 * tex + 0.3 * warm + 0.1 * probe, ready: tex >= 1 && WARM.state === 'done' };
+    const content = clubContentReady ? 1 : (deferredDone + deferredJobs.length ? deferredDone / (deferredDone + deferredJobs.length) : 0); // LOADOPT2: deferred cast/props fraction
+    return { tex, warm, probe, content, p: Math.min(0.6 * tex + 0.3 * warm + 0.1 * probe, content), ready: tex >= 1 && WARM.state === 'done' && clubContentReady };
   }
   function gateTick(dcClub) {
     const g = gateProgress();
-    const busy = dcClub < 300 && !g.ready && (resState === 'restoring' || WARM.state === 'warming' || WARM.state === 'bootprobe');
-    if (busy) { clubLoadEl.style.display = 'block'; clubLoadEl.textContent = (g.tex >= 1 ? '正在准备画面 ' : '夜店加载中 ') + Math.round(100 * g.p) + '%'; }
+    const busy = dcClub < 300 && !g.ready && (resState === 'restoring' || WARM.state === 'warming' || WARM.state === 'bootprobe' || !clubContentReady);
+    if (busy) { clubLoadEl.style.display = 'block'; clubLoadEl.textContent = (!clubContentReady ? '夜店准备中 ' + Math.round(100 * g.content) + '%（内容到齐才开门）' : (g.tex >= 1 ? '正在准备画面 ' : '夜店加载中 ') + Math.round(100 * g.p) + '%'); }
     else if (clubLoadEl.style.display !== 'none') clubLoadEl.style.display = 'none';
     // Doorway veil: interior already shown (<25 m) but shaders not ready --
     // translucent, non-blocking, hard cap ~2 s so the player is never trapped.
@@ -6741,7 +6863,32 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
 
   // ---- cast + interior ----
   let readyFlag = false, eCur = 0.6, farFrozen = false; const jobs = [];
-  function job(glob, fn) { jobs.push(parseEmbeddedGLB(window[glob].join('')).then(fn).catch(e => { console.warn('club asset fail', glob, e); if (window.__LOAD) window.__LOAD.degrade('夜店有模型加载失败'); })); }
+  // LOADOPT2: club cast/props whose chunks were not picked for phase 1
+  // register as deferred jobs instead of throwing on a missing global.
+  // They activate one at a time (150 ms breather between parses) once
+  // the boot background queue delivers their chunks; each new root is
+  // WARM-paid via warmRoot before the club counts as content-ready, and
+  // the doorway gate (frame()) holds the player outside until then.
+  const deferredJobs = []; let deferredDone = 0, deferredRunning = false, clubContentReady = false;
+  function job(glob, fn) { if (window[glob]) { jobs.push(parseEmbeddedGLB(window[glob].join('')).then(fn).catch(e => { console.warn('club asset fail', glob, e); if (window.__LOAD) window.__LOAD.degrade('夜店有模型加载失败'); })); } else deferredJobs.push({ glob, fn }); }
+  function globPrefix(glob) { return glob.replace(/^__/, '').replace(/B$/, '').toLowerCase(); }
+  async function payLateRoots(before) { for (let i = before; i < innerGrps.length; i++) { const r = innerGrps[i]; let ok = false; while (!ok) { ok = await warmRoot(r); if (!ok) { if (!WARM.built) break; await new Promise(r2 => setTimeout(r2, 600)); } } } }
+  async function runDeferredJobs() { if (deferredRunning) return; deferredRunning = true;
+    try {
+      while (deferredJobs.length) { const dj = deferredJobs[0];
+        try { if (window.__LOADOPT) await window.__LOADOPT.whenPrefix(globPrefix(dj.glob)); } catch (e) {}
+        let miss = 0;
+        while (!window[dj.glob] && miss < 100) { await new Promise(r => setTimeout(r, 300)); miss++; } // ~30 s cap: a chunk the boot queue already counted as delivered but never landed must not hold the door hostage forever
+        if (!window[dj.glob]) { console.warn('club deferred asset missing, skipping', dj.glob); if (window.__LOAD) window.__LOAD.degrade('夜店有模型未就绪'); deferredJobs.shift(); deferredDone++; continue; }
+        const before = innerGrps.length;
+        try { const g = await parseEmbeddedGLB(window[dj.glob].join('')); dj.fn(g); } catch (e) { console.warn('club deferred asset fail', dj.glob, e); }
+        deferredJobs.shift(); deferredDone++;
+        await payLateRoots(before);
+        await new Promise(r => setTimeout(r, 150));
+      }
+    } catch (e) { console.warn('club deferred queue fail', e); }
+    clubContentReady = true; deferredRunning = false; // drain OR degrade: the door always reaches a defined state
+  }
 
 
   // dancers (13)
@@ -6778,18 +6925,22 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   // (speaker_r vs speaker_l) -- the BIN chunk (geometry + all 9 images) is
   // byte-identical (verified offline). Parse once; the right speaker is a
   // clone(true) sharing geometry/materials, so its texture set exists once.
-  const kspPair = parseEmbeddedGLB(window.__KSPB.join('')).catch(e => { console.warn('club asset fail', '__KSPB', e); return null; })
-    .then(g => { if (!g) return null;
-      // R16 FIX: speaker geometry is baked at GLB centre (20.61,41.06), minY -10.63 --
-      // the same baked-offset disease as KL2B (R15): placeStatic does not recenter, so
-      // both speakers sat outside the room in every build. Bbox-center ONCE here, before
-      // the placement split, so the R14 dedup survives intact: one parse, and the right
-      // speaker's clone(true) clones the wrapper while still sharing geometry/materials/
-      // textures. Measured size 0.95 x 2.7 x 0.85 (tall stage stack). See INTEG_R16.md
-      const b = new THREE.Box3().setFromObject(g.scene); const w = new THREE.Group(); const inn = g.scene;
-      inn.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); w.add(inn); return { scene: w }; });
-  jobs.push(kspPair.then(g => { if (g) prop(g, roomC, -7.9, -12.8, SLAB + 0.5, 0); }));
-  jobs.push(kspPair.then(g => { if (g) placeStatic(g, roomC, 7.9, -12.8, SLAB + 0.5, 0, 1, { clone: true }); }));
+  function kspCenter(g) { if (!g) return null;
+    // R16 FIX: speaker geometry is baked at GLB centre (20.61,41.06), minY -10.63 --
+    // the same baked-offset disease as KL2B (R15): placeStatic does not recenter, so
+    // both speakers sat outside the room in every build. Bbox-center ONCE here, before
+    // the placement split, so the R14 dedup survives intact: one parse, and the right
+    // speaker's clone(true) clones the wrapper while still sharing geometry/materials/
+    // textures. Measured size 0.95 x 2.7 x 0.85 (tall stage stack). See INTEG_R16.md
+    const b = new THREE.Box3().setFromObject(g.scene); const w = new THREE.Group(); const inn = g.scene;
+    inn.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); w.add(inn); return { scene: w }; }
+  if (window.__KSPB) {
+    const kspPair = parseEmbeddedGLB(window.__KSPB.join('')).catch(e => { console.warn('club asset fail', '__KSPB', e); return null; }).then(kspCenter);
+    jobs.push(kspPair.then(g => { if (g) prop(g, roomC, -7.9, -12.8, SLAB + 0.5, 0); }));
+    jobs.push(kspPair.then(g => { if (g) placeStatic(g, roomC, 7.9, -12.8, SLAB + 0.5, 0, 1, { clone: true }); }));
+  } else { // LOADOPT2: speakers ride the deferred club queue like every other prop
+    deferredJobs.push({ glob: '__KSPB', fn: g => { const c = kspCenter(g); if (!c) return; prop(c, roomC, -7.9, -12.8, SLAB + 0.5, 0); placeStatic(c, roomC, 7.9, -12.8, SLAB + 0.5, 0, 1, { clone: true }); } });
+  }
   job('__KDJB', g => { const b = new THREE.Box3().setFromObject(g.scene); const w = new THREE.Group(); const inn = g.scene; inn.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); w.add(inn); prop({ scene: w }, roomC, 10.0, -10.6, SLAB, Math.PI / 2); });   // R16 FIX: DJ-booth geometry is baked at GLB centre (0,-78.49), y 99.80..101.0 (measured size 2.3 x 1.2 x 0.7) -- same baked-offset disease as KL2B (R15); placeStatic does not recenter, so the booth never appeared at its post. Bbox-centered like stage()/KL2B. R20: post moves to the stage east end (10.0,-10.6), facing the hall -- out of beach's patrol rect, clear of the mic stands. See INTEG_R16.md / INTEG_R20.md
   job('__KTRB', g => { const b = new THREE.Box3().setFromObject(g.scene); const w = new THREE.Group(); const inn = g.scene; inn.position.set(-(b.min.x + b.max.x) / 2, 0, -(b.min.z + b.max.z) / 2); w.add(inn); prop({ scene: w }, roomC, 0, -2, SLAB + 4.29, 0); });   // R20 fix: truss GLB geometry is baked +0.262 off its origin in x (same baked-offset disease as KL2B/KDJB) -- bbox-centre x/z before placing; y untouched (hang height unchanged, measured minY 5.352)
   job('__KL1B', g => prop(g, roomC, -11.5, 7.5, SLAB, 0));   // R20: booth set 1 leaves the sexypose/beach corner (was (11,6.5), intruded her circle 0.20) for the NW booth group, facing KVSB-C
@@ -7013,7 +7164,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
   const atmoQA = { grp: atmoGrp, draws: atmoDraws, get lights() { return lights.length; }, get tex() { return atmoTex.length; } };
 
 
-  Promise.all(jobs).then(() => { readyFlag = true; });
+  Promise.all(jobs).then(() => { readyFlag = true; if (deferredJobs.length) runDeferredJobs(); else clubContentReady = true; });
   let _latchWas = false; // CLUBFIX: club-latch rising-edge tracker
 
 
@@ -7022,6 +7173,22 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     const px = FOOT.on ? F.x : st.pos.x, pz = FOOT.on ? F.z : st.pos.z;
     const dcClub = Math.hypot(roomC.cx - px, roomC.cz - pz);
     const nearClub = dcClub < 55;   // >> 坑1/perf: gated to NEW centre (1015,510)
+    // LOADOPT2 doorway gate: while deferred club content is still being
+    // paid in the background, the hall is NOT enterable -- approaching
+    // prioritizes the club files, and inside 27 m the player is held at
+    // the door with a live progress card instead of walking into a
+    // half-built room (and nothing compiles mid-action: payoff happens
+    // in runDeferredJobs/payLateRoots, sliced, before entry is allowed).
+    if (!clubContentReady) {
+      if (dcClub < 150 && window.__LOADOPT) window.__LOADOPT.prioritize('club');
+      if (dcClub < 27) {
+        const gp = gateProgress();
+        clubLoadEl.style.display = 'block'; clubLoadEl.textContent = '夜店准备中 ' + Math.round(100 * gp.content) + '%（内容到齐才开门）';
+        let ux = (px - roomC.cx) / (dcClub || 1), uz = (pz - roomC.cz) / (dcClub || 1); if (!dcClub) { ux = 0; uz = -1; }
+        const nx = roomC.cx + ux * 27.5, nz = roomC.cz + uz * 27.5;
+        if (FOOT.on) { F.x = nx; F.z = nz; } else if (typeof st !== 'undefined' && st.pos) { st.pos.x = nx; st.pos.z = nz; }
+      }
+    }
     // perf gate (round 2, item 1): beyond 40 m hide the WHOLE interior (cast, statues,
     // props, tiles, stands, hexes, hearts) so it stops drawing + sampling ~1.24 GB of
     // textures while the player rides the city; inside 25 m restore (hysteresis).
@@ -7086,7 +7253,7 @@ if (GXW && GX && FOOT && window.__ALB && window.__ANB && window.__KBCB && window
     }
     hearts.forEach(s => { if (s.userData.t > 0) { s.userData.t -= dt; s.position.y += dt * 0.75; s.material.opacity = Math.min(0.95, s.userData.t); if (s.userData.t <= 0) s.visible = false; } });
   }
-  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, warmRoot, payUploads, get ready() { return readyFlag; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get asyncFlights() { return WARM.asyncFlights ? WARM.asyncFlights.length : 0; }, get asyncFails() { return WARM.asyncFails || 0; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get progTotal() { return WARM.progTotal; }, get payMs() { return WARM.payMs; }, get cut() { return WARM.cut.slice(); }, get bootProbeDone() { return WARM.bootProbeDone; }, get baseCounts() { return WARM.baseCounts; }, get sigs() { return WARM_SIGS.map(s => s.venue + '/+' + s.dp + 'P+' + s.ds + 'S'); }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
+  return { frame, tip, dance, dancers, statues, SPOTS, beams: beamRefs, atmo: atmoQA, warmRoot, payUploads, get ready() { return readyFlag; }, get contentReady() { return clubContentReady; }, get deferred() { return { done: deferredDone, pending: deferredJobs.length }; }, get innerShown() { return innerShown; }, res: { get state() { return resState; }, get texCount() { if (resTexGrpN !== innerGrps.length) resCollect(); return resTex.length; }, get estMB() { if (resTexGrpN !== innerGrps.length) resCollect(); return Math.round(resTexMB); }, get queued() { return resQueue.length; }, get restoring() { return resState === 'restoring'; }, get progress() { return resTotal ? 1 - resQueue.length / resTotal : 1; }, get loadShown() { return clubLoadEl.style.display !== 'none'; }, get loadText() { return clubLoadEl.textContent; }, warm: { get done() { return WARM.doneN; }, get total() { return WARM.total || (innerGrps.length + innerExtra.length); } }, warm2: { get state() { return WARM.state; }, get total() { return WARM.total; }, get done() { return WARM.doneN; }, get matUnique() { return WARM.matUnique; }, get matMeshes() { return WARM.matMeshes; }, get errs() { return WARM.errs.slice(0, 12); }, get warmErr() { return WARM.warmErr; }, get asyncOK() { return WARM.asyncOK; }, get asyncFlights() { return WARM.asyncFlights ? WARM.asyncFlights.length : 0; }, get asyncFails() { return WARM.asyncFails || 0; }, get probePass() { return WARM.probePass; }, get probeForced() { return WARM.probeForced; }, get probeMs() { return Math.round(WARM.probeMs); }, get veilForced() { return WARM.veilForced; }, get progBefore() { return WARM.progBefore; }, get progAfter() { return WARM.progAfter; }, get lightSig() { return WARM.lightSig; }, get progTotal() { return WARM.progTotal; }, get payMs() { return WARM.payMs; }, get cut() { return WARM.cut.slice(); }, get bootProbeDone() { return WARM.bootProbeDone; }, get baseCounts() { return WARM.baseCounts; }, get sigs() { return WARM_SIGS.map(s => s.venue + '/+' + s.dp + 'P+' + s.ds + 'S'); }, get gate() { return gateProgress(); }, get veilShown() { return clubVeilEl.style.display !== 'none'; } } } };
 })();
 if (GXCLUB) window.GXCLUBX = GXCLUB;
 
@@ -7664,7 +7831,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     if (FOOT.PL) FOOT.PL.g.visible = FOOT.on && F.mode === 'foot';
     fire('exit', {});
   }
-  tapB(btnEl, () => { if (loadState === -1) { loadState = 0; startLoad(); } else openMenu(); });
+  tapB(btnEl, () => { if (loadState === 2 && poolWarmPaid) { openMenu(); return; } btnEl.textContent = '🎱 准备中 ' + Math.round((window.__LOADOPT ? window.__LOADOPT.moduleProgress('pool') : 0) * 100) + '%'; ensureReady().then(ok => { if (ok) openMenu(); else btnEl.textContent = '🎱 加载失败，点按重试'; }); });
   tapB(uiEl.querySelector('#poolBack'), () => closeAll());
   tapB(menuEl.querySelector('#pmBack'), () => closeAll());
   tapB(menuEl.querySelector('#pmBot'), () => startGame('bot', diff));
@@ -7970,7 +8137,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
   function frame(dt) {
     const px = FOOT.on ? F.x : st.pos.x, pz = FOOT.on ? F.z : st.pos.z;
     const dc = Math.hypot(CX - px, CZ - pz);
-    if (loadState === 0 && dc < 60) startLoad();
+    if (loadState === 0 && dc < 60 && !LO_POOL_DEF) startLoad(); // LOADOPT2: deferred pool never auto-starts on approach -- its payoff belongs to the button gate (ensureReady), so walking past the hall costs nothing
     if (_poolTier === 0 && dc > 43) _poolTier = 1; else if (_poolTier === 1 && dc < 27) _poolTier = 0; else if (_poolTier === 1 && dc > 128) _poolTier = 2; else if (_poolTier === 2 && dc < 112) _poolTier = 1; // PERF-T1 G band transitions (35/120m + 8m hysteresis)
     if (innerShown && dc > 40) { innerShown = false; inner.visible = false; }
     else if (!innerShown && dc < 25) { innerShown = true; inner.visible = true; }
@@ -7978,7 +8145,7 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
       _pv.set(CX, SLAB + 1.52 + Math.sin(tGlobal * 2.2) * 0.05, CZ).project(camera);
       if (_pv.z < 1) { btnEl.style.display = 'block';
         btnEl.style.left = ((_pv.x * 0.5 + 0.5) * innerWidth) + 'px'; btnEl.style.top = ((-_pv.y * 0.5 + 0.5) * innerHeight) + 'px';
-        btnEl.textContent = loadState === 2 ? '🎱 打台球' : loadState === -1 ? '🎱 加载失败' : '🎱 加载中…'; }
+        btnEl.textContent = loadState === 2 ? (poolWarmPaid ? '🎱 打台球' : '🎱 准备中（点按付清）') : loadState === -1 ? '🎱 加载失败' : (LO_POOL_DEF && loadState === 0 ? '🎱 准备中 ' + Math.round((window.__LOADOPT ? window.__LOADOPT.moduleProgress('pool') : 0) * 100) + '%' : '🎱 加载中…'); }
       else btnEl.style.display = 'none';
     } else if (state === 'idle') btnEl.style.display = 'none';
     if (!ready) return;
@@ -8019,8 +8186,24 @@ body.pool-play #bReset,body.pool-play #bCam,body.pool-play #bInspect,body.pool-p
     else { guideNow = null; guideLock = null; guideCandKey = -2; guideCandT = 0; }
     if (uiEl.style.display !== 'none') draw();
   }
-  try { startLoad(); } catch (e) {} // CLUBFIX: boot-time load (was: only on <60 m approach) so the shared WARM set can eat the pool interior at the loading screen; frame()'s <60 m trigger stays as a fallback
-  return { frame, enter: openMenu, exit: closeAll, openMenu, startGame, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS,
+  const LO_POOL_DEF = !!(window.__LOADOPT && !window.__LOADOPT.modules.pool); // LOADOPT2: pool not picked for phase 1 -> stay unloaded until its use point
+  let poolWarmPaid = !LO_POOL_DEF, poolEnsureP = null; // not deferred = the boot WARM set already ate this room (CLUBFIX), so the first tap is free
+  function ensureReady() { // LOADOPT2 use-point gate: load the table/props, then pay this room's programs via warmRoot behind the floating button's progress text; resolves only when the room is fully playable
+    if (loadState === 2 && poolWarmPaid) return Promise.resolve(true);
+    if (poolEnsureP) return poolEnsureP;
+    if (window.__LOADOPT) window.__LOADOPT.prioritize('pool');
+    poolEnsureP = (async () => {
+      if (loadState === -1) loadState = 0;
+      if (loadState === 0) startLoad();
+      while (loadState === 1) await new Promise(r => setTimeout(r, 200));
+      if (loadState !== 2) { poolEnsureP = null; return false; }
+      if (!poolWarmPaid) { const C = window.GXCLUBX; if (C && C.warmRoot) { btnEl.textContent = '🎱 正在准备画面…'; try { await C.warmRoot(inner); } catch (e) {} } poolWarmPaid = true; }
+      return true;
+    })();
+    return poolEnsureP;
+  }
+  if (!LO_POOL_DEF) { try { startLoad(); } catch (e) {} } // CLUBFIX: boot-time load (was: only on <60 m approach) so the shared WARM set can eat the pool interior at the loading screen; frame()'s <60 m trigger stays as a fallback. LOADOPT2: skipped when the pool module was deferred at the menu.
+  return { frame, enter: () => { if (loadState === 2 && poolWarmPaid) openMenu(); else ensureReady().then(ok => { if (ok) openMenu(); }); }, exit: closeAll, openMenu, startGame, hooks, TurnManager, decideShot, CFG, PHYS, POCKETS, WALLS, ensureReady, get warmPaid() { return poolWarmPaid; }, get deferred() { return LO_POOL_DEF; },
     get state() { return state; }, get ready() { return ready; }, get loadState() { return loadState; },
     get innerGrp() { return inner; }, get center() { return { x: CX, z: CZ, slab: SLAB }; }, // CLUBFIX: WARM build/boot-probe surface
     get balls() { return balls; }, rack, tableState,
@@ -8633,7 +8816,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     { id: 'wraith', name: '劳斯莱斯曜影', sub: '6.6 V12 · 对开门 · 检视全开', b64: () => window.__CWRB.join(''), snd: 'rolls', L: 5.268, W: 2.073, H: 1.513, wb: 3.115, wrF: 0.372, wrR: 0.384, acc: 7.2, vmax: 69.4, brk: 13.5, maxSteer: 0.58, mass: 2.50, loadMap: v => v / 69.4 * 0.85, lazy: { pre: 'wt', n: 38 }, animClip: 'showcase', groupLamps: { head: ['headlight_L', 'headlight_R'], tail: ['taillight_L', 'taillight_R'], tailC: 'taillight_C', tailRun: 1.2, tailBrake: 3.2 } }, // geyges Wraith 2014 (Sketchfab Standard licence); PREP_REPORT measured dims/wheels, all 15 native clips kept, showcase = 12 s doors+hood+trunk cycle (inspect core)
     { id: 'dawn', name: '劳斯莱斯 Dawn', sub: '6.6 V12 · 永久敞篷 · 检视全开', b64: () => window.__CDNB.join(''), snd: 'rolls', L: 5.279, W: 2.073, H: 1.487, wb: 3.111, wrF: 0.372, wrR: 0.369, acc: 7.2, vmax: 69.4, brk: 13.5, maxSteer: 0.58, mass: 2.42, loadMap: v => v / 69.4 * 0.85, lazy: { pre: 'dn', n: 40 }, animClip: 'showcase', groupLamps: { head: ['headlight_L', 'headlight_R'], tail: ['taillight_L', 'taillight_R'], tailC: 'taillight_C', tailRun: 1.2, tailBrake: 3.2 } }, // geyges Dawn 2016 (Sketchfab Standard licence); the source model has NO roof mechanism (permanently open-top) - inspect plays showcase (doors/hood/trunk) only, never a roof action
     { id: 'silvia', name: '日产 Silvia 180SX', sub: 'SR20 涡轮 · 痛车 · 漂移', b64: () => window.__CSLB.join(''), snd: 'silvia', L: 4.343, W: 1.852, H: 1.195, wb: 2.391, wrF: 0.331, wrR: 0.331, acc: 10.8, vmax: 77.8, brk: 14, maxSteer: 0.64, mass: 1.24, loadMap: ladder([13.9, 22.2, 33.3, 47.2, 63.9, 77.8]), lazy: { pre: 'sv', n: 22 }, groupLamps: { head: ['headlight_C'], tail: ['taillight_L', 'taillight_R'], tailRun: 1.2, tailBrake: 3.2 } }, // Black Snow 180SX (CC BY 4.0); no native animations and the panels are fused into the shell - inspect = hazards only
-    { id: 'm4cs', name: '宝马 M4 Competition', sub: 'S58 直六双涡轮 · 后驱', b64: () => window.__CM4B.join(''), snd: 'm4', L: 4.794, W: 1.949, H: 1.411, wb: 2.855, wrF: 0.346, wrR: 0.344, acc: 11.5, vmax: 83.9, brk: 14, maxSteer: 0.56, mass: 1.76, loadMap: ladder([16.4, 25.3, 38.1, 47.2, 61.9, 81.4, 83.9]), realLamps: { head: ['drl_L', 'drl_R'], tail: ['taillight_L', 'taillight_R'], tailMat: 'Material_739', tailRun: 3.0, tailBrake: 9.0 }, door: { node: 'Door_L', angle: -0.873 } }, // real CAD model v2 (Ricy/ngon_3d, CC-BY-NC, free use only); physics + CARP.m4 carried over from the CS build per bmw_m4_v2 SPEC s.6
+    { id: 'm4cs', name: '宝马 M4 Competition', sub: 'S58 直六双涡轮 · 后驱', b64: () => window.__CM4B.join(''), snd: 'm4', L: 4.794, W: 1.949, H: 1.411, wb: 2.855, wrF: 0.346, wrR: 0.344, acc: 11.5, vmax: 83.9, brk: 14, maxSteer: 0.56, mass: 1.76, loadMap: ladder([16.4, 25.3, 38.1, 47.2, 61.9, 81.4, 83.9]), lazy: { pre: 'cm', n: 15 }, realLamps: { head: ['drl_L', 'drl_R'], tail: ['taillight_L', 'taillight_R'], tailMat: 'Material_739', tailRun: 3.0, tailBrake: 9.0 }, door: { node: 'Door_L', angle: -0.873 } }, // real CAD model v2 (Ricy/ngon_3d, CC-BY-NC, free use only); physics + CARP.m4 carried over from the CS build per bmw_m4_v2 SPEC s.6
   ];
   // ---- normals guard (SF90 lesson): a self-built GLB can ship inverted winding + inward
   // NORMALs that Cycles hides. All three batch-1 GLBs are DoubleSide so three.js would still
@@ -9110,7 +9293,7 @@ if (GXW && GX && FOOT) PCX = (function () {
     const _ln = _carLaneOf[def.id] || 0; car._readyP = (_carLanes[_ln] = _carLanes[_ln].catch(() => {}).then(() => parseEmbeddedGLB(def.b64()))).then(gl => { setupModel(car, def, gl.scene, gl.animations); const _g = { wraith: '__CWRB', dawn: '__CDNB', silvia: '__CSLB', m4cs: '__CM4B' }[def.id]; if (_g) window[_g] = null; }).catch(e => { console.warn('pcar load fail', def.id, e); if (window.__LOAD) window.__LOAD.degrade(def.name + '加载失败'); });
     return car;
   }
-  const cars = {}; DEFS.forEach(d => cars[d.id] = buildCar(d)); // JE full preload: whole fleet resident behind gate
+  const cars = {}; const LO_CARS_PRE = !(window.__LOADOPT && !window.__LOADOPT.modules.cars); DEFS.forEach(d => cars[d.id] = LO_CARS_PRE ? buildCar(d) : null); // LOADOPT2: fleet prebuilt only when the cars module was picked (or full mode); otherwise every car rides the existing ensureCar use-point gate (progress card + CARWARM), exactly like the pre-fix1150 lazy fleet
   // STARTFIX: boot-fleet readiness for the WARM build gate + the M4's
   // upload payoff (its programs ride the main WARM set; its first-view
   // uploads are paid here, once, behind the loading screen).
@@ -9144,11 +9327,12 @@ if (GXW && GX && FOOT) PCX = (function () {
   const loadingCars = {};
   function loadScriptSeq(files, onP) { return new Promise((res, rej) => { let i = 0; const step = () => { if (i >= files.length) { res(); return; } window.__waitVisible().then(() => { const s = document.createElement('script'); s.onload = () => { i++; if (onP) onP(i, files.length); step(); }; s.onerror = () => rej(new Error('chunk fail ' + files[i])); s.src = files[i]; document.head.appendChild(s); }); }; step(); }); }
   function ensureCar(def) {
+    if (window.__LOADOPT) window.__LOADOPT.prioritize('cars'); // LOADOPT2: pull this module's background files to the front of the queue
     if (cars[def.id]) return cars[def.id]._readyP ? cars[def.id]._readyP.then(() => cars[def.id]) : Promise.resolve(cars[def.id]);
     if (loadingCars[def.id]) return loadingCars[def.id];
     const files = []; for (let i = 1; i <= def.lazy.n; i++) files.push('gx/emb/' + def.lazy.pre + i + '.js');
     loadEl.style.display = 'block'; loadEl.textContent = '正在加载 ' + def.name + ' … 0%';
-    const _haveChunks = def.lazy && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB' }[def.lazy.pre]] && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB' }[def.lazy.pre]].length >= def.lazy.n;
+    const _haveChunks = def.lazy && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB', cm: '__CM4B' }[def.lazy.pre]] && window[{ wt: '__CWRB', dn: '__CDNB', sv: '__CSLB', cm: '__CM4B' }[def.lazy.pre]].length >= def.lazy.n;
     const p = (_haveChunks ? Promise.resolve() : loadScriptSeq(files, (i, n) => { loadEl.textContent = '正在加载 ' + def.name + ' … ' + Math.floor(i / n * 100) + '%'; }))
       .then(() => { const c = buildCar(def); cars[def.id] = c; parkOne(def, DEFS.indexOf(def)); return c._readyP.then(() => c); })
       .catch(e => { console.warn('lazy car load fail', def.id, e); loadEl.textContent = def.name + ' 加载失败，点车辆按钮重试'; setTimeout(() => { loadEl.style.display = 'none'; }, 2600); return null; })
@@ -9264,7 +9448,8 @@ if (GXW && GX && FOOT) PCX = (function () {
   }
   // ---------- settings panel: rain / day-night / vehicle ----------
   let vehBtns = [];
-  function refreshVeh() { vehBtns.forEach(b => b.classList.toggle('sel', b.dataset.pc === curPC)); }
+  function refreshVeh() { vehBtns.forEach(b => { b.classList.toggle('sel', b.dataset.pc === curPC); const id = b.dataset.pc; if (id !== 'bike' && b.dataset.nm) { const c = cars[id]; const want = (!c || !c.ready) ? (b.dataset.nm + '<small>准备中 ' + Math.round((window.__LOADOPT ? window.__LOADOPT.moduleProgress('cars') : 0) * 100) + '% · 点按在卡片处付清，不卡操作</small>') : (b.dataset.nm + '<small>' + (b.dataset.sub || '') + '</small>'); if (b.dataset.st !== want) { b.dataset.st = want; b.innerHTML = want; } } }); }
+  setInterval(() => { if (vehBtns.length) refreshVeh(); }, 2000); // LOADOPT2: keep the 准备中 % on summon buttons live while the background backfill runs
   const RAIN = { on: lsGet('moto_rain') === '1', pts: null, spd: null, tNext: 8, snd: null, flash: null };
   function applyWet(on) { if (!GXW.cities) return; GXW.cities.forEach(C => { const m = C.gm; if (!m) return; if (on) { if (m.userData._wr === undefined) m.userData._wr = m.roughness; m.roughness = 0.16; } else if (m.userData._wr !== undefined) m.roughness = m.userData._wr; }); }
   function rainSound(on) { if (!AC || !master) return; if (!RAIN.snd) { const src = noiseSrc(); const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 750; const g = AC.createGain(); g.gain.value = 0; src.connect(f); f.connect(g); g.connect(master); src.start(); RAIN.snd = g; } RAIN.snd.gain.setTargetAtTime(on ? 0.035 : 0, AC.currentTime, 0.4); }
@@ -9297,7 +9482,7 @@ if (GXW && GX && FOOT) PCX = (function () {
       const dnBtn = document.createElement('button'); dnBtn.className = 'opt tgrow'; dnBtn.innerHTML = '<span class="tx"><b>' + (M.night ? '夜晚' : '白天') + '</b><small>点按切换昼 / 夜（重载续位）</small></span><span class="tg' + (M.night ? ' on' : '') + '"><i></i></span>'; dnBtn.addEventListener('click', () => { const b = document.getElementById('bDN'); if (b) b.click(); }); row1.appendChild(dnBtn);
       const taskBtn = document.createElement('button'); taskBtn.className = 'opt primary'; taskBtn.innerHTML = '📋 任务' + '<small>接任务 · 赏金列表（原左列按钮已收进菜单）</small>'; taskBtn.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); const b = document.getElementById('bTask'); if (b) b.click(); }); row1.appendChild(taskBtn); // R25 HUD (user 2026-11-28 14:04): task entry lives in this menu now; it clicks the hidden #bTask so the mission list flow is byte-identical.
       const row2 = document.createElement('div'); row2.className = 'row';
-      [{ id: 'bike', name: '🏍 电摩 X5', sub: '默认座驾' }].concat(DEFS.map(d => ({ id: d.id, name: d.name, sub: d.sub }))).forEach(v => { const b = document.createElement('button'); b.className = 'opt'; b.dataset.pc = v.id; b.innerHTML = v.name + '<small>' + v.sub + '</small>'; b.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); switchTo(v.id); }); row2.appendChild(b); vehBtns.push(b); });
+      [{ id: 'bike', name: '🏍 电摩 X5', sub: '默认座驾' }].concat(DEFS.map(d => ({ id: d.id, name: d.name, sub: d.sub }))).forEach(v => { const b = document.createElement('button'); b.className = 'opt'; b.dataset.pc = v.id; b.dataset.nm = v.name; b.dataset.sub = v.sub; b.innerHTML = v.name + '<small>' + v.sub + '</small>'; b.addEventListener('click', () => { document.getElementById('menu').classList.remove('show'); switchTo(v.id); }); row2.appendChild(b); vehBtns.push(b); });
       [h3, row1, row2].forEach(n => cardEl.insertBefore(n, anchor)); refreshRain(); refreshVeh();
       // easter egg (user request): +10000 coins per tap, repeatable. R27 panel
       // redesign (GPT adjudication): rendered as the panel's secondary button
@@ -9410,6 +9595,12 @@ if (window.__g) window.__g.PCX = PCX;
   'use strict';
   const SHOP_ON = true; // GXSHOP master switch (code channel)
   if (!SHOP_ON || /[?&]noshop\b/.test(location.search)) { window.__GXSHOP_OFF = 1; window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); return; }
+  // LOADOPT2: shop not picked for phase 1 -> the boot gate must not wait
+  // for it. __shopReady is set for gate accounting ONLY; the real payoff
+  // (fleet build + applyAll) rides the shop entry's own progress gate.
+  const LO_SHOP_DEF = !!(window.__LOADOPT && !window.__LOADOPT.modules.shop);
+  let shopRealReady = !LO_SHOP_DEF;
+  if (LO_SHOP_DEF) { window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); }
   if (window.__GXSHOP) return; window.__GXSHOP = 1;
   const G = () => window.__g && window.__g.GX;
   const PCX = () => window.__g && window.__g.PCX;
@@ -9964,7 +10155,9 @@ if (window.__g) window.__g.PCX = PCX;
     const row = document.createElement('div'); row.className = 'row';
     const b = document.createElement('button'); b.id = 'gxshopEntry'; b.textContent = '🛠️ 打开改装店';
     b.style.cssText = 'background:rgba(174,174,178,.28);border-color:rgba(255,255,255,.55);color:#fff';
-    b.onclick = () => openPanel();
+    b.onclick = () => { if (shopRealReady) { openPanel(); return; } // LOADOPT2 use-point gate: build the fleet (each car behind PCX's own progress card + CARWARM), then apply the saved shop state, THEN open -- nothing freezes mid-browse
+      b.textContent = '🛠️ 准备中…（先补齐车队）'; if (window.__LOADOPT) window.__LOADOPT.prioritize('cars');
+      (async () => { try { const pcx = PCX(); if (pcx) for (const d of pcx.DEFS) await pcx.ensureCar(d); findM54(); await applyAll(S); shopRealReady = true; } catch (e) { console.warn('shop deferred payoff fail', e); } b.textContent = '🛠️ 打开改装店'; openPanel(); })(); };
     const lab = document.createElement('label'); lab.textContent = '服装 / 车漆 / 轮毂 / 配件'; lab.style.cssText = 'flex:1;text-align:right';
     row.appendChild(b); row.appendChild(lab); card.insertBefore(row, close);
   }
@@ -9973,7 +10166,7 @@ if (window.__g) window.__g.PCX = PCX;
     insertEntry();
     const pcx = PCX();
     if (pcx) for (const id of Object.keys(pcx.cars)) { const c = pcx.cars[id]; if (c && c.ready && !appliedCars.has(id)) { appliedCars.add(id); const pi = S.paint[id] || 0; if (pi) applyPaint(id, pi); } }
-    if (!bootApplied) { findM54(); const carsReady = pcx && (Object.values(pcx.cars).every(c => c && c.ready) || (window.__pcxBoot && window.__pcxBoot.settled)); if (m54meshes.length && carsReady) { bootApplied = true; Promise.resolve().then(() => applyAll(S)).catch(() => { if (window.__LOAD) window.__LOAD.degrade('改装未应用'); }).then(() => { window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); }); } else if (carsReady && window.__peopleCoreReady && !m54meshes.length) { bootApplied = true; if (window.__LOAD) window.__LOAD.degrade('改装未应用'); window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); } }
+    if (!bootApplied && !LO_SHOP_DEF) { findM54(); const carsReady = pcx && (Object.values(pcx.cars).every(c => c && c.ready) || (window.__pcxBoot && window.__pcxBoot.settled)); if (m54meshes.length && carsReady) { bootApplied = true; Promise.resolve().then(() => applyAll(S)).catch(() => { if (window.__LOAD) window.__LOAD.degrade('改装未应用'); }).then(() => { window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); }); } else if (carsReady && window.__peopleCoreReady && !m54meshes.length) { bootApplied = true; if (window.__LOAD) window.__LOAD.degrade('改装未应用'); window.__shopReady = true; if (window.__LOAD) window.__LOAD.set('shop', 1); } }
     if (bikeUs && bikeUs.some(h => !h.captured)) applyBikePaint(S.paint.bike || 0);
   }
   setInterval(poll, 2500); setTimeout(poll, 800);
