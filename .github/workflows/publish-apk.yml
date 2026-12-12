@@ -1,0 +1,25 @@
+name: Publish APK
+on:
+  push:
+    branches: [unity-apk-publish]
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MotoDistrict_BigWorld
+          run-id: 48959370683
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: out
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          ls -laR out
+          grep -h "HARK_BUILD" out/build.log || true
+          APK=$(find out -name "*.apk" | head -1)
+          gh release create bigworld-test-1 "$APK" -R "$GITHUB_REPOSITORY" --target unity-apk-publish --prerelease -t "MotoDistrict BigWorld 测试 APK（第1批）" -n "大地图第1批测试包，未经实测。"
