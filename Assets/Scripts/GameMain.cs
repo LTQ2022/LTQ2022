@@ -1620,6 +1620,18 @@ public class GameMain : MonoBehaviour
             worldScale = 1f, groundSink = 0f, hasNpcs = false, seaY = -0.75f,
             fleetSlots = NewCityBuilder.CarSlots, fleetYawRad = 0f,
             parkedSlot = NewCityBuilder.ParkedSlot, hasParkedSlot = true, parkedYawRad = 0f }); // north, in its plaza bay (rework4)
+        // 深城 (2026-12-12, batch 1): modern Shenzhen-style city in true
+        // metres (ShenzhenBuilder.cs, layout baked by
+        // Tools/shenzhen/gen_layout.py). CBD high-rises, boulevard,
+        // flyover + cloverleaf interchanges, house districts. No heli /
+        // venues / NPCs yet. Spawn on the boulevard's eastbound lane 2
+        // facing east; fleet single-file behind it in the same lane.
+        mapDefs.Add(new MapDef { id = ShenzhenBuilder.MapId, label = "深城", kind = "现代", complete = false, hasVenues = false,
+            spawn = ShenzhenBuilder.PlayerSpawn, spawnYaw = ShenzhenBuilder.PlayerSpawnYawDeg * Mathf.Deg2Rad,
+            carSpawn = ShenzhenBuilder.CarSpawn, carYaw = ShenzhenBuilder.CarYawDeg * Mathf.Deg2Rad,
+            pad = ShenzhenBuilder.CarSpawn, padYaw = 0f,
+            worldScale = 1f, groundSink = 0f, hasNpcs = false, seaY = -6f,
+            parkedSlot = ShenzhenBuilder.ParkedSlot, hasParkedSlot = true, parkedYawRad = ShenzhenBuilder.CarYawDeg * Mathf.Deg2Rad });
     }
 
     MapDef FindMap(string id)
@@ -1918,7 +1930,7 @@ public class GameMain : MonoBehaviour
         var geo = new GameObject("MapGeo");
         geo.transform.SetParent(mapWorldRoot.transform, false);
         // NewCity is built in true metres: no worldScale, no MapYK stretch.
-        geo.transform.localScale = id == "newcity"
+        geo.transform.localScale = (id == "newcity" || id == ShenzhenBuilder.MapId)
             ? Vector3.one
             : new Vector3(def.worldScale, def.worldScale * MapYK, def.worldScale);
         if (id == "newcity")
@@ -1958,7 +1970,20 @@ public class GameMain : MonoBehaviour
             }
         }
         else BigWorld.Reset();
-        var visPrefab = id == "newcity" ? null : Resources.Load<GameObject>("Maps/" + id + "_visual");
+        if (id == ShenzhenBuilder.MapId)
+        {
+            // Self-built, true metres (like NewCity): every surface the
+            // car/walker can stand on is a registered street collider.
+            streetColIds.Clear(); propColIds.Clear();
+            cableTrisThinned = 0; cableWidthBeforeMax = 0f; cableWidthAfterMax = 0f;
+            cableSegA.Clear(); cableSegB.Clear();
+            var sz = ShenzhenBuilder.BuildCity(mapWorldRoot.transform);
+            foreach (var o in sz.runtimeAssets) RegWorld(o);
+            foreach (int gid in sz.groundColliderIds) streetColIds.Add(gid);
+            Debug.Log($"SHENZHEN_ACTIVE meshes={sz.meshObjects} tris={sz.triangles} colliders={sz.colliders} groundCols={sz.groundColliderIds.Count} slots={sz.slots} layoutMissing={sz.layoutMissing}");
+        }
+        bool selfBuilt = id == "newcity" || id == ShenzhenBuilder.MapId;
+        var visPrefab = selfBuilt ? null : Resources.Load<GameObject>("Maps/" + id + "_visual");
         if (visPrefab != null)
         {
             var vis = Instantiate(visPrefab, geo.transform);
@@ -2013,7 +2038,7 @@ public class GameMain : MonoBehaviour
             foreach (var r in vis.GetComponentsInChildren<Renderer>())
                 Debug.Log($"MAP_CHUNK {r.gameObject.name} centre=({r.bounds.center.x:F1},{r.bounds.center.y:F1},{r.bounds.center.z:F1}) size=({r.bounds.size.x:F1},{r.bounds.size.y:F1},{r.bounds.size.z:F1})");
         }
-        else if (id != "newcity") Debug.LogWarning("MAP missing visual prefab for " + id);
+        else if (!selfBuilt) Debug.LogWarning("MAP missing visual prefab for " + id);
         if (def.complete && heliPrefab != null)
         {
             var h = Instantiate(heliPrefab);
