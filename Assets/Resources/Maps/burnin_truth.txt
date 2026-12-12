@@ -1,0 +1,86 @@
+{
+ "Level1Sea_Material": {
+  "tex": "Level1Sea_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9854897327111902,
+  "metal": 0.0,
+  "alpha": "OPAQUE"
+ },
+ "Level1Street_Material": {
+  "tex": "Level1Street_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9893822216744642,
+  "metal": 0.0,
+  "alpha": "OPAQUE"
+ },
+ "Level1Transparent_Material": {
+  "tex": "Level1Transparent_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9817061756154262,
+  "metal": 0.0,
+  "alpha": "BLEND"
+ },
+ "Level1Waves_Material": {
+  "tex": "Level1Waves_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9856659111116007,
+  "metal": 0.0,
+  "alpha": "BLEND"
+ },
+ "Level1Opaque_Material": {
+  "tex": "Level1Transparent_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9577051494623774,
+  "metal": 0.0,
+  "alpha": "OPAQUE"
+ },
+ "Level1Buildings_Material": {
+  "tex": "Level1Buildings_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9870434812030588,
+  "metal": 0.0,
+  "alpha": "OPAQUE"
+ },
+ "Level1Misc_Material": {
+  "tex": "Level1Misc_Material_baseColor.png",
+  "color": [
+   1,
+   1,
+   1,
+   1
+  ],
+  "rough": 0.9577051494623774,
+  "metal": 0.0,
+  "alpha": "OPAQUE"
+ }
+}

@@ -1,0 +1,990 @@
+{
+ "note": "FBX exported via conversion_fix/scripts/convert_fixed.py mode=m4 (axis_forward=-Z, axis_up=Y, same as m4/m54 pipeline). Source GLBs decoded first: EXT_meshopt_compression via meshoptimizer JS decoder, KTX2 (KHR_texture_basisu) via three.js basis_transcoder -> PNG. Dims in metres, Unity axes: width=X span, length=Z, height=Y, ground Y=0. Nose/front direction in source glTF = +Z; in Blender scene = -Y (verified by cockpit/gun node positions); FBX uses same axis convention as existing fleet, coordinator to confirm sign in Unity (expect nose +Z like glTF if Unity FBX axis conversion matches m4).",
+ "models": {
+  "airliner": {
+   "src": "narrowbody-airliner_l1.glb",
+   "span_m": 35.269,
+   "length_m": 38.17,
+   "height_m": 11.75,
+   "tris": 28722,
+   "meshes": 46,
+   "ground_y": 0.0,
+   "bbox_blender_min": [
+    -17.635,
+    -17.0,
+    0.0
+   ],
+   "bbox_blender_max": [
+    17.635,
+    21.17,
+    11.75
+   ],
+   "outward_ratio": 0.834,
+   "tex_dir": "tex_airliner"
+  },
+  "fighter": {
+   "src": "delta-fighter_l0.glb",
+   "span_m": 10.098,
+   "length_m": 16.15,
+   "height_m": 4.973,
+   "tris": 38618,
+   "meshes": 24,
+   "ground_y": 0.0,
+   "bbox_blender_min": [
+    -5.049,
+    -9.85,
+    0.0
+   ],
+   "bbox_blender_max": [
+    5.049,
+    6.3,
+    4.973
+   ],
+   "outward_ratio": 0.8726,
+   "tex_dir": "tex_fighter"
+  },
+  "miltruck": {
+   "src": "military-transport_l1.glb",
+   "WARNING": "NOT a truck: 4-prop military transport aircraft (C-130-like)",
+   "span_m": 37.998,
+   "length_m": 30.07,
+   "height_m": 10.942,
+   "tris": 25040,
+   "meshes": 34,
+   "ground_y": 0.007,
+   "bbox_blender_min": [
+    -18.999,
+    -13.0,
+    0.007
+   ],
+   "bbox_blender_max": [
+    18.999,
+    17.07,
+    10.949
+   ],
+   "outward_ratio": 0.8164,
+   "tex_dir": "tex_miltruck"
+  },
+  "tank": {
+   "src": "main-battle-tank_l0.glb",
+   "width_m": 3.784,
+   "length_m": 9.68,
+   "height_m": 4.449,
+   "tris": 63364,
+   "meshes": 28,
+   "ground_y": 0.011,
+   "bbox_blender_min": [
+    -1.892,
+    -5.655,
+    0.011
+   ],
+   "bbox_blender_max": [
+    1.892,
+    4.025,
+    4.46
+   ],
+   "outward_ratio": 0.6467,
+   "tex_dir": "tex_tank",
+   "note": "length includes gun forward; height includes antennae"
+  },
+  "ifv": {
+   "src": "tracked-infantry-fighting-vehicle_l2.glb",
+   "width_m": 3.79,
+   "length_m": 7.701,
+   "height_m": 2.966,
+   "tris": 5143,
+   "meshes": 30,
+   "ground_y": 0.034,
+   "bbox_blender_min": [
+    -1.895,
+    -4.096,
+    0.034
+   ],
+   "bbox_blender_max": [
+    1.895,
+    3.605,
+    3.0
+   ],
+   "outward_ratio": 0.6648,
+   "tex_dir": "tex_ifv"
+  }
+ },
+ "east_gate_70m": "airliner span 35.27m and miltransport span 38.0m both pass 70m clear width with >16m margin per side",
+ "material_textures": {
+  "airliner": [
+   {
+    "material": "paint_wing",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.5799999833106995,
+     0.6000000238418579,
+     0.6200000047683716,
+     1
+    ]
+   },
+   {
+    "material": "dark_duct",
+    "baseColorTex": null,
+    "factor": [
+     0.029999999329447746,
+     0.029999999329447746,
+     0.03500000014901161,
+     1
+    ]
+   },
+   {
+    "material": "exhaust_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.2199999988079071,
+     0.20999999344348907,
+     0.20000000298023224,
+     1
+    ]
+   },
+   {
+    "material": "paint_belly",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.4000000059604645,
+     0.41999998688697815,
+     0.4399999976158142,
+     1
+    ]
+   },
+   {
+    "material": "paint_white",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.8600000143051147,
+     0.8700000047683716,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "cockpit_grey",
+    "baseColorTex": null,
+    "factor": [
+     0.10999999940395355,
+     0.11500000208616257,
+     0.11999999731779099,
+     1
+    ]
+   },
+   {
+    "material": "seat_fabric",
+    "baseColorTex": null,
+    "factor": [
+     0.05000000074505806,
+     0.05999999865889549,
+     0.07999999821186066,
+     1
+    ]
+   },
+   {
+    "material": "panel_black",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.02199999988079071,
+     1
+    ]
+   },
+   {
+    "material": "display",
+    "baseColorTex": null,
+    "factor": [
+     0.10000000149011612,
+     0.2199999988079071,
+     0.30000001192092896,
+     1
+    ]
+   },
+   {
+    "material": "probe_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.44999998807907104,
+     0.44999998807907104,
+     0.46000000834465027,
+     1
+    ]
+   },
+   {
+    "material": "landing_light",
+    "baseColorTex": null,
+    "factor": [
+     1,
+     0.949999988079071,
+     0.8600000143051147,
+     1
+    ]
+   },
+   {
+    "material": "paint_white_2s",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.8600000143051147,
+     0.8700000047683716,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "paint_belly_2s",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.4000000059604645,
+     0.41999998688697815,
+     0.4399999976158142,
+     1
+    ]
+   },
+   {
+    "material": "paint_stripe_2s",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.03500000014901161,
+     0.11999999731779099,
+     0.3400000035762787,
+     1
+    ]
+   },
+   {
+    "material": "panel_gap_2s",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "fan_titanium",
+    "baseColorTex": null,
+    "factor": [
+     0.36000001430511475,
+     0.3700000047683716,
+     0.38999998569488525,
+     1
+    ]
+   },
+   {
+    "material": "paint_stripe",
+    "baseColorTex": "skin_color.png",
+    "factor": [
+     0.03500000014901161,
+     0.11999999731779099,
+     0.3400000035762787,
+     1
+    ]
+   },
+   {
+    "material": "cabin_window",
+    "baseColorTex": null,
+    "factor": [
+     0.014999999664723873,
+     0.017999999225139618,
+     0.02199999988079071,
+     1
+    ]
+   },
+   {
+    "material": "window_frame",
+    "baseColorTex": null,
+    "factor": [
+     0.30000001192092896,
+     0.3100000023841858,
+     0.3199999928474426,
+     1
+    ]
+   },
+   {
+    "material": "panel_gap",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "gear_paint",
+    "baseColorTex": null,
+    "factor": [
+     0.6200000047683716,
+     0.6299999952316284,
+     0.6399999856948853,
+     1
+    ]
+   },
+   {
+    "material": "oleo_chrome",
+    "baseColorTex": null,
+    "factor": [
+     0.8500000238418579,
+     0.8600000143051147,
+     0.8700000047683716,
+     1
+    ]
+   },
+   {
+    "material": "tire",
+    "baseColorTex": null,
+    "factor": [
+     0.02800000086426735,
+     0.02800000086426735,
+     0.029999999329447746,
+     1
+    ]
+   },
+   {
+    "material": "wheel_hub",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.5600000023841858,
+     0.5699999928474426,
+     1
+    ]
+   },
+   {
+    "material": "cockpit_glass",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.6200000047683716,
+     0.6399999856948853,
+     1
+    ]
+   },
+   {
+    "material": "nav_red",
+    "baseColorTex": null,
+    "factor": [
+     1,
+     0.03999999910593033,
+     0.029999999329447746,
+     1
+    ]
+   },
+   {
+    "material": "nav_green",
+    "baseColorTex": null,
+    "factor": [
+     0.05000000074505806,
+     1,
+     0.25,
+     1
+    ]
+   },
+   {
+    "material": "strobe_white",
+    "baseColorTex": null,
+    "factor": null
+   },
+   {
+    "material": "beacon_red",
+    "baseColorTex": null,
+    "factor": [
+     1,
+     0.05999999865889549,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "bare_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.7200000286102295,
+     0.7300000190734863,
+     0.75,
+     1
+    ]
+   },
+   {
+    "material": "well_primer",
+    "baseColorTex": null,
+    "factor": [
+     0.1599999964237213,
+     0.17000000178813934,
+     0.1599999964237213,
+     1
+    ]
+   }
+  ],
+  "fighter": [
+   {
+    "material": "skin",
+    "baseColorTex": "skin_color.png",
+    "factor": null
+   },
+   {
+    "material": "skin_top",
+    "baseColorTex": null,
+    "factor": [
+     0.20000000298023224,
+     0.2150000035762787,
+     0.23199999332427979,
+     1
+    ]
+   },
+   {
+    "material": "canopy_frame_inner",
+    "baseColorTex": null,
+    "factor": [
+     0.029999999329447746,
+     0.03099999949336052,
+     0.032999999821186066,
+     1
+    ]
+   },
+   {
+    "material": "canopy_glass",
+    "baseColorTex": null,
+    "factor": [
+     0.6200000047683716,
+     0.6800000071525574,
+     0.7200000286102295,
+     1
+    ]
+   },
+   {
+    "material": "cockpit_grey",
+    "baseColorTex": null,
+    "factor": [
+     0.03500000014901161,
+     0.03700000047683716,
+     0.03999999910593033,
+     1
+    ]
+   },
+   {
+    "material": "instrument_panel",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.020999999716877937,
+     0.023000000044703484,
+     1
+    ]
+   },
+   {
+    "material": "display",
+    "baseColorTex": null,
+    "factor": [
+     0.009999999776482582,
+     0.014000000432133675,
+     0.012000000104308128,
+     1
+    ]
+   },
+   {
+    "material": "seat_cushion",
+    "baseColorTex": null,
+    "factor": [
+     0.05000000074505806,
+     0.04800000041723251,
+     0.041999999433755875,
+     1
+    ]
+   },
+   {
+    "material": "harness",
+    "baseColorTex": null,
+    "factor": [
+     0.05999999865889549,
+     0.054999999701976776,
+     0.03500000014901161,
+     1
+    ]
+   },
+   {
+    "material": "bare_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.5600000023841858,
+     0.5699999928474426,
+     1
+    ]
+   },
+   {
+    "material": "antenna_paint",
+    "baseColorTex": null,
+    "factor": [
+     0.10999999940395355,
+     0.11500000208616257,
+     0.11999999731779099,
+     1
+    ]
+   },
+   {
+    "material": "static_wick",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.020999999716877937,
+     1
+    ]
+   },
+   {
+    "material": "skin_low",
+    "baseColorTex": null,
+    "factor": [
+     0.4000000059604645,
+     0.41999998688697815,
+     0.4399999976158142,
+     1
+    ]
+   },
+   {
+    "material": "gear_paint",
+    "baseColorTex": null,
+    "factor": [
+     0.6000000238418579,
+     0.6100000143051147,
+     0.6200000047683716,
+     1
+    ]
+   },
+   {
+    "material": "oleo_chrome",
+    "baseColorTex": null,
+    "factor": [
+     0.8500000238418579,
+     0.8600000143051147,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "tire_rubber",
+    "baseColorTex": null,
+    "factor": [
+     0.02500000037252903,
+     0.02500000037252903,
+     0.026000000536441803,
+     1
+    ]
+   },
+   {
+    "material": "wheel_hub",
+    "baseColorTex": null,
+    "factor": [
+     0.44999998807907104,
+     0.46000000834465027,
+     0.4699999988079071,
+     1
+    ]
+   },
+   {
+    "material": "landing_light",
+    "baseColorTex": null,
+    "factor": [
+     0.8999999761581421,
+     0.8999999761581421,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "intake_duct",
+    "baseColorTex": null,
+    "factor": [
+     0.00800000037997961,
+     0.00800000037997961,
+     0.008999999612569809,
+     1
+    ]
+   },
+   {
+    "material": "intake_lip",
+    "baseColorTex": null,
+    "factor": [
+     0.41999998688697815,
+     0.4300000071525574,
+     0.4399999976158142,
+     1
+    ]
+   },
+   {
+    "material": "nav_light_red",
+    "baseColorTex": null,
+    "factor": [
+     0.6000000238418579,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "nav_light_green",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.5,
+     0.10000000149011612,
+     1
+    ]
+   },
+   {
+    "material": "strobe_light",
+    "baseColorTex": null,
+    "factor": [
+     0.800000011920929,
+     0.800000011920929,
+     0.800000011920929,
+     1
+    ]
+   },
+   {
+    "material": "nozzle_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.1599999964237213,
+     0.15000000596046448,
+     0.14000000059604645,
+     1
+    ]
+   },
+   {
+    "material": "nozzle_inner",
+    "baseColorTex": null,
+    "factor": [
+     0.03500000014901161,
+     0.029999999329447746,
+     0.02800000086426735,
+     1
+    ]
+   }
+  ],
+  "miltruck": [
+   {
+    "material": "skin",
+    "baseColorTex": "skin_color_lod1.png",
+    "factor": null
+   },
+   {
+    "material": "antenna_paint",
+    "baseColorTex": null,
+    "factor": [
+     0.10999999940395355,
+     0.11500000208616257,
+     0.11999999731779099,
+     1
+    ]
+   },
+   {
+    "material": "static_wick",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.020999999716877937,
+     1
+    ]
+   },
+   {
+    "material": "bare_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.5600000023841858,
+     0.5699999928474426,
+     1
+    ]
+   },
+   {
+    "material": "nozzle_metal",
+    "baseColorTex": null,
+    "factor": [
+     0.1599999964237213,
+     0.15000000596046448,
+     0.14000000059604645,
+     1
+    ]
+   },
+   {
+    "material": "nozzle_inner",
+    "baseColorTex": null,
+    "factor": [
+     0.03500000014901161,
+     0.029999999329447746,
+     0.02800000086426735,
+     1
+    ]
+   },
+   {
+    "material": "window_glass",
+    "baseColorTex": null,
+    "factor": [
+     0.1599999964237213,
+     0.18000000715255737,
+     0.20000000298023224,
+     1
+    ]
+   },
+   {
+    "material": "skin_plain",
+    "baseColorTex": null,
+    "factor": [
+     0.1550000011920929,
+     0.16500000655651093,
+     0.1720000058412552,
+     1
+    ]
+   },
+   {
+    "material": "gear_paint",
+    "baseColorTex": null,
+    "factor": [
+     0.5,
+     0.5099999904632568,
+     0.5199999809265137,
+     1
+    ]
+   },
+   {
+    "material": "oleo_chrome",
+    "baseColorTex": null,
+    "factor": [
+     0.8500000238418579,
+     0.8600000143051147,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "tire_rubber",
+    "baseColorTex": null,
+    "factor": [
+     0.02500000037252903,
+     0.02500000037252903,
+     0.026000000536441803,
+     1
+    ]
+   },
+   {
+    "material": "wheel_hub",
+    "baseColorTex": null,
+    "factor": [
+     0.44999998807907104,
+     0.46000000834465027,
+     0.4699999988079071,
+     1
+    ]
+   },
+   {
+    "material": "landing_light",
+    "baseColorTex": null,
+    "factor": [
+     0.8999999761581421,
+     0.8999999761581421,
+     0.8799999952316284,
+     1
+    ]
+   },
+   {
+    "material": "cockpit_grey",
+    "baseColorTex": null,
+    "factor": [
+     0.03500000014901161,
+     0.03700000047683716,
+     0.03999999910593033,
+     1
+    ]
+   },
+   {
+    "material": "instrument_panel",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.020999999716877937,
+     0.023000000044703484,
+     1
+    ]
+   },
+   {
+    "material": "seat_cushion",
+    "baseColorTex": null,
+    "factor": [
+     0.05000000074505806,
+     0.04800000041723251,
+     0.041999999433755875,
+     1
+    ]
+   },
+   {
+    "material": "display",
+    "baseColorTex": null,
+    "factor": [
+     0.009999999776482582,
+     0.014000000432133675,
+     0.012000000104308128,
+     1
+    ]
+   },
+   {
+    "material": "nav_light_red",
+    "baseColorTex": null,
+    "factor": [
+     0.6000000238418579,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "nav_light_green",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.5,
+     0.10000000149011612,
+     1
+    ]
+   },
+   {
+    "material": "strobe_light",
+    "baseColorTex": null,
+    "factor": [
+     0.800000011920929,
+     0.800000011920929,
+     0.800000011920929,
+     1
+    ]
+   },
+   {
+    "material": "prop_blade",
+    "baseColorTex": null,
+    "factor": [
+     0.019999999552965164,
+     0.019999999552965164,
+     0.020999999716877937,
+     1
+    ]
+   },
+   {
+    "material": "spinner",
+    "baseColorTex": null,
+    "factor": [
+     0.1550000011920929,
+     0.16500000655651093,
+     0.1720000058412552,
+     1
+    ]
+   },
+   {
+    "material": "window_frame",
+    "baseColorTex": null,
+    "factor": [
+     0.03999999910593033,
+     0.041999999433755875,
+     0.04500000178813934,
+     1
+    ]
+   }
+  ],
+  "tank": [
+   {
+    "material": "main-battle-tank_body0",
+    "baseColorTex": "body_color.png",
+    "factor": null
+   },
+   {
+    "material": "lamp",
+    "baseColorTex": null,
+    "factor": [
+     0.6000000238418579,
+     0.5799999833106995,
+     0.5199999809265137,
+     1
+    ]
+   },
+   {
+    "material": "beacon",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.30000001192092896,
+     0.05000000074505806,
+     1
+    ]
+   },
+   {
+    "material": "red",
+    "baseColorTex": null,
+    "factor": [
+     0.2199999988079071,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "periscope",
+    "baseColorTex": null,
+    "factor": [
+     0.029999999329447746,
+     0.05000000074505806,
+     0.05000000074505806,
+     1
+    ]
+   }
+  ],
+  "ifv": [
+   {
+    "material": "tracked-infantry-fighting-vehicle_body2",
+    "baseColorTex": "low_color.png",
+    "factor": null
+   },
+   {
+    "material": "lamp",
+    "baseColorTex": null,
+    "factor": [
+     0.6000000238418579,
+     0.5799999833106995,
+     0.5199999809265137,
+     1
+    ]
+   },
+   {
+    "material": "periscope",
+    "baseColorTex": null,
+    "factor": [
+     0.029999999329447746,
+     0.05000000074505806,
+     0.05000000074505806,
+     1
+    ]
+   },
+   {
+    "material": "red",
+    "baseColorTex": null,
+    "factor": [
+     0.2199999988079071,
+     0.019999999552965164,
+     0.019999999552965164,
+     1
+    ]
+   },
+   {
+    "material": "beacon",
+    "baseColorTex": null,
+    "factor": [
+     0.550000011920929,
+     0.30000001192092896,
+     0.05000000074505806,
+     1
+    ]
+   }
+  ]
+ }
+}

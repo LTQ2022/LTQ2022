@@ -1,0 +1,66 @@
+name: Build BigWorld APK
+on:
+  push:
+    branches: [unity-apk-build]
+  workflow_dispatch:
+permissions:
+  contents: read
+  issues: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      GH_TOKEN: ${{ github.token }}
+      UNITY_NON_INTERACTIVE: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost || true
+          df -h /
+      - name: Install Unity CLI
+        run: |
+          curl -fsSL https://unity.com/install.sh | bash
+          echo "$HOME/.local/bin" >> $GITHUB_PATH
+          ~/.local/bin/unity --version
+      - name: Sign in (link posted to an issue)
+        run: |
+          (unity auth login --insecure-storage --non-interactive > auth.log 2>&1; echo "EXIT=$?" >> auth.log) &
+          for i in $(seq 1 30); do grep -q "https://" auth.log && break; sleep 2; done
+          URL=$(grep -o 'https://[^ ]*' auth.log | head -1)
+          echo "$URL" > login_url.txt
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Unity login link run ${GITHUB_RUN_ID}" --body "$URL"
+          for i in $(seq 1 180); do grep -q "EXIT=" auth.log && break; sleep 5; done
+          cat auth.log | grep -v https
+          grep -q "EXIT=0" auth.log
+      - name: Activate Personal license
+        run: |
+          unity auth status
+      - name: Install Unity 6000.0.64f1 + Android
+        run: |
+          unity install 6000.0.64f1 -c 5360b7cd7953 -m android --cm --accept-eula -y --non-interactive
+          df -h /
+      - name: Activate license
+        run: |
+          unity license activate --personal --accept-eula --non-interactive
+          unity license || true
+      - name: Build APK
+        run: |
+          ED=$(find $HOME /opt -type f -name Unity -path "*6000.0.64f1*/Editor/Unity" 2>/dev/null | head -1)
+          echo "Editor: $ED"
+          "$ED" -batchmode -nographics -quit -projectPath "$GITHUB_WORKSPACE" -buildTarget Android -executeMethod HarkBuildBigWorld.BuildAndroidTest -logFile "$GITHUB_WORKSPACE/build.log" || (tail -200 build.log; exit 1)
+          grep HARK_BUILD build.log || true
+          ls -la build/android
+      - name: Upload APK
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: MotoDistrict_BigWorld
+          path: |
+            build/android/*.apk
+            build.log
+          if-no-files-found: warn
+      - name: Return license
+        if: always()
+        run: unity license return --non-interactive || true

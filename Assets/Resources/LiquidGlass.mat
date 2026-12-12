@@ -1,0 +1,55 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: LiquidGlass
+  m_Shader: {fileID: 4800000, guid: b98597cda4dfa0af2b64cccae0a0aafb, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _Accent: 0
+    - _AlphaMul: 1
+    - _Bevel: 10
+    - _BlurC: 2
+    - _BlurE: 8
+    - _Disp: 0.35
+    - _Frost: 0.3
+    - _Gloss: 0.05
+    - _HaloA: 0.2
+    - _Hover: 0
+    - _InkRim: 0
+    - _Inner: 0.1
+    - _Mag: 0.06
+    - _Pad: 16
+    - _Press: 0
+    - _Radius: 24
+    - _Refract: 6
+    - _Rim: 0.55
+    - _RimWidth: 1.1
+    - _ShadowA: 0.2
+    - _TintAlpha: 0.4
+    - _TopRefl: 0.06
+    m_Colors:
+    - _FrostColor: {r: 0.9686, g: 0.9765, b: 0.9882, a: 1}
+    - _Rect: {r: 0, g: 0, b: 100, a: 100}
+    - _Tint: {r: 0.9686, g: 0.9765, b: 0.9882, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
