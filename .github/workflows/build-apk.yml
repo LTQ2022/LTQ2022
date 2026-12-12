@@ -65,6 +65,13 @@ jobs:
             build/android/*.apk
             build.log
           if-no-files-found: warn
+      - name: Publish release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          APK=$(ls build/android/*.apk | head -1)
+          gh release create "apk-${GITHUB_RUN_ID}" "$APK" -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease -t "测试 APK ${GITHUB_RUN_ID}" -n "测试包，未经实测。"
       - name: Return license
         if: always()
         run: unity license return --non-interactive || true

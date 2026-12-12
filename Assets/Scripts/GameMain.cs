@@ -1948,7 +1948,9 @@ public class GameMain : MonoBehaviour
             // Big map: streamed countryside, highways and towns around the
             // city (BigWorld.cs). Benches keep the old closed map so their
             // collider/count assertions stay valid.
-            if (!bench)
+            // 2026-12-12: user asked to restore NewCity as it was; big map off.
+            const bool kBigWorldOnNewCity = false;
+            if (kBigWorldOnNewCity && !bench)
             {
                 BigWorld.Quality = Application.isMobilePlatform ? 0 : 1;
                 BigWorld.RegisterStreetCollider = id => streetColIds.Add(id);
