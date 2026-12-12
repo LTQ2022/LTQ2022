@@ -1,7 +1,5 @@
-name: Build BigWorld APK
+name: Build APK
 on:
-  push:
-    branches: [unity-apk-build]
   workflow_dispatch:
 permissions:
   contents: write
