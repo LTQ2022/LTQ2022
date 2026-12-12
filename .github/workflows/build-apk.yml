@@ -4,8 +4,7 @@ on:
     branches: [unity-apk-build]
   workflow_dispatch:
 permissions:
-  contents: read
-  issues: write
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,17 +23,20 @@ jobs:
           curl -fsSL https://unity.com/install.sh | bash
           echo "$HOME/.local/bin" >> $GITHUB_PATH
           ~/.local/bin/unity --version
-      - name: Sign in (link posted to an issue)
+      - name: Sign in (link posted to a branch)
         run: |
           (unity auth login --insecure-storage --non-interactive > auth.log 2>&1; echo "EXIT=$?" >> auth.log) &
           for i in $(seq 1 30); do grep -q "https://" auth.log && break; sleep 2; done
           URL=$(grep -o 'https://[^ ]*' auth.log | head -1)
           echo "$URL" > login_url.txt
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "Unity login link run ${GITHUB_RUN_ID}" --body "$URL"
+          B="unity-login-${GITHUB_RUN_ID}"
+          gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/heads/$B" -f sha="$(git rev-parse HEAD)" > /dev/null
+          gh api -X PUT "repos/$GITHUB_REPOSITORY/contents/login_url.txt" -f message="login url" -f content="$(printf %s "$URL" | base64 -w0)" -f branch="$B" > /dev/null
+          echo "posted to $B"
           for i in $(seq 1 180); do grep -q "EXIT=" auth.log && break; sleep 5; done
           cat auth.log | grep -v https
           grep -q "EXIT=0" auth.log
-      - name: Activate Personal license
+      - name: Check sign-in
         run: |
           unity auth status
       - name: Install Unity 6000.0.64f1 + Android
