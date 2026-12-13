@@ -3,7 +3,9 @@ Shader "Custom/SZSurface"
 // vertex-colour tint, optional macro variation (breaks tiling on asphalt/grass),
 // glass boost (metalness from smoothness so curtain walls reflect the probe),
 // polygon offset for flush ground layers, and a filmic ACES curve in finalcolor.
-// Mobile: one pass (noforwardadd), no lightmap variants, target 3.0.
+// Forward-add pass kept so car headlights (per-pixel spots + cookie) light
+// roads/facades at the lamp; batch 2 had noforwardadd, which pushed them
+// into SH (glow came from the mesh centre, not the lamp). No lightmaps.
 {
     Properties
     {
@@ -27,7 +29,7 @@ Shader "Custom/SZSurface"
         LOD 200
         Offset [_OffsetFactor], [_OffsetUnits]
         CGPROGRAM
-        #pragma surface surf Standard fullforwardshadows noforwardadd nolightmap nodynlightmap nodirlightmap nometa noinstancing finalcolor:SZFilmic
+        #pragma surface surf Standard fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa noinstancing finalcolor:SZFilmic
         #pragma target 3.0
         #include "SZCommon.cginc"
         sampler2D _MainTex;
@@ -63,7 +65,11 @@ Shader "Custom/SZSurface"
         }
         void SZFilmic (Input IN, SurfaceOutputStandard o, inout fixed4 color)
         {
+            #ifdef UNITY_PASS_FORWARDADD
+            color.rgb = SZAddPass(color.rgb);
+#else
             color.rgb = SZTonemap(color.rgb);
+#endif
         }
         ENDCG
     }

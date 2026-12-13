@@ -330,6 +330,9 @@ public class GameMain : MonoBehaviour
         public int gfx_preset = -1;   // -1 = never saved (use defaults)
         public int gfx_aa = 2; public int gfx_shadow = 2; public float gfx_res = 0.85f;
         public int gfx_tex = 1; public int gfx_view = 1; public bool gfx_fps = false;
+        // v4 (深城 lighting options): -1 = never saved -> ShenzhenLook defaults
+        public int gfx_bright = -1; public int gfx_fill = -1; public int gfx_tone = -1;
+        public bool gfx_beams = true;
         // 玻璃透明度 slider, DISPLAY semantics: 0 = full frost ..
         // 1 = near-clear (higher = more transparent, scene behind readable).
         // -1 = never saved (default 0.45, i.e. shader _GlassAlpha 0.55).
@@ -7085,6 +7088,10 @@ public class GameMain : MonoBehaviour
                 {
                     gfxPreset = d.gfx_preset; gfxAA = d.gfx_aa; gfxShadow = d.gfx_shadow;
                     gfxRes = d.gfx_res; gfxTex = d.gfx_tex; gfxView = d.gfx_view; gfxFps = d.gfx_fps;
+                    if (d.gfx_bright >= 0) ShenzhenLook.Bright = d.gfx_bright;
+                    if (d.gfx_fill >= 0) ShenzhenLook.Fill = d.gfx_fill;
+                    if (d.gfx_tone >= 0) ShenzhenLook.Tone = d.gfx_tone;
+                    CarLights.BeamsLight = d.gfx_beams;
                     return;
                 }
             }
@@ -7102,6 +7109,8 @@ public class GameMain : MonoBehaviour
             {
                 gfx_preset = gfxPreset, gfx_aa = gfxAA, gfx_shadow = gfxShadow,
                 gfx_res = gfxRes, gfx_tex = gfxTex, gfx_view = gfxView, gfx_fps = gfxFps,
+                gfx_bright = ShenzhenLook.Bright, gfx_fill = ShenzhenLook.Fill, gfx_tone = ShenzhenLook.Tone,
+                gfx_beams = CarLights.BeamsLight,
                 glass_transparency = glassTransparency,
                 // Legacy mirror (frost amount) for downgrade compat; new
                 // builds read glass_transparency first and ignore this.
@@ -7131,6 +7140,10 @@ public class GameMain : MonoBehaviour
         else if (act == "tex") { gfxTex = gfxTex == 1 ? 0 : 1; gfxPreset = 3; }
         else if (act == "view") { gfxView = (gfxView + 1) % 3; gfxPreset = 3; }
         else if (act == "fps") { gfxFps = !gfxFps; }
+        else if (act == "bright") { ShenzhenLook.Bright = (ShenzhenLook.Bright + 1) % 4; }
+        else if (act == "fill") { ShenzhenLook.Fill = (ShenzhenLook.Fill + 1) % 4; }
+        else if (act == "tone") { ShenzhenLook.Tone = (ShenzhenLook.Tone + 1) % 3; }
+        else if (act == "beams") { CarLights.BeamsLight = !CarLights.BeamsLight; }
         else return;
         ApplyGfx();
         SaveGfx();
@@ -7190,6 +7203,7 @@ public class GameMain : MonoBehaviour
         SkySetup.ApplyFog(vd);
         // 深城 overrides far clip / fog / shadow caps on top of the preset
         if (currentMapId == ShenzhenBuilder.MapId) ShenzhenLook.Apply(cam, sun);
+        ShenzhenLook.ApplyLookOptions();   // shader globals always; ambient fill only on 深城
         if (!bench && nativeResW > 0)
         {
             int w = Mathf.RoundToInt(nativeResW * gfxRes), h = Mathf.RoundToInt(nativeResH * gfxRes);
@@ -8651,18 +8665,21 @@ public class GameMain : MonoBehaviour
         y = V6Row(x, y, w, "贴图质量", texName, u, () => gfxQueued = "tex");
         y = V6Row(x, y, w, "视距 / 雾", viewName, u, () => gfxQueued = "view");
         y = V6Section(x, y, w, "显示", u);
-        var card1 = new Rect(x, y, w, 82f * u);
+        // 发动机声 lives in the 界面 tab; dropped here to make room for 光照
+        var card1 = new Rect(x, y, w, 44f * u);
         LiquidGlassUI.DrawPanel(card1, LiquidGlassUI.Layer.Card, 0f, 0f, 1f);
         float cy = card1.y + 3f * u;
         cy = V6SwitchRow(x + 3f * u, cy, w - 6f * u, "帧率显示", gfxFps, u, () => gfxQueued = "fps");
-        cy = V6SwitchRow(x + 3f * u, cy + 3f * u, w - 6f * u, "发动机声", soundOn, u, () => touchSoundQueued = true);
         y = card1.yMax + 6f * u;
-        y = V6Section(x, y, w, "游戏", u);
-        var card2 = new Rect(x, y, w, 82f * u);
-        LiquidGlassUI.DrawPanel(card2, LiquidGlassUI.Layer.Card, 0f, 0f, 1f);
-        cy = card2.y + 3f * u;
-        cy = V6Row(x + 3f * u, cy, w - 6f * u, "地图", FindMap(currentMapId).label, u, () => settingsTab = 2);  // fix8 L7: was the raw id ("district"), show the Chinese label ("街区（原世界）")
-        cy = V6Row(x + 3f * u, cy + 3f * u, w - 6f * u, "布局更改", modeCar || modeHeli ? "驾驶" : "步行", u, () => QueueUiAdjust(modeCar || modeHeli ? "drive" : "foot"));
+        // 光照 (2026-12-13, user: shaded towers too dark, headlights odd ->
+        // let me choose). Replaces the old 游戏 card, whose two rows were
+        // duplicates of the 地图 and 界面 tabs. 亮度/补光/色调 act on the
+        // 深城 map; 车灯照射 on every map.
+        y = V6Section(x, y, w, "光照", u);
+        y = V6Row(x, y, w, "亮度", ShenzhenLook.BrightNames[ShenzhenLook.Bright], u, () => gfxQueued = "bright");
+        y = V6Row(x, y, w, "背光面补光", ShenzhenLook.FillNames[ShenzhenLook.Fill], u, () => gfxQueued = "fill");
+        y = V6Row(x, y, w, "色调", ShenzhenLook.ToneNames[ShenzhenLook.Tone], u, () => gfxQueued = "tone");
+        y = V6Row(x, y, w, "车灯照射", CarLights.BeamsLight ? "真实照射" : "只亮灯", u, () => gfxQueued = "beams");
     }
 
     // 玻璃透明度 slider (user ruling 2026-12-10): glass bar row, ink label
@@ -9280,15 +9297,24 @@ public class GameMain : MonoBehaviour
         bool fps0 = gfxFps;
         yield return P1Tap("sw帧率显示", "gfx_fps_switch", () => gfxFps != fps0);
         yield return P1Tap("sw帧率显示", "gfx_fps_switch_back", () => gfxFps == fps0);
-        yield return P1Tap("sw发动机声", "sound_switch_off", () => !soundOn);
-        yield return P1Tap("sw发动机声", "sound_switch_on", () => soundOn);
-        yield return P1Tap("row地图", "gfx_row_to_maps", () => settingsTab == 2);
+        int br0 = ShenzhenLook.Bright;
+        yield return P1Tap("row亮度", "gfx_bright_cycle", () => ShenzhenLook.Bright != br0);
+        int fl0 = ShenzhenLook.Fill;
+        yield return P1Tap("row背光面补光", "gfx_fill_cycle", () => ShenzhenLook.Fill != fl0);
+        int tn0 = ShenzhenLook.Tone;
+        yield return P1Tap("row色调", "gfx_tone_cycle", () => ShenzhenLook.Tone != tn0);
+        bool bm0 = CarLights.BeamsLight;
+        yield return P1Tap("row车灯照射", "gfx_beams_toggle", () => CarLights.BeamsLight != bm0);
+        yield return P1Tap("row车灯照射", "gfx_beams_toggle_back", () => CarLights.BeamsLight == bm0);
+        ShenzhenLook.Bright = br0; ShenzhenLook.Fill = fl0; ShenzhenLook.Tone = tn0;
+        yield return P1Tap("tab2", "tab_maps", () => settingsTab == 2);
         yield return P1Tap("tab3", "tab_gfx_again", () => settingsTab == 3);
         SetGfxPreset(0); ApplyGfx();
         if (cam != null) cam.farClipPlane = 160f;
 
-        // --- layout adjust via gfx nav row ---
-        yield return P1Tap("row布局更改", "adjust_open", () => uiAdjust && uiAdjustSet == "drive" && !settingsOpen);
+        // --- layout adjust via the 界面 tab row ---
+        yield return P1Tap("tab4", "tab_ui_for_adjust", () => settingsTab == 4);
+        yield return P1Tap("row驾驶布局更改", "adjust_open", () => uiAdjust && uiAdjustSet == "drive" && !settingsOpen);
         yield return BenchCaptureReal("18_adjust_rest.png");
         ComputeRects();
         RouteBegan(213, P1Px(rThr));

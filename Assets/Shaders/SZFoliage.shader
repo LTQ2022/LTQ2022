@@ -19,7 +19,7 @@ Shader "Custom/SZFoliage"
         LOD 200
         Cull Off
         CGPROGRAM
-        #pragma surface surf Standard alphatest:_Cutoff addshadow fullforwardshadows noforwardadd nolightmap nodynlightmap nodirlightmap nometa noinstancing finalcolor:SZFilmic
+        #pragma surface surf Standard alphatest:_Cutoff addshadow fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa noinstancing finalcolor:SZFilmic
         #pragma target 3.0
         #include "SZCommon.cginc"
         sampler2D _MainTex;
@@ -48,7 +48,11 @@ Shader "Custom/SZFoliage"
         }
         void SZFilmic (Input IN, SurfaceOutputStandard o, inout fixed4 color)
         {
+            #ifdef UNITY_PASS_FORWARDADD
+            color.rgb = SZAddPass(color.rgb);
+#else
             color.rgb = SZTonemap(color.rgb);
+#endif
         }
         ENDCG
     }

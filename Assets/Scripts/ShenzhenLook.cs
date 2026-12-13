@@ -32,6 +32,53 @@ public static class ShenzhenLook
     public const float ShadowStrength = 0.8f;
     const float MobileShadowDist = 120f;
 
+    // ---- player look options (设置 > 画面 > 光照, saved by GameMain) ----
+    // Bright: 0 暗 1 标准 2 亮 3 很亮  -> shader exposure offset
+    // Fill  : 0 关 1 低 2 中 3 高      -> ambient (sky/equator) multiplier;
+    //         lifts the faces of towers turned away from the sun, which
+    //         were lit by ambient alone and read near-black
+    // Tone  : 0 写实 1 电影 2 原始     -> SZTonemap branch
+    public static int Bright = 1, Fill = 2, Tone = 0;
+    public static readonly string[] BrightNames = { "暗", "标准", "亮", "很亮" };
+    public static readonly string[] FillNames = { "关", "低", "中", "高" };
+    public static readonly string[] ToneNames = { "写实", "电影", "原始" };
+    static readonly float[] BrightOfs = { -0.15f, 0f, 0.2f, 0.45f };
+    static readonly float[] FillMul = { 1.0f, 1.25f, 1.5f, 1.8f };
+    static bool s_ambSnap;
+    static Color s_ambSky, s_ambEq, s_ambGround;
+
+    // Pushes the shader globals (always, so the SZ shaders are right even
+    // before Enter) and, while active, the ambient fill.
+    public static void ApplyLookOptions()
+    {
+        Bright = Mathf.Clamp(Bright, 0, 3); Fill = Mathf.Clamp(Fill, 0, 3); Tone = Mathf.Clamp(Tone, 0, 2);
+        Shader.SetGlobalFloat("_SZBrightOfs", BrightOfs[Bright]);
+        Shader.SetGlobalFloat("_SZTone", Tone);
+        if (!s_active) return;
+        if (!s_ambSnap)
+        {
+            s_ambSnap = true;
+            s_ambSky = RenderSettings.ambientSkyColor;
+            s_ambEq = RenderSettings.ambientEquatorColor;
+            s_ambGround = RenderSettings.ambientGroundColor;
+        }
+        float m = FillMul[Fill];
+        RenderSettings.ambientSkyColor = s_ambSky * m;
+        RenderSettings.ambientEquatorColor = s_ambEq * (1f + (m - 1f) * 1.15f);   // facades face the equator term
+        RenderSettings.ambientGroundColor = s_ambGround * (1f + (m - 1f) * 0.6f);
+        DynamicGI.UpdateEnvironment();
+    }
+
+    static void RestoreAmbient()
+    {
+        if (!s_ambSnap) return;
+        RenderSettings.ambientSkyColor = s_ambSky;
+        RenderSettings.ambientEquatorColor = s_ambEq;
+        RenderSettings.ambientGroundColor = s_ambGround;
+        s_ambSnap = false;
+        DynamicGI.UpdateEnvironment();
+    }
+
     static bool s_active;
     static ReflectionProbe s_probe;
 
@@ -77,6 +124,7 @@ public static class ShenzhenLook
             s_probe = p;
         }
         Apply(cam, sun);
+        ApplyLookOptions();
         if (s_probe != null) s_probe.RenderProbe();
         Debug.Log("SHENZHEN_LOOK enter far=" + FarClip + " probe=" + (s_probe != null));
     }
@@ -138,6 +186,7 @@ public static class ShenzhenLook
             QualitySettings.shadowCascades = s_snap.shadowCascades;
             QualitySettings.shadowResolution = (ShadowResolution)s_snap.shadowRes;
         }
+        RestoreAmbient();
         s_snap = new Snap();
         s_setFar = s_setFogStart = s_setFogEnd = s_setStrength = s_setShadowDist = -1f;
         s_setCascades = -1; s_setShadowRes = -2;

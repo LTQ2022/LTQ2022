@@ -226,6 +226,11 @@ public class CarLights
     // =====================================================================
     //  Setup
     // =====================================================================
+    // 设置 > 画面 > 光照 > 车灯照射: false keeps the lamps glowing (emissive
+    // lenses, beam pool decal) but turns the per-pixel spot lights off --
+    // the cheap option for slow phones.
+    public static bool BeamsLight = true;
+
     public static CarLights Setup(Vehicle v)
     {
         var cl = new CarLights { veh = v };
@@ -1680,7 +1685,7 @@ public class CarLights
             var sp = spots[i];
             if (sp == null) continue;
             sp.intensity = spotTarget;
-            bool en = spotTarget > 0.001f;
+            bool en = spotTarget > 0.001f && BeamsLight;
             if (sp.enabled != en) sp.enabled = en;   // off/DRL/parked: no pixel-light slot held
             // local X negative = nose up; base rot is the low aim.
             sp.transform.localRotation = spotBaseRot[i] * Quaternion.Euler(highBeamOn ? -HighPitchUpDeg : 0f, 0f, 0f);
@@ -1704,12 +1709,12 @@ public class CarLights
             if (x5MainSpot != null)
             {
                 x5MainSpot.intensity = highBeamOn ? 1.15f : lowBeamOn ? 0.9f : drlOn ? 0.55f : 0f;
-                x5MainSpot.enabled = x5MainSpot.intensity > 0.001f;
+                x5MainSpot.enabled = x5MainSpot.intensity > 0.001f && BeamsLight;
             }
             if (x5AuxSpot != null)
             {
                 x5AuxSpot.intensity = night ? 1.1f : 0f;
-                x5AuxSpot.enabled = night;
+                x5AuxSpot.enabled = night && BeamsLight;
             }
             if (x5BeamCone != null && x5BeamCone.activeSelf != night) x5BeamCone.SetActive(night);
             if (x5Strobes != null) x5Strobes.night = night;
