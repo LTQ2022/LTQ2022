@@ -196,12 +196,7 @@ public class ImpactFeedback
             HeavyCount++;
             PlayClip(audioParent, soundOn, ClipKind.Thump, 0.60f);
             PlayClip(audioParent, soundOn, ClipKind.Burst, 0.35f);
-#if UNITY_ANDROID && !UNITY_EDITOR
-            // Handheld.Vibrate has no duration control; heavy only,
-            // so a mid hit does not buzz like a crash. Cooldown
-            // above already rate-limits it to one per event.
-            Handheld.Vibrate();
-#endif
+            // (collision phone vibration removed at the user's request)
         }
         PeakCamOffset = Mathf.Max(PeakCamOffset, camOffset.magnitude);
 

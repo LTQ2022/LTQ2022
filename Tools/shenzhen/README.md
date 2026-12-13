@@ -22,3 +22,15 @@ Reserved for batch 2: fenced race-circuit lot, x -1043..-457, z -993..-657 (abou
   real floor height, Grab3D street furniture, cross-billboard trees, bus shelters) and `ShenzhenLook.cs`
   (sky-only reflection probe, 1600 m far clip + fog, shadow caps; restored on map switch).
   Missing textures/shaders fall back to the batch-1 flat look. Building slots are unchanged.
+
+# Batch 3: building models
+
+* `prep_buildings.py` (+ `meshcut.py`) turns five Sketchfab CC BY models into
+  `Assets/Resources/Shenzhen/sz_buildings.bytes` + `Tex/sz_bld_*`, `Tex/sz_fac_m*` (sources, licences and
+  the fitting rules: `ASSETS.md`; credits: `Assets/Resources/Shenzhen/ATTRIBUTION.txt` + 关于 tab).
+* Runtime (`ShenzhenBuilder.LoadBuildings / PlaceModel`): houses = shared variant meshes, one renderer
+  per slot under its `Slot_####_house` GameObject, near LOD (100 m cells within 100 m of the camera,
+  `ShenzhenCuller.AddLod`); the procedural house is the far stand-in. Towers = shared podium/crown
+  meshes (near LOD 650 m) + a baked-facade shaft merged into the chunks. Residential and shop-podium
+  upper floors use the "monster building" facade tiles. Colliders stay the slot BoxColliders (height
+  follows the model). Shop ground floors are 5.5 m (doors 1:1, sign band 4.1-5.5 m).

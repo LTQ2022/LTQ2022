@@ -1,0 +1,33 @@
+深城 (Shenzhen map) - third-party building models (Creative Commons Attribution 4.0)
+License text: https://creativecommons.org/licenses/by/4.0/
+
+All models below were downloaded free from Sketchfab under CC BY 4.0. Changes made for this
+game (Tools/shenzhen/prep_buildings.py): converted from glTF, cut into floor/bay pieces and
+recombined to fit the map's building plots, rescaled to real floor heights, decimated, textures
+resized/re-encoded; the office tower's curtain wall was baked into a facade texture; the
+"monster building" photo reliefs are used as facade textures. The originals' authors do not
+endorse this game.
+
+1. "LOW POLY - ASIAN TOWER BLOCK" by Colin.Greenall
+   https://sketchfab.com/3d-models/low-poly-asian-tower-block-694adf5094fa41f99a245ed822293f47
+   License: CC BY 4.0. Used for: village houses (sz_buildings.bytes, Tex/sz_bld_hs_*).
+
+2. "[FREE] Atlanta, Corperate Office Building" by 99.Miles
+   https://sketchfab.com/3d-models/free-atlanta-corperate-office-building-d96380fb001345cca9a9be121f3e43d5
+   License: CC BY 4.0 (author's NoAI note: not to be used in datasets for / development of /
+   inputs to generative AI programs). Used for: office towers (sz_buildings.bytes, Tex/sz_bld_tw_*).
+
+3. "Hong Kong monster building" by Pasha.
+   https://sketchfab.com/3d-models/hong-kong-monster-building-7ab718f877f54cfeaeac883850cc145f
+   License: CC BY 4.0. Used for: residential facade texture Tex/sz_fac_m1_*.
+
+4. "Hong Kong monster building 2" by Pasha.
+   https://sketchfab.com/3d-models/hong-kong-monster-building-2-e5aec5eb2f674f77a23d61ad42dd05da
+   License: CC BY 4.0. Used for: residential facade texture Tex/sz_fac_m2_*.
+
+5. "Hong kong monster building 3" by Pasha.
+   https://sketchfab.com/3d-models/hong-kong-monster-building-3-8ad38d2c3cdd49aea07017379c31d238
+   License: CC BY 4.0. Used for: residential / shop-podium facade texture Tex/sz_fac_m3_*.
+
+The other 深城 assets (ground/facade materials, street furniture, trees) are CC0 or SIL OFL; see
+Tools/shenzhen/ASSETS.md.

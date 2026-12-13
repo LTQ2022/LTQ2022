@@ -8766,6 +8766,10 @@ public class GameMain : MonoBehaviour
             "地图模型（Sketchfab）：\n" +
             "· 阳光钥匙 / 橡胶城 / 中央路线 — amogusstrikesback2（CC BY 4.0）\n" +
             "· 极速赛道 2 — amogusstrikesback2（CC BY-NC 4.0，仅个人使用）\n" +
+            "深城建筑模型（Sketchfab，CC BY 4.0，已切分、减面并重新组合）：\n" +
+            "· LOW POLY - ASIAN TOWER BLOCK — Colin.Greenall\n" +
+            "· [FREE] Atlanta, Corperate Office Building — 99.Miles\n" +
+            "· Hong Kong monster building 1 / 2 / 3 — Pasha.\n" +
             "直升机 AH-64D 阿帕奇 — Muhamad Arrafi (Mirza)（CC BY 4.0）\n" +
             "车辆模型：BMW M4 — Ricy (ngon_3d)；劳斯莱斯曜影/Dawn — geyges；日产 Silvia 180SX — Black Snow\n" +
             "主角：Festival M54（Fab）\n" +
