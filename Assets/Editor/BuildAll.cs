@@ -161,7 +161,7 @@ public static class BuildAll
         var graphics = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("ProjectSettings/GraphicsSettings.asset");
         var so = new SerializedObject(graphics);
         var arr = so.FindProperty("m_AlwaysIncludedShaders");
-        foreach (var shaderName in new[] { "Skybox/Procedural", "Skybox/Cubemap", "Skybox/Panoramic", "Custom/VertexColor", "Custom/VertexColorLit", "Custom/MapDetailLit", "Custom/SkidMark", "Unlit/Transparent", "Custom/NewCityGround", "Custom/NewCityDecal", "Custom/SkyPanoramic" })
+        foreach (var shaderName in new[] { "Skybox/Procedural", "Skybox/Cubemap", "Skybox/Panoramic", "Custom/VertexColor", "Custom/VertexColorLit", "Custom/MapDetailLit", "Custom/SkidMark", "Unlit/Transparent", "Custom/NewCityGround", "Custom/NewCityDecal", "Custom/SkyPanoramic", "Custom/SZSurface", "Custom/SZFoliage" })
         {
             var sh = Shader.Find(shaderName);
             bool present = false;
@@ -248,7 +248,7 @@ public static class BuildAll
         var so = new SerializedObject(graphics);
         var arr = so.FindProperty("m_AlwaysIncludedShaders");
         bool changed = false;
-        foreach (var shaderName in new[] { "Skybox/Procedural", "Skybox/Cubemap", "Skybox/Panoramic", "Custom/VertexColor", "Custom/VertexColorLit", "Custom/MapDetailLit", "Custom/SkidMark", "Unlit/Transparent", "Custom/NewCityGround", "Custom/NewCityDecal", "Custom/SkyPanoramic" })
+        foreach (var shaderName in new[] { "Skybox/Procedural", "Skybox/Cubemap", "Skybox/Panoramic", "Custom/VertexColor", "Custom/VertexColorLit", "Custom/MapDetailLit", "Custom/SkidMark", "Unlit/Transparent", "Custom/NewCityGround", "Custom/NewCityDecal", "Custom/SkyPanoramic", "Custom/SZSurface", "Custom/SZFoliage" })
         {
             var sh = Shader.Find(shaderName);
             if (sh == null) { Debug.LogWarning("BUILD AlwaysIncluded: shader not found " + shaderName); continue; }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using UnityEngine;
 
 // =====================================================================
@@ -63,6 +64,7 @@ public static class ShenzhenBuilder
     const float DetailChunkSize = 200f;
     const float DetailCull = 420f;
     const float MarkCull = 300f;
+    const float PropCull = 280f;      // lamps/signal heads/shelters (real models, ~1.5k tris each)
 
     public enum SlotType { Highrise, Office, Shop, Residential, House }
 
@@ -89,8 +91,16 @@ public static class ShenzhenBuilder
     }
 
     // ---------------------------------------------------------------- mesh accumulation
-    enum Bucket { Asphalt, MarkWhite, MarkYellow, Concrete, Detail, Glass, Metal, Foliage, ColStreet, ColProp, ColStruct }
-    const int BucketCount = 11;
+    // Render buckets = one material each (merged per chunk). Batch 2 (realistic look):
+    // the flat vertex-colour buckets became PBR materials (Custom/SZSurface) and the
+    // ground/buildings got their own photo-scanned materials; vertex colour is now a tint.
+    enum Bucket
+    {
+        Asphalt, MarkWhite, MarkYellow, Concrete, Detail, Glass, Metal, Foliage, ColStreet, ColProp, ColStruct,
+        Paving, Plaza, Tactile, Curb, Grass, Yard, Roof, Props, Emissive,
+        FacT1, FacT2, FacT3, FacO1, FacO2, FacR1, FacR2, FacH, Store1, Store2, Shutter
+    }
+    const int BucketCount = 31;
 
     class Acc
     {
@@ -106,7 +116,8 @@ public static class ShenzhenBuilder
 
     static bool IsDetail(Bucket b)
     {
-        return b == Bucket.MarkWhite || b == Bucket.MarkYellow || b == Bucket.Detail || b == Bucket.Foliage || b == Bucket.Metal;
+        return b == Bucket.MarkWhite || b == Bucket.MarkYellow || b == Bucket.Detail || b == Bucket.Foliage || b == Bucket.Metal
+            || b == Bucket.Props || b == Bucket.Emissive;
     }
 
     static Acc Get(Bucket b, Vector3 at)
@@ -120,13 +131,34 @@ public static class ShenzhenBuilder
         return a;
     }
 
+    // World-space box mapping in METRES; each material's mainTextureScale is
+    // 1 / (real-world size of its texture tile), so texel density is physical
+    // (asphalt 3 m, pavers 1.8 m, ...). Facades use explicit UVs (QuadUV).
     static Vector2 UvOf(Bucket b, Vector3 p, Vector3 nrm)
     {
-        if (b == Bucket.Asphalt) return new Vector2(p.x / 6f, p.z / 6f);
-        // tri-planar-ish box mapping for anything else (textures are optional)
-        if (Mathf.Abs(nrm.y) > 0.7f) return new Vector2(p.x / 4f, p.z / 4f);
-        if (Mathf.Abs(nrm.x) > Mathf.Abs(nrm.z)) return new Vector2(p.z / 4f, p.y / 4f);
-        return new Vector2(p.x / 4f, p.y / 4f);
+        if (Mathf.Abs(nrm.y) > 0.7f) return new Vector2(p.x, p.z);
+        // u runs toward the viewer's right (left-handed: facing +x -> right is +z)
+        if (Mathf.Abs(nrm.x) > Mathf.Abs(nrm.z)) return new Vector2(nrm.x > 0f ? p.z : -p.z, p.y);
+        return new Vector2(nrm.z > 0f ? -p.x : p.x, p.y);
+    }
+
+    // Quad with caller-supplied UVs (facades: floors/bays aligned to the texture).
+    // Winding fixed toward 'facing' like Quad().
+    static void QuadUV(Bucket b, Vector3 p0, Vector3 p1, Vector3 p2, Vector3 p3, Vector2 t0, Vector2 t1, Vector2 t2, Vector2 t3, Vector3 facing, Color32 col)
+    {
+        var nrm = Vector3.Cross(p1 - p0, p2 - p0);
+        float len = nrm.magnitude;
+        if (len < 1e-6f) return;
+        nrm /= len;
+        bool flip = Vector3.Dot(nrm, facing) < 0f;
+        if (flip) nrm = -nrm;
+        var a = Get(b, (p0 + p2) * 0.5f);
+        int i = a.v.Count;
+        a.v.Add(p0); a.v.Add(p1); a.v.Add(p2); a.v.Add(p3);
+        for (int k = 0; k < 4; k++) { a.n.Add(nrm); a.c.Add(col); }
+        a.uv.Add(t0); a.uv.Add(t1); a.uv.Add(t2); a.uv.Add(t3);
+        if (!flip) { a.t.Add(i); a.t.Add(i + 1); a.t.Add(i + 2); a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 3); }
+        else { a.t.Add(i); a.t.Add(i + 2); a.t.Add(i + 1); a.t.Add(i); a.t.Add(i + 3); a.t.Add(i + 2); }
     }
 
     // Triangle whose front face points toward 'facing' (winding fixed here,
@@ -236,26 +268,108 @@ public static class ShenzhenBuilder
     }
 
     // ---------------------------------------------------------------- palette
-    static readonly Color32 ColCurb = C(0.74f, 0.73f, 0.70f);
-    static readonly Color32 ColPaving = C(0.60f, 0.58f, 0.55f);
-    static readonly Color32 ColPlaza = C(0.70f, 0.66f, 0.60f);
-    static readonly Color32 ColGrass = C(0.30f, 0.43f, 0.21f);
-    static readonly Color32 ColYard = C(0.52f, 0.51f, 0.48f);
-    static readonly Color32 ColDeckConcrete = C(0.66f, 0.65f, 0.62f);
-    static readonly Color32 ColParapet = C(0.80f, 0.79f, 0.76f);
-    static readonly Color32 ColPier = C(0.62f, 0.61f, 0.58f);
-    static readonly Color32 ColSteel = C(0.62f, 0.64f, 0.66f);
+    // Textured buckets: vertex colour is a TINT around white (the photo albedo
+    // carries the colour). Flat buckets (Detail/Emissive) still use real colours.
+    // In the fallback look (textures or Custom/SZSurface missing) the palette
+    // switches back to the batch-1 flat vertex colours (SetPalette).
+    static readonly Color32 White = new Color32(255, 255, 255, 255);
+    static Color32 ColCurb, ColPaving, ColPlaza, ColGrass, ColYard, ColDeckConcrete, ColParapet, ColPier, ColSteel;
     static readonly Color32 ColDarkSteel = C(0.22f, 0.23f, 0.24f);
     static readonly Color32 ColTrunk = C(0.33f, 0.25f, 0.18f);
     static readonly Color32 ColSignGreen = C(0.05f, 0.38f, 0.22f);
 
+    // true = batch-1 flat vertex-colour look (fallback); false = textured PBR look
+    static bool s_flat;
+
+    static void SetPalette(bool flat)
+    {
+        if (flat)
+        {
+            ColCurb = C(0.74f, 0.73f, 0.70f); ColPaving = C(0.60f, 0.58f, 0.55f); ColPlaza = C(0.70f, 0.66f, 0.60f);
+            ColGrass = C(0.30f, 0.43f, 0.21f); ColYard = C(0.52f, 0.51f, 0.48f); ColDeckConcrete = C(0.66f, 0.65f, 0.62f);
+            ColParapet = C(0.80f, 0.79f, 0.76f); ColPier = C(0.62f, 0.61f, 0.58f); ColSteel = C(0.62f, 0.64f, 0.66f);
+        }
+        else
+        {
+            ColCurb = C(1.0f, 1.0f, 1.0f); ColPaving = C(1.0f, 1.0f, 1.0f); ColPlaza = C(1.0f, 1.0f, 1.0f);
+            ColGrass = C(1.0f, 1.0f, 1.0f); ColYard = C(1.0f, 1.0f, 1.0f); ColDeckConcrete = C(0.93f, 0.93f, 0.92f);
+            ColParapet = C(1.0f, 1.0f, 0.99f); ColPier = C(0.95f, 0.95f, 0.94f); ColSteel = C(1.0f, 1.0f, 1.0f);
+        }
+    }
+
     // ---------------------------------------------------------------- materials
+    // Textures live in Resources/Shenzhen/Tex (built by Tools/shenzhen/prep_textures.py,
+    // prep_props.py, bake_trees.py from CC0 sources, see Tools/shenzhen/ASSETS.md):
+    // <name>_a = albedo (sRGB), <name>_p = pack (normal XY + roughness, linear).
+    // Shaders: Custom/SZSurface, Custom/SZFoliage (both in AlwaysIncludedShaders).
+    // A missing texture/shader degrades to the old flat vertex-colour look, never magenta.
     static Material[] s_mats;
+    public static bool TexturesMissing;
+    public const float Exposure = 0.85f;
 
     static T Reg<T>(T o) where T : UnityEngine.Object
     {
         if (o != null && s_res != null && !s_res.runtimeAssets.Contains(o)) s_res.runtimeAssets.Add(o);
         return o;
+    }
+
+    static Material MakeMat(string shaderName, string name, Color col, float gloss, float metal)
+    {
+        var sh = Shader.Find(shaderName);
+        if (sh == null) sh = Shader.Find("Standard");
+        var m = Reg(new Material(sh));
+        m.name = name;
+        m.color = col;
+        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", gloss);
+        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metal);
+        return m;
+    }
+
+    // tileM = real-world size (metres) of one texture tile for world-mapped buckets;
+    // 0 = the bucket carries explicit UVs (facades, props, trees).
+    static Material SZMat(string name, string tex, float tileM, float smooth = 1f, float metalBase = 0f, float glass = 0f,
+                          float macro = 0f, float macroRef = 0.5f, float bump = 1f, Color? tint = null, string shader = "Custom/SZSurface")
+    {
+        var sh = Shader.Find(shader);
+        Texture2D a = null, pk = null;
+        if (tex != null)
+        {
+            a = Resources.Load<Texture2D>("Shenzhen/Tex/" + tex + "_a");
+            pk = Resources.Load<Texture2D>("Shenzhen/Tex/" + tex + "_p");
+            if (a == null || pk == null) TexturesMissing = true;
+        }
+        if (sh == null)
+        {
+            // fallback: Standard + albedo only (keeps the map usable if the shader got stripped)
+            var f = MakeMat("Standard", name, tint ?? Color.white, 0.2f * smooth, metalBase);
+            if (a != null) f.mainTexture = a;
+            if (tileM > 0f) f.mainTextureScale = new Vector2(1f / tileM, 1f / tileM);
+            return f;
+        }
+        var m = Reg(new Material(sh));
+        m.name = name;
+        m.color = tint ?? Color.white;
+        if (a != null) m.mainTexture = a;
+        if (pk != null) m.SetTexture("_PackTex", pk);
+        if (tileM > 0f)
+        {
+            var sc = new Vector2(1f / tileM, 1f / tileM);
+            m.mainTextureScale = sc;
+            m.SetTextureScale("_PackTex", sc);
+        }
+        m.SetFloat("_SmoothScale", smooth);
+        m.SetFloat("_MetalBase", metalBase);
+        m.SetFloat("_Metallic", glass);
+        m.SetFloat("_Macro", macro);
+        m.SetFloat("_MacroRef", macroRef);
+        m.SetFloat("_BumpScale", bump);
+        m.SetFloat("_Exposure", Exposure);
+        return m;
+    }
+
+    static void Offset(Material m, float f, float u)
+    {
+        if (m.HasProperty("_OffsetFactor")) { m.SetFloat("_OffsetFactor", f); m.SetFloat("_OffsetUnits", u); }
     }
 
     static Texture2D NoiseTex(string name, Color a, Color b, int size, int seed, float scale)
@@ -278,38 +392,365 @@ public static class ShenzhenBuilder
         return t;
     }
 
-    static Material MakeMat(string shaderName, string name, Color col, float gloss, float metal)
+    // Batch-1 flat look (fallback when the textures or Custom/SZSurface are missing).
+    static void BuildMaterialsFlat()
     {
-        var sh = Shader.Find(shaderName);
-        if (sh == null) sh = Shader.Find("Standard");
-        var m = Reg(new Material(sh));
-        m.name = name;
-        m.color = col;
-        if (m.HasProperty("_Glossiness")) m.SetFloat("_Glossiness", gloss);
-        if (m.HasProperty("_Metallic")) m.SetFloat("_Metallic", metal);
-        return m;
+        var M = s_mats;
+        var asphaltTex = NoiseTex("SZ_asphalt", new Color(0.17f, 0.17f, 0.18f), new Color(0.30f, 0.30f, 0.31f), 256, 11, 0.05f);
+        var asphalt = MakeMat("Custom/NewCityGround", "SZ_asphalt", new Color(1f, 1f, 1f), 0.18f, 0f);
+        asphalt.mainTexture = asphaltTex;
+        asphalt.mainTextureScale = new Vector2(1f / 6f, 1f / 6f);   // UVs are in metres now
+        Offset(asphalt, -1f, -2f);
+        M[(int)Bucket.Asphalt] = asphalt;
+        var mw = MakeMat("Custom/NewCityGround", "SZ_mark_white", new Color(0.90f, 0.90f, 0.88f), 0.25f, 0f);
+        var my = MakeMat("Custom/NewCityGround", "SZ_mark_yellow", new Color(0.93f, 0.70f, 0.12f), 0.25f, 0f);
+        Offset(mw, -3f, -6f); Offset(my, -3f, -6f);
+        M[(int)Bucket.MarkWhite] = mw;
+        M[(int)Bucket.MarkYellow] = my;
+        var concrete = MakeMat("Custom/VertexColorLit", "SZ_concrete", Color.white, 0.14f, 0f);
+        var detail = MakeMat("Custom/VertexColorLit", "SZ_detail", Color.white, 0.16f, 0f);
+        M[(int)Bucket.Concrete] = concrete;
+        M[(int)Bucket.Detail] = detail;
+        M[(int)Bucket.Glass] = MakeMat("Custom/VertexColorLit", "SZ_glass", Color.white, 0.90f, 0.50f);
+        M[(int)Bucket.Metal] = MakeMat("Custom/VertexColorLit", "SZ_metal", Color.white, 0.55f, 0.75f);
+        M[(int)Bucket.Foliage] = MakeMat("Custom/VertexColorLit", "SZ_foliage", Color.white, 0.05f, 0f);
+        // buckets the flat path does not emit into share the closest flat material
+        foreach (var b in new[] { Bucket.Paving, Bucket.Plaza, Bucket.Tactile, Bucket.Curb, Bucket.Grass, Bucket.Yard, Bucket.Roof })
+            M[(int)b] = concrete;
+        foreach (var b in new[] { Bucket.Props, Bucket.Emissive, Bucket.FacT1, Bucket.FacT2, Bucket.FacT3, Bucket.FacO1, Bucket.FacO2,
+                                  Bucket.FacR1, Bucket.FacR2, Bucket.FacH, Bucket.Store1, Bucket.Store2, Bucket.Shutter })
+            M[(int)b] = detail;
     }
 
     static void BuildMaterials()
     {
+        TexturesMissing = false;
         s_mats = new Material[BucketCount];
-        var asphaltTex = NoiseTex("SZ_asphalt", new Color(0.17f, 0.17f, 0.18f), new Color(0.30f, 0.30f, 0.31f), 256, 11, 0.05f);
-        var asphalt = MakeMat("Custom/NewCityGround", "SZ_asphalt", new Color(1f, 1f, 1f), 0.18f, 0f);
-        asphalt.mainTexture = asphaltTex;
-        if (asphalt.HasProperty("_OffsetFactor")) { asphalt.SetFloat("_OffsetFactor", -1f); asphalt.SetFloat("_OffsetUnits", -2f); }
-        s_mats[(int)Bucket.Asphalt] = asphalt;
-        var mw = MakeMat("Custom/NewCityGround", "SZ_mark_white", new Color(0.90f, 0.90f, 0.88f), 0.25f, 0f);
-        var my = MakeMat("Custom/NewCityGround", "SZ_mark_yellow", new Color(0.93f, 0.70f, 0.12f), 0.25f, 0f);
-        foreach (var m in new[] { mw, my })
-            if (m.HasProperty("_OffsetFactor")) { m.SetFloat("_OffsetFactor", -3f); m.SetFloat("_OffsetUnits", -6f); }
-        s_mats[(int)Bucket.MarkWhite] = mw;
-        s_mats[(int)Bucket.MarkYellow] = my;
-        // Vertex-coloured PBR (always-included Custom/VertexColorLit).
-        s_mats[(int)Bucket.Concrete] = MakeMat("Custom/VertexColorLit", "SZ_concrete", Color.white, 0.14f, 0f);
-        s_mats[(int)Bucket.Detail] = MakeMat("Custom/VertexColorLit", "SZ_detail", Color.white, 0.16f, 0f);
-        s_mats[(int)Bucket.Glass] = MakeMat("Custom/VertexColorLit", "SZ_glass", Color.white, 0.90f, 0.50f);
-        s_mats[(int)Bucket.Metal] = MakeMat("Custom/VertexColorLit", "SZ_metal", Color.white, 0.55f, 0.75f);
-        s_mats[(int)Bucket.Foliage] = MakeMat("Custom/VertexColorLit", "SZ_foliage", Color.white, 0.05f, 0f);
+        // the realistic look needs the PBR shader AND the photo textures; anything
+        // missing (stripped shader, assets not shipped) -> the batch-1 flat look
+        s_flat = Shader.Find("Custom/SZSurface") == null || Shader.Find("Custom/SZFoliage") == null
+              || Resources.Load<Texture2D>("Shenzhen/Tex/sz_asphalt_a") == null
+              || Resources.Load<Texture2D>("Shenzhen/Tex/sz_fac_h_a") == null;
+        SetPalette(s_flat);
+        if (s_flat)
+        {
+            TexturesMissing = true;
+            BuildMaterialsFlat();
+            Debug.LogWarning("SHENZHEN realistic look unavailable (Custom/SZSurface or Resources/Shenzhen/Tex missing): flat fallback look");
+            return;
+        }
+        var M = s_mats;
+        M[(int)Bucket.Asphalt] = SZMat("SZ_asphalt", "sz_asphalt", 3.0f, 0.35f, 0f, 0f, 0.55f, 0.287f);
+        Offset(M[(int)Bucket.Asphalt], -1f, -2f);
+        M[(int)Bucket.MarkWhite] = SZMat("SZ_mark_white", "sz_paint", 3.0f, 0.5f, 0f, 0f, 0f, 0.5f, 0.8f, new Color(0.97f, 0.97f, 0.95f));
+        M[(int)Bucket.MarkYellow] = SZMat("SZ_mark_yellow", "sz_paint", 3.0f, 0.5f, 0f, 0f, 0f, 0.5f, 0.8f, new Color(0.98f, 0.72f, 0.16f));
+        Offset(M[(int)Bucket.MarkWhite], -3f, -6f);
+        Offset(M[(int)Bucket.MarkYellow], -3f, -6f);
+        M[(int)Bucket.Concrete] = SZMat("SZ_concrete", "sz_concrete", 4.0f, 0.9f, 0f, 0f, 0.35f, 0.487f);
+        M[(int)Bucket.Detail] = SZMat("SZ_detail", null, 0f, 0.7f);
+        M[(int)Bucket.Glass] = SZMat("SZ_skyline", "sz_fac_t2", 48f, 1f, 0f, 0.6f);      // far skyline boxes
+        M[(int)Bucket.Metal] = SZMat("SZ_metal", "sz_metal", 2.0f, 1f, 0.55f);
+        M[(int)Bucket.Paving] = SZMat("SZ_paving", "sz_paving", 1.8f, 1f, 0f, 0f, 0.3f, 0.418f);
+        M[(int)Bucket.Plaza] = SZMat("SZ_plaza", "sz_plaza", 1.8f, 1f, 0f, 0f, 0.3f, 0.391f);
+        M[(int)Bucket.Tactile] = SZMat("SZ_tactile", "sz_tactile", 1.2f, 0.7f);
+        M[(int)Bucket.Curb] = SZMat("SZ_curb", "sz_curb", 2.0f, 0.6f);
+        M[(int)Bucket.Grass] = SZMat("SZ_grass", "sz_grass", 2.5f, 0.6f, 0f, 0f, 0.7f, 0.231f);
+        M[(int)Bucket.Yard] = SZMat("SZ_yard", "sz_yard", 3.0f, 0.6f, 0f, 0f, 0.3f, 0.5f);
+        M[(int)Bucket.Roof] = SZMat("SZ_roof", "sz_roof", 4.0f, 0.9f, 0f, 0f, 0.4f, 0.366f);
+        M[(int)Bucket.Props] = SZMat("SZ_props", "sz_props", 0f, 1f, 0.25f);
+        var em = SZMat("SZ_emissive", null, 0f, 0.8f);
+        if (em.HasProperty("_EmissionColor")) em.SetColor("_EmissionColor", new Color(0.6f, 0.6f, 0.6f));
+        M[(int)Bucket.Emissive] = em;
+        // facades: glass boost lets the curtain walls mirror the reflection probe (sky)
+        M[(int)Bucket.FacT1] = SZMat("SZ_fac_t1", "sz_fac_t1", 0f, 1f, 0f, 0.65f);
+        M[(int)Bucket.FacT2] = SZMat("SZ_fac_t2", "sz_fac_t2", 0f, 1f, 0f, 0.65f);
+        M[(int)Bucket.FacT3] = SZMat("SZ_fac_t3", "sz_fac_t3", 0f, 1f, 0f, 0.65f);
+        M[(int)Bucket.FacO1] = SZMat("SZ_fac_o1", "sz_fac_o1", 0f, 1f, 0f, 0.55f);
+        M[(int)Bucket.FacO2] = SZMat("SZ_fac_o2", "sz_fac_o2", 0f, 1f, 0f, 0.55f);
+        M[(int)Bucket.FacR1] = SZMat("SZ_fac_r1", "sz_fac_r1", 0f, 0.8f, 0f, 0.35f);
+        M[(int)Bucket.FacR2] = SZMat("SZ_fac_r2", "sz_fac_r2", 0f, 0.8f, 0f, 0.35f);
+        M[(int)Bucket.FacH] = SZMat("SZ_fac_h", "sz_fac_h", 0f, 1f, 0f, 0.4f);
+        M[(int)Bucket.Store1] = SZMat("SZ_store1", "sz_store", 0f, 1f, 0f, 0.35f);
+        M[(int)Bucket.Store2] = SZMat("SZ_store2", "sz_store2", 0f, 1f, 0f, 0.35f);
+        M[(int)Bucket.Shutter] = SZMat("SZ_shutter", "sz_shutter", 0f, 1f, 0.35f);
+        // trees: cross-quad billboards (alpha-tested), 4 tiles across the atlas
+        var fol = SZMat("SZ_trees", null, 0f, 1f, 0f, 0f, 0f, 0.5f, 1f, null, "Custom/SZFoliage");
+        var ta = Resources.Load<Texture2D>("Shenzhen/Tex/sz_trees_a");
+        var tp = Resources.Load<Texture2D>("Shenzhen/Tex/sz_trees_p");
+        if (ta != null) fol.mainTexture = ta; else TexturesMissing = true;
+        if (tp != null && fol.HasProperty("_PackTex")) fol.SetTexture("_PackTex", tp);
+        if (fol.HasProperty("_Cutoff")) fol.SetFloat("_Cutoff", 0.5f);
+        if (fol.HasProperty("_Exposure")) fol.SetFloat("_Exposure", Exposure);
+        M[(int)Bucket.Foliage] = fol;
+        if (TexturesMissing) Debug.LogWarning("SHENZHEN textures missing under Resources/Shenzhen/Tex (fallback look)");
+    }
+
+    // ---------------------------------------------------------------- facade texture specs
+    // Each facade texture tile is square in texels and holds 'floors' x 'bays' of a
+    // real facade (counted with an autocorrelation in Tools/shenzhen/prep_textures.py
+    // notes). Scaled so one texture floor = the slot's real floor height.
+    struct FacSpec { public int floors, bays; public FacSpec(int f, int b) { floors = f; bays = b; } }
+    static FacSpec Spec(Bucket b)
+    {
+        switch (b)
+        {
+            case Bucket.FacT1: return new FacSpec(12, 8);    // ambientCG Facade024A
+            case Bucket.FacT2: return new FacSpec(12, 12);   // Facade022A
+            case Bucket.FacT3: return new FacSpec(12, 12);   // Facade025B
+            case Bucket.FacO1: return new FacSpec(12, 16);   // Facade021A
+            case Bucket.FacO2: return new FacSpec(8, 16);    // Facade023A
+            case Bucket.FacR1: return new FacSpec(8, 14);    // Facade006
+            case Bucket.FacR2: return new FacSpec(8, 14);    // Facade006 + beige tile
+            case Bucket.FacH: return new FacSpec(4, 3);      // village house composite (3 m floors x 4 m bays at 3 m)
+            default: return new FacSpec(1, 1);
+        }
+    }
+
+    // Shopfront tiles (sz_store / sz_store2): 12 m x 6 m holding two 6 m shops;
+    // the sign band is the top 32 % (4.1-6.0 m), glass/doors below. Shutter: 3 x 3 m.
+    const float StoreTileW = 12f, StoreTileH = 6f, StoreSignY = 4.1f, ShutterTile = 3f;
+
+    // Face f of a rectangular footprint: 0 = +fwd, 1 = -fwd, 2 = +right, 3 = -right.
+    // c = face centre at y = 0 (relative to b), t = viewer's right on the face, n = outward normal.
+    static void FaceFrame(int f, Vector3 b, Vector3 right, Vector3 fwd, float hx, float hz, out Vector3 c, out Vector3 t, out Vector3 n, out float halfW)
+    {
+        n = f == 0 ? fwd : f == 1 ? -fwd : f == 2 ? right : -right;
+        halfW = f < 2 ? hx : hz;
+        float halfD = f < 2 ? hz : hx;
+        t = Vector3.Cross(Vector3.up, -n).normalized;
+        c = b + n * halfD;
+    }
+
+    // One wall rectangle on a face: s0..s1 along t, y0..y1, explicit UV rectangle.
+    static void Wall(Bucket fb, Vector3 c, Vector3 t, Vector3 n, float s0, float s1, float y0, float y1,
+                     float u0, float u1, float v0, float v1, Color32 tint)
+    {
+        if (y1 - y0 < 0.02f || s1 - s0 < 0.02f) return;
+        var up = Vector3.up;
+        QuadUV(fb, c + t * s0 + up * y0, c + t * s1 + up * y0, c + t * s1 + up * y1, c + t * s0 + up * y1,
+               new Vector2(u0, v0), new Vector2(u1, v0), new Vector2(u1, v1), new Vector2(u0, v1), n, tint);
+    }
+
+    // Walls of a rectangular prism between heights y0..y1: v = (y - vRef) / tileH, so
+    // texture rows line up with real floors counted from vRef; u stretched per face to
+    // a whole number of bays (never half a window at a corner). mask: bit f = face f.
+    static void BandPrism(Bucket fb, Vector3 b, Vector3 right, Vector3 fwd, float hx, float hz, float y0, float y1,
+                          float tileW, float tileH, float bayW, float vRef, float uOff, Color32 tint, int mask = 15)
+    {
+        if (y1 - y0 < 0.05f) return;
+        for (int f = 0; f < 4; f++)
+        {
+            if ((mask & (1 << f)) == 0) continue;
+            Vector3 c, t, n; float halfW;
+            FaceFrame(f, b, right, fwd, hx, hz, out c, out t, out n, out halfW);
+            int nb = Mathf.Max(1, Mathf.RoundToInt(2f * halfW / bayW));
+            float u0 = uOff + f * 3f * (bayW / tileW), u1 = u0 + nb * bayW / tileW;
+            Wall(fb, c, t, n, -halfW, halfW, y0, y1, u0, u1, (y0 - vRef) / tileH, (y1 - vRef) / tileH, tint);
+        }
+    }
+
+    static void FacadePrism(Bucket fb, float floorH, Vector3 b, Vector3 right, Vector3 fwd, float hx, float hz,
+                            float y0, float y1, float vRef, float uOff, Color32 tint, int mask = 15)
+    {
+        var sp = Spec(fb);
+        float tileH = sp.floors * floorH;
+        BandPrism(fb, b, right, fwd, hx, hz, y0, y1, tileH, tileH, tileH / sp.bays, vRef, uOff, tint, mask);
+    }
+
+    // Street-level shop row on the faces in mask, 0..groundH: 6 m bays, each a
+    // random shop from the two shopfront tiles, ~1 in 4 with its roller shutter
+    // down (shutter below the sign band). groundH < 6 squashes the tile (village houses).
+    static void ShopRow(Vector3 b, Vector3 right, Vector3 fwd, float hx, float hz, float groundH, float bay, int seed, int mask)
+    {
+        float k = groundH / StoreTileH, signY = StoreSignY * k;
+        for (int f = 0; f < 4; f++)
+        {
+            if ((mask & (1 << f)) == 0) continue;
+            Vector3 c, t, n; float halfW;
+            FaceFrame(f, b, right, fwd, hx, hz, out c, out t, out n, out halfW);
+            c += n * 0.02f;
+            int nb = Mathf.Max(1, Mathf.RoundToInt(2f * halfW / bay));
+            float bw = 2f * halfW / nb;
+            for (int i = 0; i < nb; i++)
+            {
+                int h = seed * 131 + f * 977 + i * 31;
+                var sb = Hash01(h) < 0.5f ? Bucket.Store1 : Bucket.Store2;
+                float u0 = Hash01(h + 1) < 0.5f ? 0f : 0.5f, u1 = u0 + 0.5f;
+                float s0 = -halfW + i * bw, s1 = s0 + bw;
+                var tint = Jit(White, h + 2, 0.05f);
+                if (Hash01(h + 3) < 0.25f)
+                {
+                    Wall(Bucket.Shutter, c, t, n, s0, s1, 0f, signY, 0f, Mathf.Max(1f, Mathf.Round(bw / ShutterTile)), 0f, signY / ShutterTile, tint);
+                    Wall(sb, c, t, n, s0, s1, signY, groundH, u0, u1, StoreSignY / StoreTileH, 1f, tint);
+                }
+                else Wall(sb, c, t, n, s0, s1, 0f, groundH, u0, u1, 0f, 1f, tint);
+            }
+        }
+    }
+
+    // Flat roof slab + parapet ring (outer face flush with the facade below, which
+    // stops at y, so nothing z-fights) + rooftop plant.
+    static void RoofTop(Vector3 b, Vector3 right, Vector3 fwd, float hx, float hz, float y, float parapetH, int seed, int units, Color32 parapetTint)
+    {
+        var up = Vector3.up;
+        Vector3 c = b + up * y;
+        Quad(Bucket.Roof, c + right * hx + fwd * hz, c - right * hx + fwd * hz, c - right * hx - fwd * hz, c + right * hx - fwd * hz, up, Jit(White, seed, 0.06f));
+        if (parapetH > 0.05f)
+        {
+            const float T = 0.15f;
+            var pc = Jit(parapetTint, seed + 5, 0.03f);
+            Box(Bucket.Concrete, NoCol, c + fwd * (hz - T) + up * (parapetH * 0.5f), right, fwd, hx, parapetH * 0.5f, T, pc);
+            Box(Bucket.Concrete, NoCol, c - fwd * (hz - T) + up * (parapetH * 0.5f), right, fwd, hx, parapetH * 0.5f, T, pc);
+            Box(Bucket.Concrete, NoCol, c + right * (hx - T) + up * (parapetH * 0.5f), right, fwd, T, parapetH * 0.5f, hz - 2f * T, pc);
+            Box(Bucket.Concrete, NoCol, c - right * (hx - T) + up * (parapetH * 0.5f), right, fwd, T, parapetH * 0.5f, hz - 2f * T, pc);
+        }
+        // AC condensers / cooling units / tanks on the roof
+        for (int k = 0; k < units; k++)
+        {
+            float ux = (Hash01(seed * 7 + k * 13) - 0.5f) * 2f * Mathf.Max(0.5f, hx - 2.0f);
+            float uz = (Hash01(seed * 11 + k * 17) - 0.5f) * 2f * Mathf.Max(0.5f, hz - 2.0f);
+            float sx = 0.6f + Hash01(seed + k * 3) * 1.2f, sz = 0.5f + Hash01(seed + k * 5) * 0.9f, sy = 0.5f + Hash01(seed + k * 9) * 0.7f;
+            sx = Mathf.Min(sx, hx * 0.4f); sz = Mathf.Min(sz, hz * 0.4f);
+            Box(Bucket.Metal, NoCol, c + right * ux + fwd * uz + up * sy, right, fwd, sx, sy, sz, Jit(C(0.86f, 0.87f, 0.88f), seed + k, 0.05f));
+        }
+    }
+
+    // ---------------------------------------------------------------- street-furniture models (sz_props.bytes)
+    // Real models from the Grab3D urban street kit, decimated for phones and baked
+    // into one atlas by Tools/shenzhen/prep_props.py (format documented there).
+    class PropSub
+    {
+        public byte kind;          // 0 atlas-textured (Props), 1 flat colour (Detail), 2 emissive colour (Emissive)
+        public Color32 col;
+        public Vector3[] v, n;
+        public Vector2[] uv;
+        public int[] t;
+    }
+    static Dictionary<string, List<PropSub>> s_props;
+
+    static void LoadProps()
+    {
+        s_props = null;
+        if (s_flat) return;
+        var ta = Resources.Load<TextAsset>("Shenzhen/sz_props");
+        if (ta == null) { Debug.LogWarning("SHENZHEN sz_props missing: procedural street furniture"); return; }
+        try
+        {
+            var dict = new Dictionary<string, List<PropSub>>();
+            using (var br = new BinaryReader(new MemoryStream(ta.bytes)))
+            {
+                var magic = br.ReadBytes(4);
+                if (magic.Length != 4 || magic[0] != 'S' || magic[1] != 'Z' || magic[2] != 'P' || magic[3] != '1')
+                    throw new Exception("bad magic");
+                int count = br.ReadInt32();
+                for (int i = 0; i < count; i++)
+                {
+                    string name = br.ReadString();
+                    int subs = br.ReadInt32();
+                    var list = new List<PropSub>(subs);
+                    for (int s = 0; s < subs; s++)
+                    {
+                        var ps = new PropSub();
+                        ps.kind = br.ReadByte();
+                        byte r = br.ReadByte(), g = br.ReadByte(), bb = br.ReadByte();
+                        ps.col = new Color32(r, g, bb, 255);
+                        int nv = br.ReadInt32(), ni = br.ReadInt32();
+                        ps.v = new Vector3[nv]; ps.n = new Vector3[nv]; ps.uv = new Vector2[nv]; ps.t = new int[ni];
+                        for (int k = 0; k < nv; k++)
+                        {
+                            ps.v[k] = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                            ps.n[k] = new Vector3(br.ReadSingle(), br.ReadSingle(), br.ReadSingle());
+                            ps.uv[k] = new Vector2(br.ReadSingle(), br.ReadSingle());
+                        }
+                        for (int k = 0; k < ni; k++) ps.t[k] = br.ReadUInt16();
+                        list.Add(ps);
+                    }
+                    dict[name] = list;
+                }
+            }
+            s_props = dict;
+        }
+        catch (Exception e)
+        {
+            s_props = null;
+            Debug.LogWarning("SHENZHEN sz_props unreadable (" + e.Message + "): procedural street furniture");
+        }
+    }
+
+    static bool HasProp(string name) { return s_props != null && s_props.ContainsKey(name); }
+
+    // Merge one prop instance into the chunk buckets: yaw about +Y (prop +Z ->
+    // (sin yaw, 0, cos yaw), same convention as Quaternion.Euler(0, yaw, 0)), uniform scale.
+    static bool PlaceProp(string name, Vector3 pos, float yawDeg, float scale)
+    {
+        List<PropSub> subs;
+        if (s_props == null || !s_props.TryGetValue(name, out subs)) return false;
+        float cy = Mathf.Cos(yawDeg * Mathf.Deg2Rad), sy = Mathf.Sin(yawDeg * Mathf.Deg2Rad);
+        foreach (var ps in subs)
+        {
+            var b = ps.kind == 0 ? Bucket.Props : (ps.kind == 1 ? Bucket.Detail : Bucket.Emissive);
+            var a = Get(b, pos);
+            int i0 = a.v.Count;
+            for (int k = 0; k < ps.v.Length; k++)
+            {
+                var v = ps.v[k]; var nn = ps.n[k];
+                a.v.Add(pos + new Vector3(v.x * cy + v.z * sy, v.y, -v.x * sy + v.z * cy) * scale);
+                a.n.Add(new Vector3(nn.x * cy + nn.z * sy, nn.y, -nn.x * sy + nn.z * cy));
+                a.uv.Add(ps.uv[k]);
+                a.c.Add(ps.col);
+            }
+            for (int k = 0; k < ps.t.Length; k++) a.t.Add(i0 + ps.t[k]);
+        }
+        return true;
+    }
+
+    // Bus shelters: candidates collected while parsing lamps (slots may come later
+    // in the file), placed after parsing where they clear every building slot.
+    struct ShelterCand { public Vector3 pos; public float yaw; }
+    static List<ShelterCand> s_shelters;
+    static int s_singleLamps;
+    const float ShelterHalfW = 1.56f, ShelterHalfD = 0.85f;
+
+    static bool ObbOverlap2D(Vector2 ca, Vector2 ax, float ahx, float ahz, Vector2 cb, Vector2 bx, float bhx, float bhz)
+    {
+        // separating-axis test for two rectangles (ax/bx = unit local x axes; local z = perpendicular)
+        var az = new Vector2(-ax.y, ax.x); var bz = new Vector2(-bx.y, bx.x);
+        var d = cb - ca;
+        foreach (var L in new[] { ax, az, bx, bz })
+        {
+            float ra = ahx * Mathf.Abs(Dot2(ax, L)) + ahz * Mathf.Abs(Dot2(az, L));
+            float rb = bhx * Mathf.Abs(Dot2(bx, L)) + bhz * Mathf.Abs(Dot2(bz, L));
+            if (Mathf.Abs(Dot2(d, L)) > ra + rb) return false;
+        }
+        return true;
+    }
+    static float Dot2(Vector2 a, Vector2 b) { return a.x * b.x + a.y * b.y; }
+
+    static int PlaceShelters()
+    {
+        int placed = 0;
+        if (s_shelters == null) return 0;
+        foreach (var sc in s_shelters)
+        {
+            float yr = sc.yaw * Mathf.Deg2Rad;
+            var fwd = new Vector3(Mathf.Sin(yr), 0f, Mathf.Cos(yr));
+            var right = new Vector3(fwd.z, 0f, -fwd.x);
+            var ca = new Vector2(sc.pos.x, sc.pos.z); var ax = new Vector2(right.x, right.z);
+            bool clear = true;
+            foreach (var s in Slots)
+            {
+                float sr = s.yawDeg * Mathf.Deg2Rad;
+                var sx = new Vector2(Mathf.Cos(sr), -Mathf.Sin(sr));      // slot local +x (right)
+                if (ObbOverlap2D(ca, ax, ShelterHalfW + 0.5f, ShelterHalfD + 0.5f, new Vector2(s.basePos.x, s.basePos.z), sx, s.size.x * 0.5f, s.size.y * 0.5f))
+                { clear = false; break; }
+            }
+            if (!clear) continue;
+            PlaceProp("shelter", sc.pos, sc.yaw, 1f);
+            // back panel blocks; the open front and the bench stay walkable
+            ColBox(Bucket.ColProp, sc.pos - fwd * 0.78f + Vector3.up * 1.25f, right, fwd, ShelterHalfW, 1.25f, 0.06f);
+            placed++;
+        }
+        return placed;
     }
 
     // ---------------------------------------------------------------- parsing helpers
@@ -336,6 +777,9 @@ public static class ShenzhenBuilder
             res.layoutMissing = true;
         }
         BuildMaterials();
+        LoadProps();
+        s_shelters = new List<ShelterCand>();
+        s_singleLamps = 0;
 
         float ex0 = -1063f, ez0 = -1013f, ex1 = 1063f, ez1 = 793f;
         var slotsRoot = new GameObject("BuildingSlots");
@@ -382,6 +826,9 @@ public static class ShenzhenBuilder
             }
         }
 
+        int shelters = PlaceShelters();
+        s_shelters = null;
+
         // ---- ground: one big drivable slab (y = 0) + grass visual to the horizon
         var ground = new GameObject("SZ_GroundSlab");
         ground.layer = LayerGround;
@@ -425,42 +872,49 @@ public static class ShenzhenBuilder
                 continue;
             }
             go.layer = b == Bucket.Foliage ? LayerFoliage : 0;
+            // normal maps need tangents; every render bucket carries UVs
+            if (b != Bucket.Detail && b != Bucket.Emissive) mesh.RecalculateTangents();
             go.AddComponent<MeshFilter>().sharedMesh = mesh;
             var mr = go.AddComponent<MeshRenderer>();
             mr.sharedMaterial = s_mats[(int)b];
-            bool flat = b == Bucket.Asphalt || b == Bucket.MarkWhite || b == Bucket.MarkYellow;
-            bool noShadow = flat || b == Bucket.Detail || b == Bucket.Metal;
+            // shadow casters: buildings, structures, trees, poles. Flat ground layers
+            // and small clutter do not cast (mobile shadow-map budget).
+            bool flat = b == Bucket.Asphalt || b == Bucket.MarkWhite || b == Bucket.MarkYellow || b == Bucket.Paving || b == Bucket.Plaza
+                     || b == Bucket.Tactile || b == Bucket.Curb || b == Bucket.Grass || b == Bucket.Yard || b == Bucket.Roof;
+            bool noShadow = flat || b == Bucket.Detail || b == Bucket.Emissive || b == Bucket.Glass;
             mr.shadowCastingMode = noShadow ? UnityEngine.Rendering.ShadowCastingMode.Off : UnityEngine.Rendering.ShadowCastingMode.On;
-            mr.receiveShadows = true;
+            mr.receiveShadows = b != Bucket.Glass && b != Bucket.Emissive;
+            // the city-wide reflection probe (ShenzhenLook) feeds glass and wet-ish ground
+            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.BlendProbesAndSkybox;
             res.meshObjects++;
             // render-only mesh: drop the CPU copy after upload (colliders keep theirs)
             mesh.UploadMeshData(true);
             if (b == Bucket.MarkWhite || b == Bucket.MarkYellow) culler.Add(mr, MarkCull);
+            else if (b == Bucket.Props || b == Bucket.Emissive) culler.Add(mr, PropCull);
             else if (b == Bucket.Detail || b == Bucket.Foliage || b == Bucket.Metal) culler.Add(mr, DetailCull);
         }
         res.slots = Slots.Count;
         s_acc = null;
         s_res = null;
         Debug.Log($"SHENZHEN_WORLD meshes={res.meshObjects} tris={res.triangles} colliders={res.colliders} groundCols={res.groundColliderIds.Count} " +
-                  $"slots={res.slots} decks={res.decks} piers={res.piers} markings={res.markings} trees={res.trees} lamps={res.lamps}");
+                  $"slots={res.slots} decks={res.decks} piers={res.piers} markings={res.markings} trees={res.trees} lamps={res.lamps} shelters={shelters} flat={s_flat}");
         return res;
     }
 
     static void BuildGrassPlane(Transform parent, BuildResult res)
     {
-        var tex = NoiseTex("SZ_grass", new Color(0.24f, 0.33f, 0.15f), new Color(0.36f, 0.45f, 0.22f), 128, 5, 0.08f);
-        var m = MakeMat("Standard", "SZ_grass", Color.white, 0.04f, 0f);
-        m.mainTexture = tex;
-        m.mainTextureScale = new Vector2(1f, 1f);
+        // same grass material as the verges (world UV in metres, 2.5 m tile, macro variation)
+        var m = s_mats[(int)Bucket.Grass];
         const float H = 4000f;
         var mesh = Reg(new Mesh());
         mesh.name = "SZ_grass_plane";
         mesh.SetVertices(new List<Vector3> { new Vector3(-H, 0f, -H), new Vector3(-H, 0f, H), new Vector3(H, 0f, H), new Vector3(H, 0f, -H) });
         mesh.SetNormals(new List<Vector3> { Vector3.up, Vector3.up, Vector3.up, Vector3.up });
-        float u = H / 5f;
+        float u = H;
         mesh.SetUVs(0, new List<Vector2> { new Vector2(-u, -u), new Vector2(-u, u), new Vector2(u, u), new Vector2(u, -u) });
         mesh.SetTriangles(new List<int> { 0, 1, 2, 0, 2, 3 }, 0);   // clockwise seen from above
         mesh.RecalculateBounds();
+        mesh.RecalculateTangents();
         var go = new GameObject("SZ_grass_plane");
         go.transform.SetParent(parent, false);
         go.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -528,7 +982,6 @@ public static class ShenzhenBuilder
         // (exact, so no asphalt is ever drawn underneath the raised platform)
         {
             float[] sx = { 1f, -1f, -1f, 1f }, sz = { 1f, 1f, -1f, -1f };
-            var wc = new Color32(255, 255, 255, 255);
             for (int k = 0; k < 4; k++)
             {
                 if (r[k] < 0.05f) continue;
@@ -536,26 +989,45 @@ public static class ShenzhenBuilder
                 for (int i = 0; i < seg; i++)
                 {
                     var a = outer[k * (seg + 1) + i]; var b = outer[k * (seg + 1) + i + 1];
-                    Tri(Bucket.Asphalt, corner, new Vector3(a.x, 0f, a.y), new Vector3(b.x, 0f, b.y), Vector3.up, wc);
+                    Tri(Bucket.Asphalt, corner, new Vector3(a.x, 0f, a.y), new Vector3(b.x, 0f, b.y), Vector3.up, White);
                 }
             }
         }
         int seed = Mathf.RoundToInt(cx * 7f + cz * 13f);
-        var fill = kind == 1 ? ColGrass : (kind == 2 ? ColYard : ColPlaza);
-        fill = Jit(fill, seed, 0.05f);
+        // groups: curb band (granite) | sidewalk pavers | tactile guide strip | fill (plaza / grass / yard)
+        Bucket curbB = s_flat ? Bucket.Concrete : Bucket.Curb;
+        Bucket pavB = s_flat ? Bucket.Concrete : Bucket.Paving;
+        Bucket fillB = s_flat ? Bucket.Concrete : (kind == 1 ? Bucket.Grass : (kind == 2 ? Bucket.Yard : Bucket.Plaza));
+        var fill = Jit(kind == 1 ? ColGrass : (kind == 2 ? ColYard : ColPlaza), seed, 0.05f);
         var paving = Jit(ColPaving, seed + 1, 0.04f);
         int n = outer.Count;
-        // insets: curb band 0.25 m, then sidewalk paving to s, then fill
+        // insets: curb band 0.25 m, then sidewalk paving to s (with a 0.4 m yellow
+        // tactile strip mid-walk on sidewalks >= 3.5 m, clear of the tree/lamp line
+        // at 1.2 m), then fill
         var rings = new List<List<Vector2>> { outer };
+        var ringB = new List<Bucket>();
         var cols = new List<Color32>();
-        float[] insets = s > 0.3f ? new[] { 0.25f, s } : (s > 0.01f ? new[] { s } : new float[0]);
-        foreach (float ins in insets)
+        var insets = new List<float>(); var insB = new List<Bucket>(); var insC = new List<Color32>();
+        if (s > 0.3f)
         {
+            insets.Add(0.25f); insB.Add(curbB); insC.Add(ColCurb);
+            if (!s_flat && s >= 3.5f && kind == 0)
+            {
+                float t0 = Mathf.Max(2.0f, s * 0.55f);
+                insets.Add(t0); insB.Add(pavB); insC.Add(paving);
+                insets.Add(t0 + 0.4f); insB.Add(Bucket.Tactile); insC.Add(White);
+            }
+            insets.Add(s); insB.Add(pavB); insC.Add(paving);
+        }
+        else if (s > 0.01f) { insets.Add(s); insB.Add(curbB); insC.Add(ColCurb); }
+        for (int q = 0; q < insets.Count; q++)
+        {
+            float ins = insets[q];
             if (hx - ins < 0.2f || hz - ins < 0.2f) break;
             var rr = new float[4];
             for (int k = 0; k < 4; k++) rr[k] = Mathf.Max(0f, r[k] - ins);
             rings.Add(RoundRect(cx, cz, hx - ins, hz - ins, rr, seg));
-            cols.Add(cols.Count == 0 ? ColCurb : paving);
+            ringB.Add(insB[q]); cols.Add(insC[q]);
         }
         // ring bands
         for (int ri = 0; ri + 1 < rings.Count; ri++)
@@ -566,18 +1038,20 @@ public static class ShenzhenBuilder
                 int j = (i + 1) % n;
                 Vector3 a0 = new Vector3(A[i].x, h, A[i].y), a1 = new Vector3(A[j].x, h, A[j].y);
                 Vector3 b0 = new Vector3(B[i].x, h, B[i].y), b1 = new Vector3(B[j].x, h, B[j].y);
-                Tri(Bucket.Concrete, a0, a1, b1, Vector3.up, cols[ri]);
-                Tri(Bucket.Concrete, a0, b1, b0, Vector3.up, cols[ri]);
+                Tri(ringB[ri], a0, a1, b1, Vector3.up, cols[ri]);
+                Tri(ringB[ri], a0, b1, b0, Vector3.up, cols[ri]);
             }
         }
         // inner fill (convex fan)
         var inner = rings[rings.Count - 1];
         var centre = new Vector3(cx, h, cz);
-        var fc = rings.Count == 1 ? (kind == 1 ? fill : paving) : fill;
+        bool bare = rings.Count == 1;
+        var fc = bare ? (kind == 1 ? fill : paving) : fill;
+        var fb = bare ? (kind == 1 ? fillB : pavB) : fillB;
         for (int i = 0; i < n; i++)
         {
             int j = (i + 1) % n;
-            Tri(Bucket.Concrete, centre, new Vector3(inner[i].x, h, inner[i].y), new Vector3(inner[j].x, h, inner[j].y), Vector3.up, fc);
+            Tri(fb, centre, new Vector3(inner[i].x, h, inner[i].y), new Vector3(inner[j].x, h, inner[j].y), Vector3.up, fc);
         }
         // curb faces + collider (top fan + sides)
         for (int i = 0; i < n; i++)
@@ -589,7 +1063,7 @@ public static class ShenzhenBuilder
             var outN = new Vector3(d.y, 0f, -d.x).normalized;
             var p0 = new Vector3(a.x, 0f, a.y); var p1 = new Vector3(b.x, 0f, b.y);
             var p2 = new Vector3(b.x, h, b.y); var p3 = new Vector3(a.x, h, a.y);
-            QuadC(Bucket.Concrete, Bucket.ColStreet, p0, p1, p2, p3, outN, ColCurb);
+            QuadC(curbB, Bucket.ColStreet, p0, p1, p2, p3, outN, ColCurb);
             Tri(Bucket.ColStreet, centre, p3, p2, Vector3.up, ColCurb);
         }
     }
@@ -889,6 +1363,164 @@ public static class ShenzhenBuilder
 
     static void PlaceholderVisual(BuildingSlot s)
     {
+        if (s_flat) { PlaceholderVisualFlat(s); return; }
+        var fwd = new Vector3(Mathf.Sin(s.yawDeg * Mathf.Deg2Rad), 0f, Mathf.Cos(s.yawDeg * Mathf.Deg2Rad));
+        var right = new Vector3(fwd.z, 0f, -fwd.x);
+        float hw = s.size.x * 0.5f, hd = s.size.y * 0.5f, H = s.height;
+        var b = s.basePos;
+        int seed = s.id * 31 + 7;
+        float uOff = Mathf.Floor(Hash01(seed + 77) * 8f) * 0.125f;
+        switch (s.type)
+        {
+            case SlotType.Highrise:
+            case SlotType.Office:
+                {
+                    // curtain-wall towers: glass lobby to 6 m, facade tiers (setbacks on the
+                    // tall ones), spandrel band per tier, corner fins, crown + roof plant
+                    Bucket fb = s.type == SlotType.Highrise
+                        ? (Hash01(seed + 1) < 0.34f ? Bucket.FacT1 : (Hash01(seed + 1) < 0.67f ? Bucket.FacT2 : Bucket.FacT3))
+                        : (Hash01(seed + 1) < 0.5f ? Bucket.FacO1 : Bucket.FacO2);
+                    float floorH = 3.9f + Hash01(seed + 2) * 0.3f;               // office floor 3.9-4.2 m
+                    var tint = Jit(PickC(seed, C(1f, 1f, 1f), C(0.94f, 0.97f, 1f), C(1f, 0.98f, 0.95f)), seed, 0.05f);
+                    var frame = Jit(C(0.86f, 0.86f, 0.85f), seed + 3, 0.05f);
+                    float[] tierTop = H > 450f ? new[] { 0.55f, 0.82f, 0.95f } : (H > 220f ? new[] { 0.72f, 0.96f } : new[] { 0.97f });
+                    float[] tierScale = H > 450f ? new[] { 1f, 0.86f, 0.70f } : (H > 220f ? new[] { 1f, 0.84f } : new[] { 1f });
+                    const float LobbyH = 6f;
+                    float y = 0f;
+                    for (int k = 0; k < tierTop.Length; k++)
+                    {
+                        float top = tierTop[k] * H;
+                        float sx = hw * tierScale[k], sz = hd * tierScale[k];
+                        if (k == 0)
+                        {
+                            // lobby: glass doors/windows (lower part of the shopfront tile) recessed
+                            // 1.2 m under the tower, 4.1-6 m fascia band with its soffit
+                            BandPrism(Bucket.Store2, b, right, fwd, sx - 1.2f, sz - 1.2f, 0f, StoreSignY, StoreTileW, StoreTileH, 6f, 0f, uOff, White);
+                            Box(Bucket.Concrete, NoCol, b + Vector3.up * ((StoreSignY + LobbyH) * 0.5f), right, fwd, sx + 0.1f, (LobbyH - StoreSignY) * 0.5f, sz + 0.1f, frame, true);
+                            y = LobbyH;
+                        }
+                        float bodyTop = top - 1.2f;
+                        if (bodyTop > y + 0.5f)
+                            FacadePrism(fb, floorH, b, right, fwd, sx, sz, y, bodyTop, LobbyH, uOff, tint);
+                        Box(Bucket.Concrete, NoCol, b + Vector3.up * (bodyTop + 0.6f), right, fwd, sx + 0.15f, 0.6f, sz + 0.15f, frame);
+                        for (int c = 0; c < 4; c++)
+                        {
+                            float fx = (c == 0 || c == 3) ? sx : -sx, fz = (c < 2) ? sz : -sz;
+                            Box(Bucket.Concrete, NoCol, b + right * fx + fwd * fz + Vector3.up * ((y + bodyTop) * 0.5f), right, fwd, 0.35f, (bodyTop - y) * 0.5f, 0.35f, frame);
+                        }
+                        y = top;
+                    }
+                    float last = tierScale[tierScale.Length - 1];
+                    float crownH = Mathf.Max(1.0f, H - y);
+                    float chx = hw * last * 0.55f, chz = hd * last * 0.55f;
+                    Box(Bucket.Concrete, NoCol, b + Vector3.up * (y + crownH * 0.5f), right, fwd, chx, crownH * 0.5f, chz, frame);
+                    RoofTop(b, right, fwd, chx, chz, y + crownH, 1.1f, seed, 4, frame);
+                    if (H > 300f)
+                        Box(Bucket.Metal, NoCol, b + Vector3.up * (H + 18f), right, fwd, 0.6f, 15f, 0.6f, ColSteel);
+                    break;
+                }
+            case SlotType.Shop:
+                {
+                    // shop row: 0-6 m shopfronts (sign band 4.1-6 m), 1.1 m canopy at 4.1 m,
+                    // residential facade above with whole floors, parapet + roof
+                    const float GroundH = 6f;
+                    ShopRow(b, right, fwd, hw, hd, GroundH, 6f, seed, 15);
+                    Box(Bucket.Metal, NoCol, b + Vector3.up * (StoreSignY + 0.07f), right, fwd, hw + 1.1f, 0.07f, hd + 1.1f, C(0.42f, 0.43f, 0.44f), true);
+                    var upB = Hash01(seed + 4) < 0.4f ? Bucket.FacR1 : (Hash01(seed + 4) < 0.75f ? Bucket.FacR2 : Bucket.FacH);
+                    var tint = Jit(PickC(seed, C(1f, 1f, 1f), C(1f, 0.96f, 0.90f), C(0.95f, 0.95f, 0.97f)), seed, 0.05f);
+                    const float Parapet = 0.9f;
+                    float avail = H - GroundH - Parapet;
+                    float roofY = GroundH;
+                    if (avail >= 2.6f)
+                    {
+                        float fh0 = upB == Bucket.FacH ? 3.0f : 2.95f;
+                        int nF = Mathf.Max(1, Mathf.RoundToInt(avail / fh0));
+                        float fh = avail / nF;
+                        roofY = GroundH + nF * fh;
+                        FacadePrism(upB, fh, b, right, fwd, hw, hd, GroundH, roofY, GroundH, uOff, tint);
+                    }
+                    RoofTop(b, right, fwd, hw, hd, roofY, Mathf.Max(0.3f, H - roofY), seed, Mathf.Clamp(Mathf.RoundToInt(hw * hd / 150f), 1, 14), tint);
+                    break;
+                }
+            case SlotType.Residential:
+                {
+                    // residential tower: 4.5 m lobby, 2.95 m floors, balconies on the
+                    // front (-fwd) and back faces, parapet, stair/lift house on the roof
+                    const float LobbyH = 4.5f, Parapet = 1.2f;
+                    var upB = Hash01(seed + 4) < 0.5f ? Bucket.FacR1 : Bucket.FacR2;
+                    var tint = Jit(PickC(seed, C(1f, 1f, 1f), C(1f, 0.95f, 0.88f), C(0.94f, 0.96f, 1f), C(1f, 0.97f, 0.92f)), seed, 0.04f);
+                    var baseC = Jit(C(0.80f, 0.78f, 0.74f), seed + 9, 0.04f);
+                    Box(Bucket.Concrete, NoCol, b + Vector3.up * (LobbyH * 0.5f), right, fwd, hw, LobbyH * 0.5f, hd, baseC);
+                    // entrance glass on the front face
+                    {
+                        Vector3 c, t, n; float halfW;
+                        FaceFrame(1, b, right, fwd, hw, hd, out c, out t, out n, out halfW);
+                        float ew = Mathf.Min(6f, halfW);
+                        Wall(Bucket.Store2, c + n * 0.03f, t, n, -ew, ew, 0f, 3.4f, 0f, ew / 6f, 0f, 3.4f / StoreTileH, White);
+                    }
+                    int nF = Mathf.Max(1, Mathf.RoundToInt((H - LobbyH - Parapet) / 2.95f));
+                    float fh = (H - LobbyH - Parapet) / nF;
+                    if (fh < 2.5f) { nF = Mathf.Max(1, nF - 1); fh = (H - LobbyH - Parapet) / nF; }
+                    float roofY = LobbyH + nF * fh;
+                    FacadePrism(upB, fh, b, right, fwd, hw, hd, LobbyH, roofY, LobbyH, uOff, tint);
+                    var slab = Jit(C(0.90f, 0.89f, 0.87f), seed + 11, 0.03f);
+                    var rail = C(0.55f, 0.60f, 0.62f);
+                    for (int k = 1; k < nF; k++)
+                    {
+                        float fy = LobbyH + k * fh;
+                        for (int side = 0; side < 2; side++)
+                        {
+                            var o = side == 0 ? -fwd : fwd;
+                            for (int g = -1; g <= 1; g += 2)
+                            {
+                                var bc = b + o * (hd + 0.7f) + right * (g * hw * 0.5f) + Vector3.up * (fy + 0.06f);
+                                Box(Bucket.Concrete, NoCol, bc, right, fwd, hw * 0.38f, 0.06f, 0.7f, slab, true);
+                                // glass/steel railing on the slab edge (two-sided panel)
+                                Vector3 r0 = bc + o * 0.66f - right * (hw * 0.38f) + Vector3.up * 0.06f, r1 = bc + o * 0.66f + right * (hw * 0.38f) + Vector3.up * 0.06f;
+                                Quad(Bucket.Metal, r0, r1, r1 + Vector3.up * 1.05f, r0 + Vector3.up * 1.05f, o, rail);
+                                Quad(Bucket.Metal, r0, r1, r1 + Vector3.up * 1.05f, r0 + Vector3.up * 1.05f, -o, rail);
+                            }
+                        }
+                    }
+                    RoofTop(b, right, fwd, hw, hd, roofY, H - roofY, seed, 3, baseC);
+                    Box(Bucket.Concrete, NoCol, b + Vector3.up * (roofY + 1.6f), right, fwd, hw * 0.3f, 1.6f, hd * 0.4f, baseC);
+                    break;
+                }
+            default:
+                {
+                    // village house (农民房): 3.0 m floors; street side (-fwd) ground floor is
+                    // a small shop or a roller shutter, tiled facade with windows/AC units above
+                    const float Parapet = 0.9f;
+                    var tint = Jit(PickC(seed, C(1f, 1f, 1f), C(1f, 0.94f, 0.86f), C(0.96f, 0.88f, 0.82f), C(0.90f, 0.93f, 0.95f), C(1f, 0.96f, 0.84f)), seed, 0.05f);
+                    int nF = Mathf.Max(1, Mathf.RoundToInt((H - Parapet) / 3.0f));
+                    float fh = (H - Parapet) / nF;
+                    float roofY = nF * fh;
+                    if (nF > 1)
+                    {
+                        bool shop = Hash01(seed + 5) < 0.35f;
+                        if (shop) ShopRow(b, right, fwd, hw, hd, fh, 3.5f, seed, 1 << 1);
+                        else
+                        {
+                            Vector3 c, t, n; float halfW;
+                            FaceFrame(1, b, right, fwd, hw, hd, out c, out t, out n, out halfW);
+                            Wall(Bucket.Shutter, c, t, n, -halfW, halfW, 0f, fh, 0f, Mathf.Max(1f, Mathf.Round(2f * halfW / ShutterTile)), 0f, fh / ShutterTile, Jit(White, seed + 6, 0.05f));
+                        }
+                        FacadePrism(Bucket.FacH, fh, b, right, fwd, hw, hd, fh, roofY, 0f, uOff, tint, 1 << 1);
+                        FacadePrism(Bucket.FacH, fh, b, right, fwd, hw, hd, 0f, roofY, 0f, uOff, tint, 15 & ~(1 << 1));
+                    }
+                    else FacadePrism(Bucket.FacH, fh, b, right, fwd, hw, hd, 0f, roofY, 0f, uOff, tint);
+                    RoofTop(b, right, fwd, hw, hd, roofY, H - roofY, seed, 0, tint);
+                    // roof water tank / stair house
+                    if (Hash01(seed) > 0.4f)
+                        Box(Bucket.Metal, NoCol, b + right * (hw * 0.4f) + Vector3.up * (roofY + 1.1f), right, fwd, 1.0f, 1.1f, 1.2f, C(0.86f, 0.88f, 0.90f));
+                    break;
+                }
+        }
+    }
+
+    // batch-1 look (fallback)
+    static void PlaceholderVisualFlat(BuildingSlot s)
+    {
         var fwd = new Vector3(Mathf.Sin(s.yawDeg * Mathf.Deg2Rad), 0f, Mathf.Cos(s.yawDeg * Mathf.Deg2Rad));
         var right = new Vector3(fwd.z, 0f, -fwd.x);
         float hw = s.size.x * 0.5f, hd = s.size.y * 0.5f, H = s.height;
@@ -903,7 +1535,6 @@ public static class ShenzhenBuilder
                         ? Jit(PickC(seed, C(0.36f, 0.46f, 0.55f), C(0.40f, 0.48f, 0.50f), C(0.30f, 0.38f, 0.46f), C(0.48f, 0.50f, 0.52f)), seed, 0.06f)
                         : Jit(PickC(seed, C(0.42f, 0.50f, 0.56f), C(0.52f, 0.54f, 0.55f), C(0.36f, 0.44f, 0.48f)), seed, 0.06f);
                     var frame = Jit(C(0.74f, 0.74f, 0.73f), seed + 3, 0.05f);
-                    // tiers: landmark-class towers step back twice
                     float[] tierTop = H > 450f ? new[] { 0.55f, 0.82f, 0.95f } : (H > 220f ? new[] { 0.72f, 0.96f } : new[] { 0.97f });
                     float[] tierScale = H > 450f ? new[] { 1f, 0.86f, 0.70f } : (H > 220f ? new[] { 1f, 0.84f } : new[] { 1f });
                     float y = 0f;
@@ -911,7 +1542,6 @@ public static class ShenzhenBuilder
                     {
                         float top = tierTop[k] * H;
                         float sx = hw * tierScale[k], sz = hd * tierScale[k];
-                        // ground-floor lobby recessed 1.5 m with a canopy line; body glass; 1.2 m spandrel band at the tier top
                         if (k == 0)
                         {
                             Box(Bucket.Glass, NoCol, b + Vector3.up * 3.0f, right, fwd, sx - 1.5f, 3.0f, sz - 1.5f, C(0.20f, 0.22f, 0.24f));
@@ -922,7 +1552,6 @@ public static class ShenzhenBuilder
                         if (bodyTop > y + 0.5f)
                             Box(Bucket.Glass, NoCol, b + Vector3.up * ((y + bodyTop) * 0.5f), right, fwd, sx, (bodyTop - y) * 0.5f, sz, glass);
                         Box(Bucket.Concrete, NoCol, b + Vector3.up * (bodyTop + 0.6f), right, fwd, sx + 0.15f, 0.6f, sz + 0.15f, frame);
-                        // vertical corner mullion fins (4 per tier) for depth
                         for (int c = 0; c < 4; c++)
                         {
                             float fx = (c == 0 || c == 3) ? sx : -sx, fz = (c < 2) ? sz : -sz;
@@ -930,7 +1559,6 @@ public static class ShenzhenBuilder
                         }
                         y = top;
                     }
-                    // crown / rooftop plant (and a mast on the very tall ones)
                     float last = tierScale[tierScale.Length - 1];
                     Box(Bucket.Concrete, NoCol, b + Vector3.up * (y + (H - y) * 0.5f), right, fwd, hw * last * 0.55f, Mathf.Max(0.5f, (H - y) * 0.5f), hd * last * 0.55f, frame);
                     Box(Bucket.Detail, NoCol, b + Vector3.up * (H + 1.5f), right, fwd, hw * last * 0.25f, 1.5f, hd * last * 0.2f, C(0.55f, 0.56f, 0.56f));
@@ -941,12 +1569,10 @@ public static class ShenzhenBuilder
             case SlotType.Shop:
                 {
                     var clad = Jit(PickC(seed, C(0.78f, 0.74f, 0.66f), C(0.70f, 0.70f, 0.70f), C(0.62f, 0.58f, 0.52f), C(0.82f, 0.80f, 0.76f)), seed, 0.05f);
-                    // shopfront glass recessed 0.8 m under a 1.2 m deep canopy slab
                     Box(Bucket.Glass, NoCol, b + Vector3.up * 2.4f, right, fwd, hw - 0.8f, 2.4f, hd - 0.8f, C(0.24f, 0.27f, 0.29f));
                     Box(Bucket.Concrete, NoCol, b + Vector3.up * 5.0f, right, fwd, hw + 1.2f, 0.25f, hd + 1.2f, C(0.30f, 0.31f, 0.32f));
                     if (H > 5.5f)
                         Box(Bucket.Concrete, NoCol, b + Vector3.up * (5.25f + (H - 5.25f) * 0.5f), right, fwd, hw, (H - 5.25f) * 0.5f, hd, clad);
-                    // ribbon windows on upper floors (dark glass bands on the long faces)
                     for (float fy = 7.2f; fy < H - 2.0f; fy += 4.5f)
                         Box(Bucket.Glass, NoCol, b + Vector3.up * fy, right, fwd, hw + 0.05f, 0.9f, hd + 0.05f, C(0.22f, 0.26f, 0.30f));
                     Box(Bucket.Concrete, NoCol, b + Vector3.up * (H + 0.5f), right, fwd, hw, 0.5f, hd, clad);
@@ -956,12 +1582,10 @@ public static class ShenzhenBuilder
                 {
                     var tile = Jit(PickC(seed, C(0.86f, 0.84f, 0.80f), C(0.80f, 0.74f, 0.66f), C(0.76f, 0.78f, 0.80f), C(0.84f, 0.78f, 0.72f)), seed, 0.04f);
                     var win = C(0.26f, 0.30f, 0.33f);
-                    // 4.5 m lobby, then the body; window bands every 3 floors on the long faces read as floors from a distance
                     Box(Bucket.Concrete, NoCol, b + Vector3.up * (H * 0.5f), right, fwd, hw, H * 0.5f, hd, tile);
                     for (float fy = 5.6f; fy < H - 4.0f; fy += 2.95f)
                     {
                         Box(Bucket.Glass, NoCol, b + Vector3.up * fy, right, fwd, hw * 0.92f, 0.65f, hd + 0.04f, win);
-                        // balcony slabs (projecting 1.4 m) on the south face
                         Box(Bucket.Detail, NoCol, b - fwd * (hd + 0.7f) + Vector3.up * (fy - 1.0f), right, fwd, hw * 0.7f, 0.09f, 0.7f, tile);
                     }
                     Box(Bucket.Concrete, NoCol, b + Vector3.up * (H + 0.6f), right, fwd, hw * 0.3f, 1.8f, hd * 0.4f, tile);
@@ -971,11 +1595,9 @@ public static class ShenzhenBuilder
                 {
                     var wall = Jit(PickC(seed, C(0.90f, 0.88f, 0.84f), C(0.84f, 0.76f, 0.66f), C(0.80f, 0.70f, 0.64f), C(0.74f, 0.76f, 0.74f), C(0.88f, 0.82f, 0.70f)), seed, 0.05f);
                     Box(Bucket.Detail, NoCol, b + Vector3.up * (H * 0.5f), right, fwd, hw, H * 0.5f, hd, wall);
-                    // door + ground-floor shutter on the street side, window bands per floor
                     Box(Bucket.Detail, NoCol, b - fwd * (hd + 0.02f) + Vector3.up * 1.2f, right, fwd, Mathf.Min(1.6f, hw * 0.5f), 1.2f, 0.03f, C(0.35f, 0.33f, 0.30f));
                     for (float fy = 4.4f; fy < H - 1.0f; fy += 3.0f)
                         Box(Bucket.Detail, NoCol, b + Vector3.up * fy, right, fwd, hw * 0.8f, 0.6f, hd + 0.04f, C(0.24f, 0.28f, 0.31f));
-                    // roof water tank / stair house
                     if (Hash01(seed) > 0.4f)
                         Box(Bucket.Detail, NoCol, b + right * (hw * 0.4f) + Vector3.up * (H + 1.1f), right, fwd, 1.0f, 1.1f, 1.2f, C(0.80f, 0.82f, 0.84f));
                     break;
@@ -986,12 +1608,45 @@ public static class ShenzhenBuilder
     static Color32 PickC(int seed, params Color32[] opts) { return opts[Mathf.Min(opts.Length - 1, (int)(Hash01(seed + 101) * opts.Length))]; }
 
     // ---------------------------------------------------------------- street furniture
+    // Tree billboards (Tools/shenzhen/bake_trees.py, trees_meta.json): atlas of four
+    // 512 px tiles [jacaranda front | side | island tree front | side]; a tile spans
+    // x in [-half, +half] around the trunk and y in [0, 2 half] from the trunk base.
+    const float JacarandaH = 19.469f, JacarandaHalf = 13.111f;
+    const float IslandH = 3.407f, IslandHalf = 3.006f;
+
     static void Tree(string[] p)
+    {
+        if (s_flat) { TreeFlat(p); return; }
+        var b = new Vector3(F(p[1]), F(p[2]), F(p[3]));
+        float h = F(p[4]), r = F(p[5]);
+        int seed = Mathf.RoundToInt(b.x * 17f + b.z * 31f);
+        float tr = 0.14f + r * 0.02f;
+        ColBox(Bucket.ColProp, b + Vector3.up * 1.2f, Vector3.right, Vector3.forward, tr, 1.2f, tr);
+        // two species: airy jacaranda-like flame/rain trees and dense banyan/ficus-like ones
+        int kind = Hash01(seed * 3 + 1) < 0.5f ? 0 : 1;
+        float s = h / (kind == 0 ? JacarandaH : IslandH);
+        float half = (kind == 0 ? JacarandaHalf : IslandHalf) * s;
+        float ang = Hash01(seed) * Mathf.PI;
+        var a1 = new Vector3(Mathf.Cos(ang), 0f, Mathf.Sin(ang));
+        var a2 = new Vector3(-a1.z, 0f, a1.x);
+        var tint = Jit(PickC(seed, C(1f, 1f, 1f), C(0.94f, 1f, 0.92f), C(1f, 0.98f, 0.92f)), seed + 7, 0.07f);
+        var bb = b - Vector3.up * 0.05f;
+        const float inset = 1.5f / 2048f;     // keep bilinear taps inside the tile
+        for (int j = 0; j < 2; j++)
+        {
+            var ax = j == 0 ? a1 : a2;
+            var facing = new Vector3(ax.z, 0f, -ax.x);
+            float u0 = (2 * kind + j) * 0.25f + inset, u1 = (2 * kind + j + 1) * 0.25f - inset;
+            QuadUV(Bucket.Foliage, bb - ax * half, bb + ax * half, bb + ax * half + Vector3.up * (2f * half), bb - ax * half + Vector3.up * (2f * half),
+                   new Vector2(u0, 0.002f), new Vector2(u1, 0.002f), new Vector2(u1, 0.998f), new Vector2(u0, 0.998f), facing, tint);
+        }
+    }
+
+    static void TreeFlat(string[] p)
     {
         var b = new Vector3(F(p[1]), F(p[2]), F(p[3]));
         float h = F(p[4]), r = F(p[5]);
         int seed = Mathf.RoundToInt(b.x * 17f + b.z * 31f);
-        // trunk: hex prism
         float tr = 0.14f + r * 0.02f, th = h * 0.45f;
         for (int i = 0; i < 6; i++)
         {
@@ -1001,7 +1656,6 @@ public static class ShenzhenBuilder
                  (d0 + d1).normalized, ColTrunk);
         }
         ColBox(Bucket.ColProp, b + Vector3.up * 1.2f, Vector3.right, Vector3.forward, tr, 1.2f, tr);
-        // canopy: two overlapping low-poly ellipsoids (subtropical street tree silhouette)
         var green = Jit(PickC(seed, C(0.20f, 0.36f, 0.14f), C(0.24f, 0.40f, 0.16f), C(0.18f, 0.32f, 0.15f), C(0.28f, 0.42f, 0.20f)), seed, 0.08f);
         Blob(b + Vector3.up * (h * 0.70f), r, h * 0.32f, green, seed);
     }
@@ -1031,6 +1685,12 @@ public static class ShenzhenBuilder
             }
     }
 
+    // Street lamp: Grab3D model (8.16 m to the luminaire top) scaled to the layout
+    // height (arm + LED luminaire from the model, pole rebuilt light); double-arm
+    // lamps get a second head rotated 180 deg. Every 8th
+    // single-arm lamp nominates a bus shelter 4.5 m along the kerb (PlaceShelters).
+    const float LampModelH = 8.16f;
+
     static void Lamp(string[] p)
     {
         var b = new Vector3(F(p[1]), F(p[2]), F(p[3]));
@@ -1038,15 +1698,38 @@ public static class ShenzhenBuilder
         int arms = I(p[6]);
         var dir = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
         var side = new Vector3(dir.z, 0f, -dir.x);
+        if (HasProp("lamp_head"))
+        {
+            float s = h / LampModelH;
+            // pole: the kit's tapered tube (decimation stalls at ~870 tris, x1388 lamps)
+            // rebuilt as an 8-sided taper with the textured steel; arm + LED head = model
+            var steel = C(0.46f, 0.47f, 0.49f);
+            float ph = 7.42f * s;
+            for (int i = 0; i < 8; i++)
+            {
+                float a0 = i * Mathf.PI / 4f, a1 = (i + 1) * Mathf.PI / 4f;
+                var d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
+                Quad(Bucket.Metal, b + d0 * (0.12f * s), b + d1 * (0.12f * s), b + d1 * (0.065f * s) + Vector3.up * ph, b + d0 * (0.065f * s) + Vector3.up * ph, (d0 + d1).normalized, steel);
+            }
+            Box(Bucket.Metal, NoCol, b + Vector3.up * 0.25f, side, dir, 0.2f, 0.25f, 0.2f, steel);
+            for (int k = 0; k < arms; k++) PlaceProp("lamp_head", b, yaw + 180f * k, s);
+            ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.15f, 1.5f, 0.15f);
+            if (arms == 1 && HasProp("shelter"))
+            {
+                s_singleLamps++;
+                if (s_singleLamps % 8 == 4)
+                    s_shelters.Add(new ShelterCand { pos = b - dir * 0.3f + side * 4.5f, yaw = yaw });
+            }
+            return;
+        }
         var grey = C(0.50f, 0.52f, 0.54f);
-        // tapered octagonal pole
         for (int i = 0; i < 8; i++)
         {
             float a0 = i * Mathf.PI / 4f, a1 = (i + 1) * Mathf.PI / 4f;
             var d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
             Quad(Bucket.Metal, b + d0 * 0.13f, b + d1 * 0.13f, b + d1 * 0.07f + Vector3.up * h, b + d0 * 0.07f + Vector3.up * h, (d0 + d1).normalized, grey);
         }
-        Box(Bucket.Metal, NoCol, b + Vector3.up * 0.4f, side, dir, 0.2f, 0.4f, 0.2f, grey);   // base plinth
+        Box(Bucket.Metal, NoCol, b + Vector3.up * 0.4f, side, dir, 0.2f, 0.4f, 0.2f, grey);
         ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.15f, 1.5f, 0.15f);
         for (int k = 0; k < arms; k++)
         {
@@ -1065,18 +1748,20 @@ public static class ShenzhenBuilder
         float yaw = F(p[4]), arm = F(p[5]);
         var dir = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
         var side = new Vector3(dir.z, 0f, -dir.x);
-        var pole = C(0.32f, 0.33f, 0.34f);
+        var pole = s_flat ? C(0.32f, 0.33f, 0.34f) : C(0.42f, 0.43f, 0.45f);
         Box(Bucket.Metal, NoCol, b + Vector3.up * 3.25f, side, dir, 0.12f, 3.25f, 0.12f, pole);
         ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.14f, 1.5f, 0.14f);
         var top = b + Vector3.up * 6.2f;
         RailBar(top, top + dir * arm, 0.08f, Bucket.Metal, pole);
+        bool model = HasProp("sig_head");
         foreach (float f in new[] { arm * 0.55f, arm * 0.95f })
         {
             var hc = top + dir * f - Vector3.up * 0.75f;
+            // model lenses face +Z; traffic approaches along +side, so lenses face -side
+            if (model) { PlaceProp("sig_head", hc, yaw - 90f, 1f); continue; }
             Box(Bucket.Metal, NoCol, hc, dir, side, 0.18f, 0.55f, 0.16f, C(0.08f, 0.08f, 0.09f));
             float[] ly = { 0.33f, 0f, -0.33f };
             Color32[] lc = { C(0.85f, 0.10f, 0.08f), C(0.75f, 0.55f, 0.05f), C(0.10f, 0.65f, 0.30f) };
-            // lenses face the approaching traffic (it drives along +side toward the stop line)
             for (int i = 0; i < 3; i++)
                 Quad(Bucket.Detail, hc + Vector3.up * (ly[i] - 0.11f) - side * 0.165f - dir * 0.11f, hc + Vector3.up * (ly[i] - 0.11f) - side * 0.165f + dir * 0.11f,
                      hc + Vector3.up * (ly[i] + 0.11f) - side * 0.165f + dir * 0.11f, hc + Vector3.up * (ly[i] + 0.11f) - side * 0.165f - dir * 0.11f, -side, lc[i]);

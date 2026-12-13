@@ -3,3 +3,7 @@ Temp/
 Logs/
 build/
 UserSettings/
+
+# Python bytecode (Tools/*)
+__pycache__/
+*.pyc

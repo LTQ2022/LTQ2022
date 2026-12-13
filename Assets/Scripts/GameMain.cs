@@ -1911,6 +1911,9 @@ public class GameMain : MonoBehaviour
         // (car A.safe + walker grounded spot) on world activation.
         resetSafeValid = false; resetSafeT = 0f;
         walkerSafeValid = false;
+        // 深城 render settings (far clip, fog, probe, shadows) are restored
+        // before any world switch; Enter re-applies them after the build.
+        ShenzhenLook.Exit(cam, sun);
         // SetActive(false) FIRST: Destroy is deferred to end of frame, and
         // placement raycasts must not hit the old world's colliders.
         DestroyWorldRoot();
@@ -1980,6 +1983,7 @@ public class GameMain : MonoBehaviour
             var sz = ShenzhenBuilder.BuildCity(mapWorldRoot.transform);
             foreach (var o in sz.runtimeAssets) RegWorld(o);
             foreach (int gid in sz.groundColliderIds) streetColIds.Add(gid);
+            ShenzhenLook.Enter(mapWorldRoot.transform, cam, sun);
             Debug.Log($"SHENZHEN_ACTIVE meshes={sz.meshObjects} tris={sz.triangles} colliders={sz.colliders} groundCols={sz.groundColliderIds.Count} slots={sz.slots} layoutMissing={sz.layoutMissing}");
         }
         bool selfBuilt = id == "newcity" || id == ShenzhenBuilder.MapId;
@@ -7184,6 +7188,8 @@ public class GameMain : MonoBehaviour
         // Fog colour/range sync with the photo sky horizon (SkySetup);
         // reproduces the old 0.55/0.97 fog if the sky fell back.
         SkySetup.ApplyFog(vd);
+        // 深城 overrides far clip / fog / shadow caps on top of the preset
+        if (currentMapId == ShenzhenBuilder.MapId) ShenzhenLook.Apply(cam, sun);
         if (!bench && nativeResW > 0)
         {
             int w = Mathf.RoundToInt(nativeResW * gfxRes), h = Mathf.RoundToInt(nativeResH * gfxRes);

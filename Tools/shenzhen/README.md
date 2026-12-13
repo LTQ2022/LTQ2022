@@ -10,3 +10,15 @@ Layout is hand-designed (Futian-inspired), not OSM data, so no ODbL attribution 
 Building placeholders are listed as `S` records / `ShenzhenBuilder.Slots` (id, type, centre, footprint,
 yaw, height, base y) with one `Slot_####_<type>` GameObject each (BoxCollider) for later prefab swaps.
 Reserved for batch 2: fenced race-circuit lot, x -1043..-457, z -993..-657 (about 586 x 336 m).
+
+# Batch 2: realistic look
+
+* Assets: `fetch_assets.sh` re-downloads the CC0/OFL raws; `prep_textures.py`, `prep_props.py`,
+  `bake_trees.py` build `Assets/Resources/Shenzhen/Tex/*` and `Assets/Resources/Shenzhen/sz_props.bytes`.
+  Sources, licences and import settings: `ASSETS.md`.
+* `szraster.py` -- small numba rasterizer used to bake the tree billboards and to render textured
+  previews of the C#-built meshes (offline only, not shipped).
+* Runtime: `ShenzhenBuilder.cs` (PBR materials `Custom/SZSurface` / `Custom/SZFoliage`, facade UVs per
+  real floor height, Grab3D street furniture, cross-billboard trees, bus shelters) and `ShenzhenLook.cs`
+  (sky-only reflection probe, 1600 m far clip + fog, shadow caps; restored on map switch).
+  Missing textures/shaders fall back to the batch-1 flat look. Building slots are unchanged.
