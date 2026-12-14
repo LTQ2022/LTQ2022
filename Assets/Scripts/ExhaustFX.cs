@@ -33,7 +33,7 @@ public class VehicleExhaust
 {
     public const float ActiveRadius = 50f;
     const int SmokeBudgetPerCar = 120;
-    const int FlameBudgetPerCar = 24;
+    const int FlameBudgetPerCar = 48;
 
     public Vehicle v;
     public EngineSim eng;
@@ -212,7 +212,7 @@ public class VehicleExhaust
         var inh = ps.inheritVelocity; inh.enabled = true; inh.mode = ParticleSystemInheritVelocityMode.Initial; inh.curveMultiplier = 0.12f;
         var lim = ps.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.3f; lim.dampen = 0.08f;   // air drag
         var sol = ps.sizeOverLifetime; sol.enabled = true;
-        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.14f), new Keyframe(0.25f, 0.5f), new Keyframe(1f, 1f)));
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.10f), new Keyframe(0.3f, 0.45f), new Keyframe(1f, 1.6f)));
         var col = ps.colorOverLifetime; col.enabled = true;
         var g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
@@ -230,7 +230,7 @@ public class VehicleExhaust
         r.sharedMaterial = s_smokeMat;
         r.renderMode = ParticleSystemRenderMode.Billboard;
         r.sortMode = ParticleSystemSortMode.OldestInFront;
-        r.maxParticleSize = 0.22f;
+        r.maxParticleSize = 0.5f;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         return ps;
@@ -247,7 +247,7 @@ public class VehicleExhaust
         m.maxParticles = maxP;
         m.simulationSpace = ParticleSystemSimulationSpace.Local;   // tongue stays on the pipe
         m.scalingMode = ParticleSystemScalingMode.Hierarchy;
-        m.startLifetime = 0.08f; m.startSpeed = 8f; m.startSize = 0.12f;
+        m.startLifetime = 0.14f; m.startSpeed = 8f; m.startSize = 0.28f;
         m.startColor = Color.white;
         var em = ps.emission; em.enabled = false;                    // Emit() only
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 4f; sh.radius = 0.02f;
@@ -262,9 +262,9 @@ public class VehicleExhaust
         var r = go.GetComponent<ParticleSystemRenderer>();
         r.sharedMaterial = s_flameMat;
         r.renderMode = ParticleSystemRenderMode.Stretch;
-        r.lengthScale = 1.6f; r.velocityScale = 0.035f;
+        r.lengthScale = 2.2f; r.velocityScale = 0.06f;
         r.sortMode = ParticleSystemSortMode.None;
-        r.maxParticleSize = 0.3f;
+        r.maxParticleSize = 1.2f;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         return ps;
@@ -301,12 +301,12 @@ public class VehicleExhaust
         // ---- vapour: idle wisps -> dense, long plume under load ----
         float n = Mathf.Max(1, smoke.Count);
         float perTipNorm = 1f / Mathf.Sqrt(n);
-        float rate = (5f + 30f * ld * (0.4f + 0.6f * rpm01)) * perTipNorm * 1.6f;
+        float rate = (8f + 40f * ld * (0.4f + 0.6f * rpm01)) * perTipNorm * 1.6f;
         float v01 = Mathf.Clamp01(vAbs / 30f);
         float life = Mathf.Lerp(1.9f, 0.75f, v01) * Mathf.Lerp(1f, 1.25f, ld);    // airflow tears it up sooner
-        float alpha = Mathf.Lerp(0.10f, 0.30f, ld * (0.5f + 0.5f * rpm01)) * Mathf.Lerp(1f, 0.7f, v01);
+        float alpha = Mathf.Lerp(0.05f, 0.16f, ld * (0.5f + 0.5f * rpm01)) * Mathf.Lerp(1f, 0.7f, v01);
         float grey = Mathf.Lerp(0.93f, 0.68f, ld * rpm01);                           // white cold vapour at idle, greyer under load
-        float size = Mathf.Lerp(0.45f, 1.05f, ld) * Mathf.Lerp(1f, 1.3f, v01);
+        float size = Mathf.Lerp(0.30f, 0.70f, ld) * Mathf.Lerp(1f, 1.2f, v01);
         float exitV = Mathf.Lerp(1.0f, 5.5f, ld * rpm01 + 0.25f * rpm01);
         for (int i = 0; i < smoke.Count; i++)
         {
@@ -352,14 +352,14 @@ public class VehicleExhaust
         {
             var ps = flame[i]; if (ps == null) continue;
             float ti = inten * Random.Range(0.75f, 1.05f);
-            int cnt = 2 + Mathf.RoundToInt(3f * ti);
+            int cnt = 4 + Mathf.RoundToInt(5f * ti);
             for (int c = 0; c < cnt; c++)
             {
                 var ep = new ParticleSystem.EmitParams();
                 float f = (c + 1f) / cnt;
                 ep.velocity = new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(-0.1f, 0.15f), 1f) * (spd * Mathf.Lerp(0.55f, 1.05f, f));
-                ep.startLifetime = dur * Random.Range(0.8f, 1.15f);
-                ep.startSize = Mathf.Lerp(0.07f, 0.16f, ti) * Mathf.Lerp(1.2f, 0.7f, f);
+                ep.startLifetime = Mathf.Max(0.12f, dur * 1.6f) * Random.Range(0.8f, 1.2f);
+                ep.startSize = Mathf.Lerp(0.20f, 0.42f, ti) * Mathf.Lerp(1.2f, 0.7f, f);
                 ep.startColor = Color.white;
                 ep.applyShapeToPosition = true;
                 ps.Emit(ep, 1);
@@ -368,7 +368,7 @@ public class VehicleExhaust
             if (i < smoke.Count && smoke[i] != null)
             {
                 var sp = new ParticleSystem.EmitParams();
-                sp.startColor = new Color(0.42f, 0.41f, 0.40f, 0.22f * inten);
+                sp.startColor = new Color(0.30f, 0.29f, 0.28f, 0.30f * inten);
                 sp.startSize = 0.35f + 0.4f * inten;
                 sp.startLifetime = 0.9f;
                 sp.applyShapeToPosition = true;

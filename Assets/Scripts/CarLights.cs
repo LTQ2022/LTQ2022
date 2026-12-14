@@ -282,7 +282,8 @@ public class CarLights
         // off/DRL/low/high logic (defect round; the moto low beam used
         // to stay dark). No tail PointLight for the moto.
         cl.BuildPhysicalLights();
-        cl.BuildIndicatorChips();
+        // 2026-12-14 用户反馈: 车本身的灯已能闪，外置小方块多余 -- 不再生成
+        // cl.BuildIndicatorChips();
         Debug.Log($"CARLIGHTS {v.id} chips={cl.chips.Count} active={cl.active} headMats={cl.headMats.Count} tailMats={cl.tailMats.Count} spots={cl.spots.Count} tailPoint={(cl.tailPoint != null)} plainSegs={cl.plainSegs.Count} sweepGroups={cl.sweep.Count}");
         return cl;
     }
