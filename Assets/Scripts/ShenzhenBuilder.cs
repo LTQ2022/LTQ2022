@@ -1598,23 +1598,39 @@ public static partial class ShenzhenBuilder
                 }
             case 1: // W-beam: posts every 4 m + double-wave beam band 0.45..0.76
                 {
+                    // 2026-12-14: knockable sections of ~2.7 m (one
+                    // Breakables instance each). Real mass: 3 mm W-beam
+                    // ~12 kg/m + ~20 kg per C-post the section carries
+                    // -> 32-55 kg. Below ~18 km/h approach a section is
+                    // a rigid wall (ImpactFeedback PropKind.GuardRail).
                     int posts = Mathf.Max(1, Mathf.FloorToInt(len / 4f));
-                    for (int i = 0; i <= posts; i++)
+                    int nSeg = Mathf.Max(1, Mathf.RoundToInt(len / 2.7f));
+                    float sl = len / nSeg;
+                    float yawX = YawXAlong(fwd);
+                    for (int i = 0; i < nSeg; i++)
                     {
-                        var q = Vector3.Lerp(a, b, (float)i / posts);
-                        Box(Bucket.Metal, NoCol, q + right * 0.18f + Vector3.up * 0.37f, right, fwd, 0.075f, 0.37f, 0.075f, ColSteel);
-                    }
-                    int segs = Mathf.Max(1, Mathf.CeilToInt(len / 40f));
-                    for (int i = 0; i < segs; i++)
-                    {
-                        var q0 = Vector3.Lerp(a, b, (float)i / segs); var q1 = Vector3.Lerp(a, b, (float)(i + 1) / segs);
+                        var q0 = Vector3.Lerp(a, b, (float)i / nSeg); var q1 = Vector3.Lerp(a, b, (float)(i + 1) / nSeg);
+                        var mid = (q0 + q1) * 0.5f;
+                        var inst = BeginBrkCapture(ImpactFeedback.PropKind.GuardRail, mid, yawX, 0.76f);
+                        int carried = 0;
+                        for (int k = 0; k <= posts; k++)
+                        {
+                            float u = len * k / posts;
+                            if (Mathf.Min(nSeg - 1, Mathf.FloorToInt(u / sl + 1e-4f)) != i) continue;   // post's owner section
+                            var q = Vector3.Lerp(a, b, u / len);
+                            Box(Bucket.Metal, NoCol, q + right * 0.18f + Vector3.up * 0.37f, right, fwd, 0.075f, 0.37f, 0.075f, ColSteel);
+                            carried++;
+                        }
                         Vector3 l0 = q0 + Vector3.up * 0.45f, l1 = q1 + Vector3.up * 0.45f;
                         Vector3 m0 = q0 - right * 0.05f + Vector3.up * 0.605f, m1 = q1 - right * 0.05f + Vector3.up * 0.605f;
                         Vector3 h0 = q0 + Vector3.up * 0.76f, h1 = q1 + Vector3.up * 0.76f;
                         Quad(Bucket.Metal, l0, l1, m1, m0, -right, ColSteel);
                         Quad(Bucket.Metal, m0, m1, h1, h0, -right, ColSteel);
                         Quad(Bucket.Metal, l0, l1, h1, h0, right, ColSteel);
-                        ColBox(Bucket.ColProp, (q0 + q1) * 0.5f + Vector3.up * 0.55f, right, fwd, 0.12f, 0.55f, (q1 - q0).magnitude * 0.5f);
+                        inst.length = sl;
+                        inst.mass = 12f * sl + 20f * carried;
+                        // same envelope as the old ColProp box (0.24 x 1.1 x len)
+                        EndBrkCapture("col_guardrail", mid + Vector3.up * 0.55f, yawX, new Vector3(sl, 1.1f, 0.24f));
                     }
                     break;
                 }
@@ -1633,22 +1649,31 @@ public static partial class ShenzhenBuilder
                 }
             default: // 3 = 1.1 m median pedestrian fence, 4 = 1.8 m lot fence: posts + rails
                 {
+                    // 2026-12-14: one knockable section per post span
+                    // (2.5 m median railing / 3.0 m lot fence panel). Real
+                    // mass: median railing ~9 kg/m (3 rails + balusters)
+                    // + ~4 kg post -> ~26 kg; mesh panel ~11 kg/m + ~6 kg
+                    // post -> ~39 kg. Clips let go at ~15 km/h approach
+                    // (PropKind.Fence); slower it holds like a wall.
                     float H = type == 3 ? 1.1f : 1.8f;
                     float step = type == 3 ? 2.5f : 3.0f;
                     int posts = Mathf.Max(1, Mathf.FloorToInt(len / step));
                     var col = type == 3 ? C(0.85f, 0.86f, 0.86f) : C(0.20f, 0.36f, 0.26f);
-                    for (int i = 0; i <= posts; i++)
-                        Box(Bucket.Metal, NoCol, Vector3.Lerp(a, b, (float)i / posts) + Vector3.up * (H * 0.5f), right, fwd, 0.04f, H * 0.5f, 0.04f, col);
-                    int segs = Mathf.Max(1, Mathf.CeilToInt(len / 40f));
-                    for (int i = 0; i < segs; i++)
+                    float yawX = YawXAlong(fwd);
+                    float sl = len / posts;
+                    for (int i = 0; i < posts; i++)
                     {
-                        var q0 = Vector3.Lerp(a, b, (float)i / segs); var q1 = Vector3.Lerp(a, b, (float)(i + 1) / segs);
+                        var q0 = Vector3.Lerp(a, b, (float)i / posts); var q1 = Vector3.Lerp(a, b, (float)(i + 1) / posts);
+                        var mid = (q0 + q1) * 0.5f;
+                        var inst = BeginBrkCapture(ImpactFeedback.PropKind.Fence, mid, yawX, H);
+                        int carried = 1;
+                        Box(Bucket.Metal, NoCol, q0 + Vector3.up * (H * 0.5f), right, fwd, 0.04f, H * 0.5f, 0.04f, col);
+                        if (i == posts - 1) { Box(Bucket.Metal, NoCol, q1 + Vector3.up * (H * 0.5f), right, fwd, 0.04f, H * 0.5f, 0.04f, col); carried++; }
                         foreach (float hh in new[] { 0.15f, H * 0.55f, H - 0.04f })
                             RailBar(q0 + Vector3.up * hh, q1 + Vector3.up * hh, 0.025f, Bucket.Metal, col);
                         if (type == 3)
                         {
                             // see-through median railing: flat balusters every 0.6 m (two faces each)
-                            float sl = (q1 - q0).magnitude;
                             int nb = Mathf.Max(1, Mathf.FloorToInt(sl / 0.6f));
                             for (int k = 0; k < nb; k++)
                             {
@@ -1658,14 +1683,18 @@ public static partial class ShenzhenBuilder
                                 Quad(Bucket.Metal, b0, b1, b2, b3, right, col);
                                 Quad(Bucket.Metal, b0, b1, b2, b3, -right, col);
                             }
+                            inst.mass = 9f * sl + 4f * carried;
                         }
                         else
                         {
                             // 1.8 m lot fence: dark green mesh screen
                             Quad(Bucket.Metal, q0 + Vector3.up * 0.15f, q1 + Vector3.up * 0.15f, q1 + Vector3.up * (H - 0.04f), q0 + Vector3.up * (H - 0.04f), right, col);
                             Quad(Bucket.Metal, q0 + Vector3.up * 0.15f, q1 + Vector3.up * 0.15f, q1 + Vector3.up * (H - 0.04f), q0 + Vector3.up * (H - 0.04f), -right, col);
+                            inst.mass = 11f * sl + 6f * carried;
                         }
-                        ColBox(Bucket.ColProp, (q0 + q1) * 0.5f + Vector3.up * (H * 0.5f), right, fwd, 0.05f, H * 0.5f, (q1 - q0).magnitude * 0.5f);
+                        inst.length = sl;
+                        // same envelope as the old ColProp box (0.10 x H x span)
+                        EndBrkCapture("col_fence", mid + Vector3.up * (H * 0.5f), yawX, new Vector3(sl, H, 0.10f));
                     }
                     break;
                 }
@@ -2029,13 +2058,32 @@ public static partial class ShenzhenBuilder
 
     static void BeginLampCapture(Vector3 b, float yaw, float poleTop)
     {
-        s_cap = new Dictionary<int, Acc>();
-        s_capGroup = 0;
-        s_capInst = Breakables.Begin(ImpactFeedback.PropKind.Lamp, b, yaw, poleTop);
+        BeginBrkCapture(ImpactFeedback.PropKind.Lamp, b, yaw, poleTop);
         s_capInst.headAnchor = new Vector3(0f, poleTop, 0f);
     }
 
     static void EndLampCapture(Vector3 b, Vector3 side, Vector3 dir)
+    {
+        // same envelope as the old ColProp box: 0.3 x 3.0 x 0.3 m
+        EndBrkCapture("col_lamp", b + Vector3.up * 1.5f, s_capInst.yawDeg, new Vector3(0.3f, 3.0f, 0.3f));
+    }
+
+    // Generic knockable capture (2026-12-14: guardrail / fence sections
+    // and signal masts join the lamps). Geometry emitted between Begin
+    // and End goes to the instance (batched per 200 m cell by
+    // Breakables.FinishBuild, same buckets/materials, so the triangle
+    // count and draw calls stay what the static chunk had); the
+    // collider is a per-instance BoxCollider on the Prop layer instead
+    // of ColProp triangles, so it can be switched off when knocked.
+    static Breakables.Instance BeginBrkCapture(ImpactFeedback.PropKind kind, Vector3 pivot, float yawDeg, float height)
+    {
+        s_cap = new Dictionary<int, Acc>();
+        s_capGroup = 0;
+        s_capInst = Breakables.Begin(kind, pivot, yawDeg, height);
+        return s_capInst;
+    }
+
+    static Breakables.Instance EndBrkCapture(string colName, Vector3 colCentre, float colYawDeg, Vector3 colSize)
     {
         foreach (var kv in s_cap)
         {
@@ -2052,19 +2100,23 @@ public static partial class ShenzhenBuilder
             g.transform.SetParent(s_res.root.transform, false);
             s_brkColRoot = g.transform;
         }
-        // same envelope as the old ColProp box: 0.3 x 3.0 x 0.3 m
-        var go = new GameObject("col_lamp");
+        var go = new GameObject(colName);
         go.layer = LayerProp;
         if (s_brkColRoot != null) go.transform.SetParent(s_brkColRoot, false);
-        go.transform.localPosition = b + Vector3.up * 1.5f;
-        go.transform.localRotation = Quaternion.Euler(0f, s_capInst.yawDeg, 0f);
+        go.transform.localPosition = colCentre;
+        go.transform.localRotation = Quaternion.Euler(0f, colYawDeg, 0f);
         var bc = go.AddComponent<BoxCollider>();
         bc.center = Vector3.zero;
-        bc.size = new Vector3(0.3f, 3.0f, 0.3f);
+        bc.size = colSize;
         Breakables.AddCollider(s_capInst, bc);
         if (s_res != null) s_res.colliders++;
+        var inst = s_capInst;
         s_capInst = null;
+        return inst;
     }
+
+    // Prop-frame yaw whose local +X runs along fwd (Euler(0,yaw) * X = fwd).
+    static float YawXAlong(Vector3 fwd) { return Mathf.Atan2(-fwd.z, fwd.x) * Mathf.Rad2Deg; }
 
     static Breakables.Part BrkPart(Bucket b, int group, Vector3[] v, Vector3[] n, Vector2[] uv, Color32[] cols, Color32 col,
                                    int[] t, Vector3 pos, float yaw, float scale)
@@ -2082,6 +2134,14 @@ public static partial class ShenzhenBuilder
         };
     }
 
+    // 2026-12-14: signal masts are knockable (PropKind.TrafficLight).
+    // Mast + cantilever arm + heads + the pole-mounted pedestrian signal
+    // and street sign are one Breakables instance; a 6 cm base flange
+    // stays as the stub. Real mass from the actual size: 0.24 m mast
+    // ~28 kg/m x 6.44 m, arm ~14 kg/m x arm, two vehicle heads 18 kg,
+    // ped head 8 kg, sign 6 kg -> 300-345 kg for the 4.2-7.0 m arms.
+    // Anchor bolts fail at ~40 km/h; below that it is a rigid post. The
+    // heads go dark after the fall (Breakables lamp flicker -> off).
     static void Signal(string[] p)
     {
         var b = new Vector3(F(p[1]), F(p[2]), F(p[3]));
@@ -2089,8 +2149,10 @@ public static partial class ShenzhenBuilder
         var dir = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
         var side = new Vector3(dir.z, 0f, -dir.x);
         var pole = s_flat ? C(0.32f, 0.33f, 0.34f) : C(0.42f, 0.43f, 0.45f);
-        Box(Bucket.Metal, NoCol, b + Vector3.up * 3.25f, side, dir, 0.12f, 3.25f, 0.12f, pole);
-        ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.14f, 1.5f, 0.14f);
+        const float flange = 0.06f;
+        Box(Bucket.Metal, NoCol, b + Vector3.up * (flange * 0.5f), side, dir, 0.2f, flange * 0.5f, 0.2f, pole);
+        var inst = BeginBrkCapture(ImpactFeedback.PropKind.TrafficLight, b, yaw, 6.5f);
+        Box(Bucket.Metal, NoCol, b + Vector3.up * (3.25f + flange * 0.5f), side, dir, 0.12f, 3.25f - flange * 0.5f, 0.12f, pole);
         var top = b + Vector3.up * 6.2f;
         RailBar(top, top + dir * arm, 0.08f, Bucket.Metal, pole);
         bool model = HasProp("sig_head");
@@ -2109,6 +2171,16 @@ public static partial class ShenzhenBuilder
         // pedestrian signal + street name sign on the pole
         Box(Bucket.Metal, NoCol, b + Vector3.up * 2.6f + side * 0.2f, side, dir, 0.15f, 0.3f, 0.1f, C(0.08f, 0.08f, 0.09f));
         Box(Bucket.Detail, NoCol, b + Vector3.up * 4.6f + dir * 0.6f, dir, side, 0.6f, 0.18f, 0.02f, C(0.10f, 0.25f, 0.60f));
+        // mass + CoM in the prop frame (local +Z = arm direction)
+        float mMast = 28f * 6.44f, mArm = 14f * arm, mHeads = 18f * 2f, mPed = 8f, mSign = 6f;
+        float mTot = mMast + mArm + mHeads + mPed + mSign;
+        float comY = (mMast * 3.28f + mArm * 6.2f + mHeads * 5.45f + mPed * 2.6f + mSign * 4.6f) / mTot;
+        float comZ = (mArm * arm * 0.5f + 18f * arm * 0.55f + 18f * arm * 0.95f + mSign * 0.6f) / mTot;
+        inst.mass = mTot;
+        inst.hasCom = true; inst.comLocal = new Vector3(0f, comY, comZ);
+        inst.armEnd = new Vector3(0f, 6.2f, arm);
+        // collider: the old ColProp envelope (0.28 x 3.0 x 0.28)
+        EndBrkCapture("col_signal", b + Vector3.up * 1.5f, yaw, new Vector3(0.28f, 3.0f, 0.28f));
     }
 
     static void Gantry(string[] p)

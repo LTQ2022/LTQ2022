@@ -277,6 +277,7 @@ public partial class NewCityBuilder : MonoBehaviour
         int brkGroup;
         readonly List<KeyValuePair<Breakables.Instance, Dictionary<string, MB>>> brkDone
             = new List<KeyValuePair<Breakables.Instance, Dictionary<string, MB>>>();
+        public Breakables.Instance CurrentBreakable { get { return brk; } }
         public void BeginBreakable(ImpactFeedback.PropKind kind, Vector3 pivot, float yawDeg, float height)
         {
             brk = Breakables.Begin(kind, pivot, yawDeg, height);
@@ -307,7 +308,7 @@ public partial class NewCityBuilder : MonoBehaviour
                         v = m.Value.v.ToArray(), n = m.Value.n.ToArray(), uv = m.Value.uv.ToArray(),
                         t = m.Value.t.ToArray(),
                         group = int.Parse(bits[1]),
-                        emissive = matName == "lampHead",
+                        emissive = matName == "lampHead" || matName == "tlRed" || matName == "tlGreen",   // lit lenses go dark when knocked
                         shadows = !NoCast.Contains(matName),
                     });
                 }
@@ -1551,24 +1552,47 @@ public partial class NewCityBuilder : MonoBehaviour
         ctx.AoAround(cx, cz, w, d, 0.6f);
     }
 
+    // 2026-12-14: one knockable section per post span (~3 m). Real mass:
+    // two 70x50 rails ~3.5 kg/m each + a 90 mm post ~4.5 kg -> ~26 kg per
+    // 3 m panel. Clips let go at ~15 km/h approach (PropKind.Fence);
+    // slower it holds like a wall. Same posts/rails/collider envelope as
+    // before, cut per span.
     static void Fence(Ctx ctx, float x0, float z0, float x1, float z1)
     {
         float len = Mathf.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
         if (len < 0.5f) return;
         bool alongX = Mathf.Abs(x1 - x0) > Mathf.Abs(z1 - z0);
         int posts = Mathf.Max(2, Mathf.RoundToInt(len / 3f) + 1);
-        for (int i = 0; i < posts; i++)
+        int spans = posts - 1;
+        float sl = len / spans;
+        // prop frame: local +X along the fence (Euler(0,-90) * X = +Z)
+        float yawX = alongX ? (x1 >= x0 ? 0f : 180f) : (z1 >= z0 ? -90f : 90f);
+        for (int i = 0; i < spans; i++)
         {
-            float t = i / (float)(posts - 1);
-            ctx.Box("fence_post", "prop", new Vector3(Mathf.Lerp(x0, x1, t), 0.55f, Mathf.Lerp(z0, z1, t)),
+            float t0 = i / (float)spans, t1 = (i + 1) / (float)spans;
+            float ax = Mathf.Lerp(x0, x1, t0), az = Mathf.Lerp(z0, z1, t0);
+            float bx = Mathf.Lerp(x0, x1, t1), bz = Mathf.Lerp(z0, z1, t1);
+            var mid = new Vector3((ax + bx) / 2, 0f, (az + bz) / 2);
+            ctx.BeginBreakable(ImpactFeedback.PropKind.Fence, mid, yawX, 1.1f);
+            int carried = 1;
+            ctx.Box("fence_post", "prop", new Vector3(ax, 0.55f, az),
                     new Vector3(0.09f, 1.1f, 0.09f), "darkMetal", "darkMetal", 0.2f, 0.2f, collider: false);
+            if (i == spans - 1)
+            {
+                ctx.Box("fence_post", "prop", new Vector3(bx, 0.55f, bz),
+                        new Vector3(0.09f, 1.1f, 0.09f), "darkMetal", "darkMetal", 0.2f, 0.2f, collider: false);
+                carried++;
+            }
+            foreach (float ry in new[] { 0.45f, 0.95f })
+                ctx.Box("fence_rail", "prop", new Vector3(mid.x, ry, mid.z),
+                        alongX ? new Vector3(sl, 0.07f, 0.05f) : new Vector3(0.05f, 0.07f, sl),
+                        "pole", "pole", 0.2f, 0.2f, collider: false);
+            ctx.AddBoxCollider("fence", "prop", new Vector3(mid.x, 0.55f, mid.z),
+                alongX ? new Vector3(sl, 1.1f, 0.12f) : new Vector3(0.12f, 1.1f, sl));
+            var inst = ctx.CurrentBreakable;
+            if (inst != null) { inst.length = sl; inst.mass = 7f * sl + 4.5f * carried; }
+            ctx.EndBreakable();
         }
-        foreach (float ry in new[] { 0.45f, 0.95f })
-            ctx.Box("fence_rail", "prop", new Vector3((x0 + x1) / 2, ry, (z0 + z1) / 2),
-                    alongX ? new Vector3(len, 0.07f, 0.05f) : new Vector3(0.05f, 0.07f, len),
-                    "pole", "pole", 0.2f, 0.2f, collider: false);
-        ctx.AddBoxCollider("fence", "prop", new Vector3((x0 + x1) / 2, 0.55f, (z0 + z1) / 2),
-            alongX ? new Vector3(len, 1.1f, 0.12f) : new Vector3(0.12f, 1.1f, len));
     }
 
     static void Bench(Ctx ctx, float cx, float cz, float yawDeg)
@@ -1634,13 +1658,22 @@ public partial class NewCityBuilder : MonoBehaviour
     // Traffic light: pole (capsule collider) + arm over the corner +
     // 3-lamp head facing outward toward approaching traffic.
     // faceYawDeg uses WallQuad convention (0 faces -z, 90 +x...).
+    // 2026-12-14: knockable (PropKind.TrafficLight). Mast + flange/door
+    // section + arm + head are one Breakables instance; a 5 cm base plate
+    // stays as the stub. Real mass from the size: 0.18 m heavy-wall mast
+    // ~33 kg/m x 4.7 m, flange/door section 40 kg, 2.6 m arm ~10 kg/m,
+    // 3-lamp head 30 kg -> ~251 kg. Shears at ~40 km/h; the lit lens
+    // goes dark after the fall.
     static void TrafficLight(Ctx ctx, float x, float z, float faceYawDeg, bool greenLit)
     {
-        ctx.Cylinder("traffic_pole", "lamp", new Vector3(x, 2.6f, z), 0.09f, 5.2f, "pole", 5, rTop: 0.07f);
-        ctx.Cylinder("traffic_base", "lamp", new Vector3(x, 0.25f, z), 0.20f, 0.5f, "darkMetal", 5);
+        ctx.Cylinder("traffic_plate", "lamp", new Vector3(x, 0.025f, z), 0.26f, 0.05f, "darkMetal", 5, collider: false);
         ctx.AoDisc(x, z, 0.55f);
         float fr = faceYawDeg * Mathf.Deg2Rad;
         var f = new Vector3(Mathf.Sin(fr), 0, -Mathf.Cos(fr)); // facing dir
+        // prop frame: local +Z along the arm (-f): Euler(0, -faceYaw) * Z = (-sin fr, 0, cos fr)
+        ctx.BeginBreakable(ImpactFeedback.PropKind.TrafficLight, new Vector3(x, 0f, z), -faceYawDeg, 5.2f);
+        ctx.Cylinder("traffic_pole", "lamp", new Vector3(x, 2.6f, z), 0.09f, 5.2f, "pole", 5, rTop: 0.07f);
+        ctx.Cylinder("traffic_base", "lamp", new Vector3(x, 0.25f, z), 0.20f, 0.5f, "darkMetal", 5);
         var headC = new Vector3(x, 4.55f, z) - f * 2.6f;      // arm reaches back over road
         ctx.Tube(new Vector3(x, 5.15f, z), new Vector3(headC.x, 5.15f, headC.z), 0.055f, 0.055f, "pole", 4);
         ctx.Tube(new Vector3(headC.x, 5.15f, headC.z), new Vector3(headC.x, 5.02f, headC.z), 0.04f, 0.04f, "pole", 5);
@@ -1665,6 +1698,18 @@ public partial class NewCityBuilder : MonoBehaviour
                        new Vector2(0.5f + Mathf.Cos(a0) * 0.5f, 0.5f + Mathf.Sin(a0) * 0.5f));
             }
         }
+        var inst = ctx.CurrentBreakable;
+        if (inst != null)
+        {
+            float mMast = 33f * 4.7f, mBase = 40f, mArm = 10f * 2.6f, mHead = 30f;
+            float mTot = mMast + mBase + mArm + mHead;
+            inst.mass = mTot;
+            inst.hasCom = true;
+            inst.comLocal = new Vector3(0f, (mMast * 2.85f + mBase * 0.25f + mArm * 5.15f + mHead * 4.55f) / mTot,
+                                        (mArm * 1.3f + mHead * 2.6f) / mTot);
+            inst.armEnd = new Vector3(0f, 5.15f, 2.6f);
+        }
+        ctx.EndBreakable();
         ctx.AddOverhead("traffic_head", headC, new Vector3(0.6f, 1.1f, 0.6f));
     }
 

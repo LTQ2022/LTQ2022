@@ -86,42 +86,59 @@ public partial class NewCityBuilder
     // a readable structure at distance. The material-side cure (cutoff
     // ~0.13, lighter tint, same _ALPHATEST_ON variant) is flagged to
     // the coordinator in the stage-4 east report.
+    // 2026-12-14: knockable sections. Posts stay every 8 m (look above);
+    // the chain-link screen + rails are cut into 2.67 m sections (three
+    // per post bay), one Breakables instance each. Real mass: 2.1 m of
+    // 3.8 mm chain-link ~3.5 kg/m^2 + three rails ~2.5 kg/m -> ~15 kg/m
+    // -> ~40 kg per section, +15 kg for the 2.5 m post a section carries.
+    // Clips/ties let go at ~15 km/h approach (PropKind.Fence); slower it
+    // holds like a wall. Collider: the old envelope, cut per section.
     static void S2FenceRun(Ctx ctx, string name, float x0, float z0, float x1, float z1)
     {
         float dx = x1 - x0, dz = z1 - z0;
         float len = Mathf.Sqrt(dx * dx + dz * dz);
         bool alongX = Mathf.Abs(dx) >= Mathf.Abs(dz);
         int posts = Mathf.Max(1, Mathf.CeilToInt(len / 8f));
-        for (int i = 0; i <= posts; i++)
+        int nSeg = posts * 3;
+        float sl = len / nSeg;
+        float yawX = alongX ? (dx >= 0f ? 0f : 180f) : (dz >= 0f ? -90f : 90f);
+        for (int i = 0; i < nSeg; i++)
         {
-            float t = (float)i / posts;
-            ctx.Cylinder(name + "_post", "fence", new Vector3(x0 + dx * t, 1.25f, z0 + dz * t),
-                         0.075f, 2.5f, "pole", 6, collider: false);
-        }
-        var mb = ctx.B("fenceMesh");
-        var a = new Vector3(x0, 0.25f, z0); var b = new Vector3(x1, 0.25f, z1);
-        var c = new Vector3(x1, 2.35f, z1); var d = new Vector3(x0, 2.35f, z0);
-        mb.Quad(a, b, c, d, new Vector2(0, 0), new Vector2(len * 0.4f, 0),
-                new Vector2(len * 0.4f, 0.84f), new Vector2(0, 0.84f));
-        mb.Quad(b, a, d, c, new Vector2(0, 0), new Vector2(len * 0.4f, 0),
-                new Vector2(len * 0.4f, 0.84f), new Vector2(0, 0.84f));
-        var mid = new Vector3((x0 + x1) / 2, 0, (z0 + z1) / 2);
-        var railS = alongX ? new Vector3(len, 0.1f, 0.1f) : new Vector3(0.1f, 0.1f, len);
-        ctx.Box(name + "_rail_top", "fence", mid + new Vector3(0, 2.38f, 0), railS,
-                "pole", "pole", 0.2f, 0.2f, collider: false);
-        var railM = alongX ? new Vector3(len, 0.06f, 0.06f) : new Vector3(0.06f, 0.06f, len);
-        ctx.Box(name + "_rail_mid", "fence", mid + new Vector3(0, 1.3f, 0), railM,
-                "pole", "pole", 0.2f, 0.2f, collider: false);
-        ctx.Box(name + "_rail_bot", "fence", mid + new Vector3(0, 0.22f, 0), railM,
-                "pole", "pole", 0.2f, 0.2f, collider: false);
-        int segs = Mathf.Max(1, Mathf.CeilToInt(len / 90f));
-        for (int i = 0; i < segs; i++)
-        {
-            float t0 = (float)i / segs, t1 = (float)(i + 1) / segs;
-            var sc = new Vector3(x0 + dx * (t0 + t1) / 2, 1.2f, z0 + dz * (t0 + t1) / 2);
-            float sl = len / segs;
+            float t0 = (float)i / nSeg, t1 = (float)(i + 1) / nSeg;
+            var a0 = new Vector3(x0 + dx * t0, 0f, z0 + dz * t0);
+            var a1 = new Vector3(x0 + dx * t1, 0f, z0 + dz * t1);
+            var mid = (a0 + a1) * 0.5f;
+            ctx.BeginBreakable(ImpactFeedback.PropKind.Fence, mid, yawX, 2.4f);
+            int carried = 0;
+            if (i % 3 == 0)
+            {
+                ctx.Cylinder(name + "_post", "fence", new Vector3(a0.x, 1.25f, a0.z), 0.075f, 2.5f, "pole", 6, collider: false);
+                carried++;
+            }
+            if (i == nSeg - 1)
+            {
+                ctx.Cylinder(name + "_post", "fence", new Vector3(a1.x, 1.25f, a1.z), 0.075f, 2.5f, "pole", 6, collider: false);
+                carried++;
+            }
+            var mb = ctx.B("fenceMesh");
+            var qa = new Vector3(a0.x, 0.25f, a0.z); var qb = new Vector3(a1.x, 0.25f, a1.z);
+            var qc = new Vector3(a1.x, 2.35f, a1.z); var qd = new Vector3(a0.x, 2.35f, a0.z);
+            float u0 = len * t0 * 0.4f, u1 = len * t1 * 0.4f;   // same texture phase as the old single quad
+            mb.Quad(qa, qb, qc, qd, new Vector2(u0, 0), new Vector2(u1, 0), new Vector2(u1, 0.84f), new Vector2(u0, 0.84f));
+            mb.Quad(qb, qa, qd, qc, new Vector2(u0, 0), new Vector2(u1, 0), new Vector2(u1, 0.84f), new Vector2(u0, 0.84f));
+            var railS = alongX ? new Vector3(sl, 0.1f, 0.1f) : new Vector3(0.1f, 0.1f, sl);
+            ctx.Box(name + "_rail_top", "fence", mid + new Vector3(0, 2.38f, 0), railS,
+                    "pole", "pole", 0.2f, 0.2f, collider: false);
+            var railM = alongX ? new Vector3(sl, 0.06f, 0.06f) : new Vector3(0.06f, 0.06f, sl);
+            ctx.Box(name + "_rail_mid", "fence", mid + new Vector3(0, 1.3f, 0), railM,
+                    "pole", null, 0.2f, 0.2f, collider: false);
+            ctx.Box(name + "_rail_bot", "fence", mid + new Vector3(0, 0.22f, 0), railM,
+                    "pole", null, 0.2f, 0.2f, collider: false);
             var ss = alongX ? new Vector3(sl, 2.4f, 0.3f) : new Vector3(0.3f, 2.4f, sl);
-            ctx.AddBoxCollider(name, "fence", sc, ss);
+            ctx.AddBoxCollider(name, "fence", mid + new Vector3(0, 1.2f, 0), ss);
+            var inst = ctx.CurrentBreakable;
+            if (inst != null) { inst.length = sl; inst.mass = 15f * sl + 15f * carried; }
+            ctx.EndBreakable();
         }
     }
 
@@ -137,23 +154,36 @@ public partial class NewCityBuilder
         ctx.AoAround(x, z, 1.2f, 1.2f, 0.8f);
     }
 
-    // Coastal guardrail: visible posts + two rails, collider per segment.
+    // Coastal guardrail: visible posts every 8 m + two rails (0.30 m
+    // upper beam, 0.24 m lower). 2026-12-14: knockable 2.67 m sections
+    // (three per post bay). Real mass: two 3 mm steel beams ~10 kg/m +
+    // ~20 kg per post carried -> ~27-47 kg. Bolts shear at ~18 km/h
+    // approach (PropKind.GuardRail); slower it is a rigid barrier.
     static void S2Guardrail(Ctx ctx, float x0, float x1, float z)
     {
-        for (float x = x0; x <= x1 + 0.01f; x += 8f)
-            ctx.Cylinder("s2_rail_post", "prop", new Vector3(x, 0.45f, z), 0.09f, 0.9f,
-                         "pole", 6, collider: false);
-        float len = x1 - x0, cx = (x0 + x1) / 2;
-        ctx.Box("s2_rail_top", "prop", new Vector3(cx, 0.82f, z), new Vector3(len, 0.3f, 0.08f),
-                "pole", "pole", 0.2f, 0.2f, collider: false);
-        ctx.Box("s2_rail_low", "prop", new Vector3(cx, 0.45f, z), new Vector3(len, 0.24f, 0.08f),
-                "pole", "pole", 0.2f, 0.2f, collider: false);
-        int segs = Mathf.Max(1, Mathf.CeilToInt(len / 80f));
-        for (int i = 0; i < segs; i++)
+        float len = x1 - x0;
+        int bays = Mathf.Max(1, Mathf.FloorToInt((len + 0.01f) / 8f));
+        int nSeg = bays * 3;
+        float sl = len / nSeg;
+        for (int i = 0; i < nSeg; i++)
         {
-            float scx = x0 + len * (i + 0.5f) / segs;
-            ctx.AddBoxCollider("s2_guardrail", "prop", new Vector3(scx, 0.45f, z),
-                               new Vector3(len / segs, 0.9f, 0.28f));
+            float sx0 = x0 + sl * i, sx1 = sx0 + sl, cx = (sx0 + sx1) * 0.5f;
+            ctx.BeginBreakable(ImpactFeedback.PropKind.GuardRail, new Vector3(cx, 0f, z), 0f, 0.97f);
+            int carried = 0;
+            // the old posts stood at x0 + 8k; keep them where they were
+            for (float px = x0 + Mathf.Ceil((sx0 - x0) / 8f - 1e-4f) * 8f; px < sx1 - 1e-3f || (i == nSeg - 1 && px <= x1 + 0.01f); px += 8f)
+            {
+                ctx.Cylinder("s2_rail_post", "prop", new Vector3(px, 0.45f, z), 0.09f, 0.9f, "pole", 6, collider: false);
+                carried++;
+            }
+            ctx.Box("s2_rail_top", "prop", new Vector3(cx, 0.82f, z), new Vector3(sl, 0.3f, 0.08f),
+                    "pole", "pole", 0.2f, 0.2f, collider: false);
+            ctx.Box("s2_rail_low", "prop", new Vector3(cx, 0.45f, z), new Vector3(sl, 0.24f, 0.08f),
+                    "pole", null, 0.2f, 0.2f, collider: false);
+            ctx.AddBoxCollider("s2_guardrail", "prop", new Vector3(cx, 0.45f, z), new Vector3(sl, 0.9f, 0.28f));
+            var inst = ctx.CurrentBreakable;
+            if (inst != null) { inst.length = sl; inst.mass = 10f * sl + 20f * carried; }
+            ctx.EndBreakable();
         }
     }
 

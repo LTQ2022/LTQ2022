@@ -3091,8 +3091,8 @@ public class GameMain : MonoBehaviour
         if (carLights.TryGetValue(veh, out var clh) && clh != null && clh.active
             && veh.id != "wraith") return;   // P4: moto amber boxes are driven in TickCarLights (Fleet.ApplyIndicators)
         hazT += dt;
-        bool litF = (hazT % 0.8f) < 0.45f;
-        bool litR = ((hazT + 0.12f) % 0.8f) < 0.45f;
+        bool litF = CarLights.IndicatorPhaseLit(hazT, false);   // 1.5 Hz shared flash phase
+        bool litR = CarLights.IndicatorPhaseLit(hazT, true);
         veh.ApplyHazards(litF, litR);
         hazOffPending = veh;
     }
@@ -3116,12 +3116,15 @@ public class GameMain : MonoBehaviour
             if (benchHazAll)
             {
                 cl.SetState(true, false, false, 0, true, benchHazT);
+                cl.TickIndicatorChips(0, true, benchHazT, false);
                 if (v.id == "moto_ev") v.ApplyIndicators(0, true, benchHazT);
                 continue;
             }
             if (benchLightSet && v == benchLightVeh)
             {
                 cl.SetState(bDrl, bLow, bBrake, bInd, bHaz, bT, bHigh);
+                cl.TickIndicatorChips(bInd, bHaz, bT, true);
+                if (v.id == "moto_ev") v.ApplyIndicators(bInd, bHaz, bT);
                 continue;
             }
             float brake01 = (v == veh && modeCar) ? Mathf.Clamp01(-it.throttle) : 0f;
@@ -3136,6 +3139,8 @@ public class GameMain : MonoBehaviour
             }
             else { low = false; high = false; haz = ls.haz; ind = 0; }
             cl.SetState(true, low, brake01, ind, haz, t, high);
+            // dedicated amber chips (+ point lights on the driven car only)
+            cl.TickIndicatorChips(ind, haz, t, v == veh && modeCar);
             if (v.id == "moto_ev") v.ApplyIndicators(ind, haz, t);
         }
     }
@@ -4997,6 +5002,7 @@ public class GameMain : MonoBehaviour
         // its own phys table incl. the boost column; cars keep the
         // route-2 calibration and have no boost (web carTick).
         // --- longitudinal ---
+        driveStepIdx++;
         float v = carSpeed;
         float entryV = v;   // P6: for measured longitudinal acceleration
         float steerIn = Mathf.Clamp(it.steer, -1f, 1f);
@@ -5221,7 +5227,7 @@ public class GameMain : MonoBehaviour
             float spinStep = carMotion.spin * dt;
             float yawStep = steerStep + spinStep;
             var transPre = moveDir0 * (v * dt) + carMotion.slide * dt;
-            float frac = CornerSweepFrac(fwd0, right0, yawStep, transPre);
+            float frac = ResolveCornerYaw(fwd0, right0, yawStep, transPre);
             cornerFrac = frac;
             carRoot.Rotate(0f, yawStep * frac * Mathf.Rad2Deg, 0f);
             if (frac < 0.999f)
@@ -5282,8 +5288,12 @@ public class GameMain : MonoBehaviour
             lastBlockCollider = null;
             bool blocked = CarBlockedDist(dir, fwd, right, len, out float allowDist, out hitNormal, out hitPoint);
             if (blocked) allow = Mathf.Min(len, allowDist);
-            // Corner contact also caps translation (sweep assumed both scale).
-            if (sweep == 0 && cornerFrac < 0.999f) allow = Mathf.Min(allow, len * cornerFrac);
+            // Wall-escape fix (2026-12-14): a corner contact no longer caps
+            // translation. ResolveCornerYaw checks the (scaled) yaw on its
+            // own, so the rotated pose is clear and this box sweep owns
+            // the translation (it slides along the wall). The old cap
+            // (len * cornerFrac) froze the car dead whenever a corner
+            // touched the wall it was sliding along -- see ResolveCornerYaw.
             if (sweep == 0) lastAllowDist = allow;
             carRoot.position += dir * allow;
             if (allow >= len - 1e-4f || !blocked || allow >= allowDist + 1e-4f) break;
@@ -5307,6 +5317,7 @@ public class GameMain : MonoBehaviour
             {
                 float into = Vector3.Dot(rem, nrm);
                 if (into < 0f) rem -= nrm * into;   // slide along the surface
+                lastWallN = nrm; lastWallStep = driveStepIdx;   // wall-escape: contact normal for ResolveCornerYaw
             }
             remaining = rem;
         }
@@ -6203,7 +6214,93 @@ public class GameMain : MonoBehaviour
     // Corner-arc sweep for in-place turning: 8 body points (4 corners,
     // 2 side midpoints, 2 mirrors) sphere-cast along their rotation
     // arc; returns the fraction of the yaw step that stays clear.
-    float CornerSweepFrac(Vector3 fwd, Vector3 right, float yawStep, Vector3 trans)
+    struct CornerHit { public Vector3 n; public float f; public Vector3 delta; }
+    readonly List<CornerHit> cornerHits = new List<CornerHit>();
+    public float lastCornerPush;      // m, last wall push-out applied by ResolveCornerYaw (bench probe)
+    public int cornerPushCount, cornerLimitCount;
+    int driveStepIdx, lastWallStep = -1000;   // DriveCar substep counter / last static box-sweep contact
+    Vector3 lastWallN;
+
+    // Wall-escape fix (真机反馈 2026-12-14: sliding along a wall with
+    // left/right held, the car stuck to the wall and did not move at
+    // all until it slowed down).
+    // Root cause (three stacked effects in the old path):
+    //  1. the corner arcs included this substep's FULL translation;
+    //     sliding along a wall the travel vector still points slightly
+    //     into it (carSlip makes the travel heading lag the nose toward
+    //     the wall, plus the impact slide), and the corner points sit
+    //     only 0.06 m (stop margin) - 0.03 (sphere) - 0.02 (skin) =
+    //     0.01 m from the face, so ANY steer input (yaw > 0.0005 rad)
+    //     made a corner arc hit at f ~ 0 -> frac = 0;
+    //  2. the drive loop then capped the box-sweep translation to
+    //     len * cornerFrac = 0, i.e. the car neither turned nor moved
+    //     (steer 0 skipped the corner sweep, so straight sliding worked);
+    //  3. steering AWAY from the wall rotates the car about its root
+    //     (~body centre): the rear corner on the wall side swings INTO
+    //     the wall by halfLen*yaw (~0.03 m per 1/60 s at 60 km/h), more
+    //     than the 0.01 m left, so the away turn was scaled to ~0 too.
+    // Fix: (a) when the first sweep blocks, re-check the yaw alone
+    // (translation is the box sweep's job, which slides); (b) if the
+    // remaining blocking contacts are all surfaces the nose is turning
+    // AWAY from (yawStep * (right . n) > 0, n = the box sweep's contact
+    // normal: the rear/side swinging in), do what the wall physically
+    // does -- push the body out along n by swing + 0.06 m (x1.8, max
+    // 3 tries, <= 0.25 m), only if that push path and the full rotation
+    // from the pushed pose are both clear (also: a corner sphere that
+    // starts inside its radius always reported distance 0, which was a
+    // fourth reason any yaw near the wall gave frac 0); (c) turning
+    // TOWARD the wall stays limited to the clear fraction, but the car
+    // keeps sliding (no translation cap). Every pose change is still
+    // swept, so nothing can enter the wall.
+    float ResolveCornerYaw(Vector3 fwd, Vector3 right, float yawStep, Vector3 trans)
+    {
+        lastCornerPush = 0f;
+        float frac = CornerSweepFrac(fwd, right, yawStep, trans, null);
+        if (frac >= 0.999f) return 1f;
+        cornerHits.Clear();
+        frac = CornerSweepFrac(fwd, right, yawStep, Vector3.zero, cornerHits);
+        if (frac >= 0.999f) return 1f;
+        // Wall normal: the box sweep's last blocking contact (reliable --
+        // the box starts separated). A corner sphere that STARTS inside
+        // its 0.03 m radius (always the case sliding: the box stops
+        // 0.06 m along the travel, i.e. 0.06*sin(angle) off the face)
+        // reports distance 0 and normal = -direction, which says nothing
+        // about the surface; only clean (f > 0) corner hits are used when
+        // no recent box contact exists.
+        Vector3 n = Vector3.zero;
+        if (driveStepIdx - lastWallStep <= 6) n = lastWallN;
+        else foreach (var h in cornerHits) if (h.f > 0.001f) n += h.n;
+        n.y = 0f;
+        if (n.sqrMagnitude < 1e-6f || yawStep * Vector3.Dot(right, n.normalized) <= 0f)
+        { cornerLimitCount++; return frac; }   // turning TOWARD the surface (or unknown): limited
+        n.Normalize();
+        // nose turning AWAY: the wall pushes the swinging rear/side out.
+        float swing = 0f;
+        foreach (var h in cornerHits) swing = Mathf.Max(swing, -Vector3.Dot(h.delta, n));
+        float push = swing + 0.06f;   // sphere 0.03 + skin 0.02 + 1 cm
+        var savePos = carRoot.position;
+        var saveInfo = lastBlockInfo; var saveCol = lastBlockCollider;
+        for (int k = 0; k < 3 && push <= 0.25f; k++, push *= 1.8f)
+        {
+            bool pBlocked = CarBlockedDist(n, fwd, right, push, out float pAllow, out _, out _);
+            lastBlockInfo = saveInfo; lastBlockCollider = saveCol;
+            if (pBlocked && pAllow < push - 1e-4f) break;   // no room on the other side
+            carRoot.position = savePos + n * push;
+            float f2 = CornerSweepFrac(fwd, right, yawStep, Vector3.zero, null);
+            if (f2 >= 0.999f)
+            {
+                lastCornerPush = push; cornerPushCount++;
+                lastBlockInfo = $"corner_pushout {push:F3}m n=({n.x:F2},{n.z:F2}) yawStepDeg={yawStep * Mathf.Rad2Deg:F2}";
+                return 1f;
+            }
+            carRoot.position = savePos;
+        }
+        lastBlockInfo = saveInfo;
+        cornerLimitCount++;
+        return frac;
+    }
+
+    float CornerSweepFrac(Vector3 fwd, Vector3 right, float yawStep, Vector3 trans, List<CornerHit> hitsOut)
     {
         if (Mathf.Abs(yawStep) < 0.0005f) return 1f;
         float halfWid = veh.colSize.x * 0.5f, halfLen = veh.colSize.z * 0.5f;
@@ -6246,12 +6343,21 @@ public class GameMain : MonoBehaviour
             long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
             int n = Physics.SphereCastNonAlloc(start, 0.03f, delta / len, castHits, len, BlockMask);
             physQueries++; physTicks += System.Diagnostics.Stopwatch.GetTimestamp() - t0;
+            float fPt = 1f; Vector3 nPt = Vector3.zero;
             for (int i = 0; i < n; i++)
             {
                 var hit = castHits[i];
                 if (!CastHitBlocks(hit, delta / len)) continue;
                 float f = Mathf.Clamp01((hit.distance - 0.02f) / len);
+                if (f < fPt) { fPt = f; nPt = hit.normal; }
                 if (f < frac) { frac = f; lastBlockInfo = $"corner_sweep hit={hit.collider.gameObject.name} layer={hit.collider.gameObject.layer} frac={frac:F2} pt=({p.x:F2},{p.y:F2},{p.z:F2})"; }
+            }
+            if (hitsOut != null && fPt < 0.999f)
+            {
+                nPt.y = 0f;
+                // a horizontal hit normal (roof/underside) gives no push direction: treat as frontal
+                if (nPt.sqrMagnitude < 1e-6f) nPt = -delta / len;
+                hitsOut.Add(new CornerHit { n = nPt.normalized, f = fPt, delta = delta });
             }
         }
         return frac;
@@ -8205,8 +8311,7 @@ public class GameMain : MonoBehaviour
         bool highOn = ls != null && ls.high;
         bool hazOn = ls != null && ls.haz;
         int ind = ls != null ? ls.ind : 0;
-        float ph = Mathf.Repeat(Time.time, 0.8f);
-        bool blink = ph < 0.45f;
+        bool blink = CarLights.IndicatorPhaseLit(Time.time, false);   // button flashes in step with the lamps
         DrawLampBtn(rLampLow, "近光", "lampLow", lowOn, new Color(0.16f, 0.85f, 0.35f, 0.45f), u, "low");
         DrawLampBtn(rLampHigh, "远光", "lampHigh", highOn, new Color(0.20f, 0.45f, 1.0f, 0.50f), u, "high");
         DrawLampBtn(rLampHaz, "双闪", "lampHaz", hazOn && blink, new Color(1.0f, 0.20f, 0.16f, 0.50f), u, "haz");
@@ -12106,6 +12211,35 @@ public class GameMain : MonoBehaviour
             }
             IntAssert("lights_probe_" + id, cl != null && cl.active,
                       cl != null ? cl.SpotProbe() : "no CarLights");
+            // Indicator chips (2026-12-14): left / right / hazard light the
+            // right chips at a lit phase, nothing at a dark phase, and the
+            // flash period is 1.5 Hz. Snap the lit left indicator.
+            if (cl != null)
+            {
+                bool moto = id == "moto_ev";
+                int need = moto ? 2 : 4;
+                float tOn = 200.30f, tOff = 200.30f + 0.20f;   // phase 0.30 (lit) / 0.50 (dark, front+rear)
+                cl.TickIndicatorChips(-1, false, tOn, true); int litL = cl.ChipsLit, lgtL = cl.ChipLightsOn;
+                cl.TickIndicatorChips(1, false, tOn, true); int litR = cl.ChipsLit;
+                cl.TickIndicatorChips(0, true, tOn, true); int litH = cl.ChipsLit;
+                cl.TickIndicatorChips(0, true, tOff, true); int litHOff = cl.ChipsLit;
+                cl.TickIndicatorChips(0, false, tOn, true); int litNone = cl.ChipsLit;
+                IntAssert("indicator_chips_" + id, cl.ChipCount >= need && litH == cl.ChipCount && litHOff == 0 && litNone == 0
+                          && litL >= need / 2 && litR >= need / 2 && litL + litR == cl.ChipCount && lgtL == litL
+                          && Mathf.Abs(1f / CarLights.BlinkPeriod - 1.5f) < 0.01f,
+                          "chips=" + cl.ChipCount + " L=" + litL + " R=" + litR + " haz=" + litH + " hazDark=" + litHOff
+                          + " none=" + litNone + " hz=" + (1f / CarLights.BlinkPeriod).ToString("F2") + " | " + cl.ChipProbe());
+                IntSetLightState("low");
+                bInd = -1; bT = tOn;
+                yield return P1Wait(3);
+                BenchCamAt(new Vector3(-3.2f, 61.4f, 5.2f), new Vector3(0f, 60.6f, 0.4f));
+                yield return P1Wait(2);
+                Snap(id + "_indicator_left_front.png");
+                BenchCamAt(new Vector3(-3.2f, 61.4f, -5.2f), new Vector3(0f, 60.6f, -0.4f));
+                yield return P1Wait(2);
+                Snap(id + "_indicator_left_rear.png");
+                bInd = 0;
+            }
         }
         benchLightSet = false; benchLightVeh = null; bHigh = false; bLow = false; bDrl = false;
         camHold = false;
@@ -12239,6 +12373,26 @@ public class GameMain : MonoBehaviour
                   && ImpactFeedback.Spec(ImpactFeedback.PropKind.Lamp).breakVn > 4.17f,
                   "cone40=" + coneP.ToString("F2") + " bin40=" + binP.ToString("F2") + " bollard40=" + bollP.ToString("F2")
                   + " lamp60=" + lampP.ToString("F2") + " rearEnd50 player=" + carP1.ToString("F2") + " struck=" + carP2.ToString("F2"));
+        // A13 barriers + signal masts (2026-12-14): guardrail / fence
+        // sections come off above ~18 / ~15 km/h costing the car little;
+        // a signal mast holds below ~40 km/h and, broken at 50 km/h,
+        // leaves the M4 at 35-40 km/h (a breakaway lamp costs ~5).
+        var grS = ImpactFeedback.Spec(ImpactFeedback.PropKind.GuardRail);
+        var fcS = ImpactFeedback.Spec(ImpactFeedback.PropKind.Fence);
+        var tlS = ImpactFeedback.Spec(ImpactFeedback.PropKind.TrafficLight);
+        float gr20 = propPost(ImpactFeedback.PropKind.GuardRail, 20f / 3.6f) * 3.6f;
+        float gr60 = propPost(ImpactFeedback.PropKind.GuardRail, 60f / 3.6f) * 3.6f;
+        float fc20 = propPost(ImpactFeedback.PropKind.Fence, 20f / 3.6f) * 3.6f;
+        float tl50 = propPost(ImpactFeedback.PropKind.TrafficLight, 50f / 3.6f) * 3.6f;
+        float lamp50 = propPost(ImpactFeedback.PropKind.Lamp, 50f / 3.6f) * 3.6f;
+        IntAssert("impact_A13_barriers_signal", grS.breakVn * 3.6f >= 15f && grS.breakVn * 3.6f <= 20f
+                  && fcS.breakVn * 3.6f >= 14f && fcS.breakVn * 3.6f <= 18f
+                  && grS.mass >= 30f && grS.mass <= 60f && fcS.mass >= 20f && fcS.mass <= 40f
+                  && tlS.mass >= 250f && tlS.mass <= 400f && tlS.breakVn * 3.6f >= 38f && tlS.breakVn * 3.6f <= 42f
+                  && gr20 > 17f && gr60 > 55f && fc20 > 18f && tl50 >= 35f && tl50 <= 40f && lamp50 - tl50 > 4f,
+                  "guardrail20=" + gr20.ToString("F1") + " guardrail60=" + gr60.ToString("F1") + " fence20=" + fc20.ToString("F1")
+                  + " signal50=" + tl50.ToString("F1") + " lamp50=" + lamp50.ToString("F1") + " km/h; breakVn gr/fc/tl="
+                  + (grS.breakVn * 3.6f).ToString("F0") + "/" + (fcS.breakVn * 3.6f).ToString("F0") + "/" + (tlS.breakVn * 3.6f).ToString("F0") + " km/h");
 
         // ---------- IMPACT real DriveCar: head-on wall (A5/A7/A11) ----------
         // Rebuild front wall; M4 at origin nose +Z, wall face z=10.
@@ -12293,6 +12447,74 @@ public class GameMain : MonoBehaviour
                   "zBefore=" + zBeforeEscape.ToString("F2") + " zAfter=" + carRoot.position.z.ToString("F2")
                   + " speed=" + carSpeed.ToString("F1"));
         carSpeed = 0f;
+        Destroy(wall2); Physics.SyncTransforms();
+
+        // ---------- A11/A12 wall slide + steer (2026-12-14 真机: car stuck
+        // to the wall while steering) ----------
+        // Long wall on the car's RIGHT (+X), face 0.10 m off the body
+        // side. 60 km/h, 0.3 s pressing slightly into it (steer right
+        // 0.25) so the car is sliding in contact, then:
+        //  A11: hold full LEFT (away) -> contact ends within 0.25 s, and
+        //       by 0.5 s the heading is > 4 deg away and the body > 0.10 m
+        //       off the face (offline planar bench: 14 deg / 0.27 m);
+        //  A12: hold full RIGHT (toward) -> heading limited, car keeps
+        //       sliding forward (not frozen), never inside the wall.
+        float halfW = m4 != null ? m4.colSize.x * 0.5f : 0.91f;
+        System.Func<float> rightGap = () =>
+        {
+            // wall face x minus the right-most body-box corner x
+            var f = carRoot.TransformDirection(noseLocal); f.y = 0f; f.Normalize();
+            f = VehColFwd(f);
+            var r = new Vector3(f.z, 0f, -f.x);
+            float hl = veh.colSize.z * 0.5f, hw = veh.colSize.x * 0.5f, cl0 = VehCentreLon();
+            float mx = -1e6f;
+            for (int k = 0; k < 4; k++)
+            {
+                var c = carRoot.position + f * (cl0 + ((k & 1) == 0 ? -hl : hl)) + r * ((k & 2) == 0 ? -hw : hw);
+                mx = Mathf.Max(mx, c.x);
+            }
+            return (halfW + 0.10f) - mx;
+        };
+        System.Func<float> headingAwayDeg = () =>
+        {
+            var f = carRoot.TransformDirection(noseLocal); f.y = 0f;
+            return -Mathf.Atan2(f.x, f.z) * Mathf.Rad2Deg;   // + = nose turned LEFT (away from the +X wall)
+        };
+        foreach (var away in new[] { true, false })
+        {
+            var sideWall = IntSynthBox("IntSlideWall", new Vector3(halfW + 0.10f + 0.5f, 64f, 60f), new Vector3(1f, 8f, 160f), new Color(0.72f, 0.72f, 0.71f));
+            IntPlaceCarAtOrigin(m4);
+            impact.Reset(); impact.ResetCounters(); carMotion.Reset();
+            cornerPushCount = 0; cornerLimitCount = 0;
+            carSpeed = 16.67f;
+            bbThr = 0.6f; bbSteer = 0.25f;
+            float minGapW = 1e6f;
+            for (float tt = 0f; tt < 0.3f; tt += Time.deltaTime) { yield return null; minGapW = Mathf.Min(minGapW, rightGap()); }
+            float gapPressed = rightGap(), hd0 = headingAwayDeg(), z0 = carRoot.position.z, v0 = carSpeed;
+            bbSteer = away ? -1f : 1f;
+            float tLeave = 0f, maxHd = -1e6f, minHd = 1e6f;
+            for (float tt = 0f; tt < 0.5f; tt += Time.deltaTime)
+            {
+                yield return null;
+                float g = rightGap(); minGapW = Mathf.Min(minGapW, g);
+                float hd = headingAwayDeg() - hd0; maxHd = Mathf.Max(maxHd, hd); minHd = Mathf.Min(minHd, hd);
+                if (g < 0.02f) tLeave = tt;   // still touching (box stop margin leaves < 2 cm)
+            }
+            float gapEnd = rightGap(), hdEnd = headingAwayDeg() - hd0, dz = carRoot.position.z - z0;
+            string det = "gapPressed=" + gapPressed.ToString("F3") + " gapEnd=" + gapEnd.ToString("F3") + " minGap=" + minGapW.ToString("F3")
+                       + " dHeadingDeg=" + hdEnd.ToString("F1") + " (min " + minHd.ToString("F1") + " max " + maxHd.ToString("F1") + ")"
+                       + " dz=" + dz.ToString("F2") + " v0=" + (v0 * 3.6f).ToString("F0") + "km/h vEnd=" + (carSpeed * 3.6f).ToString("F0")
+                       + "km/h lastContactT=" + tLeave.ToString("F2") + " pushes=" + cornerPushCount + " limits=" + cornerLimitCount
+                       + " block=[" + lastBlockInfo + "]";
+            if (away)
+                IntAssert("impact_A11_wall_steer_away_escapes", gapPressed < 0.05f && tLeave <= 0.25f
+                          && hdEnd > 4f && gapEnd > 0.10f && minGapW > -0.005f && dz > 4f, det);
+            else
+                IntAssert("impact_A12_wall_steer_toward_slides", minGapW > -0.005f && dz > 4f && hdEnd > -6f, det);
+            bbSteer = 0f; bbThr = 0f; carSpeed = 0f; carMotion.Reset();
+            Destroy(sideWall); Physics.SyncTransforms();
+            yield return null;
+        }
         camHold = false;
         foreach (var go in synth) if (go != null) Destroy(go);
 

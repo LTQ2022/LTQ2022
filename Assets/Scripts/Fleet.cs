@@ -468,8 +468,7 @@ public class Vehicle
     {
         foreach (var seg in hazSegs)
         {
-            float ph = Mathf.Repeat(t + (seg.rear ? 0.12f : 0f), 0.8f);
-            bool lit = (hazard || indicator == seg.side) && ph < 0.45f;
+            bool lit = (hazard || indicator == seg.side) && CarLights.IndicatorPhaseLit(t, seg.rear);   // 1.5 Hz shared phase
             if (lit)
             {
                 seg.mat.EnableKeyword("_EMISSION");

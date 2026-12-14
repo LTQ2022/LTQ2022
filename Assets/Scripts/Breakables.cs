@@ -35,13 +35,27 @@ using PhysicsMaterialCombineAlias = UnityEngine.PhysicMaterialCombine;
 //     road plane (Y and roll/pitch frozen) with tyre friction applied
 //     here (0.5 g along its axis, 0.8 g sideways), and turn static
 //     again once stopped.
+//   * 2026-12-14 (真机反馈): road guardrails (W-beam), median
+//     railings, lot/airport fences and the coastal guardrail are cut
+//     into ~2.5-3 m sections (PropKind.GuardRail / Fence, real per-
+//     section mass 25-55 kg set by the builder, long box proxy), and
+//     signal masts with their cantilever arm + heads are PropKind.
+//     TrafficLight (250-400 kg from the real size, CoM over the arm,
+//     extra arm box collider, heads flicker and go dark). Below its
+//     breakaway speed every one of them is a rigid static obstacle.
+//     Batch rebuilds after a knock/restore are deferred to Tick (one
+//     rebuild per dirty batch per frame, not one per knock).
 // Proxies live on DebrisLayer (13), which GameMain's car sweep and
 // ground probes exclude; PhysX still collides them with the car body
 // box, the ground and the world.
 public static class Breakables
 {
     public const int DebrisLayer = 13;
-    public const int MaxActive = 24;
+    // 2026-12-14: 24 -> 36 (guardrail/fence sections come off in runs
+    // when a car ploughs along a barrier). A proxy is one box/capsule
+    // Rigidbody; 36 sleeping-or-tumbling boxes stay well inside a phone
+    // PhysX budget (the oldest prop proxy is recycled first).
+    public const int MaxActive = 36;
     public const float DespawnSleepSec = 20f;
     public const float DespawnAgeSec = 30f;
     public const float DespawnDist = 150f;
@@ -71,6 +85,10 @@ public static class Breakables
         public Vector3 pivot;           // base centre on the ground
         public float yawDeg;
         public float height;            // actual breakable height (lamp: pole top)
+        public float length;            // >0: horizontal length along local X (fence/guardrail section)
+        public float mass;              // >0: real mass of this instance (overrides the kind default)
+        public Vector3 armEnd;          // != 0: local tip of a cantilever arm (signal mast) -> extra box collider
+        public bool hasCom; public Vector3 comLocal;   // CoM in the prop frame (mast + arm + heads)
         public Vector3 headAnchor;      // local (prop frame) hinge point of the head
         public readonly List<Part> parts = new List<Part>();
         public readonly List<Collider> colliders = new List<Collider>();
@@ -79,7 +97,15 @@ public static class Breakables
         public DebrisBody proxy;
         public ImpactFeedback.PropSpec Spec
         {
-            get { var s = ImpactFeedback.Spec(kind); if (height > 0f) s.height = height; return s; }
+            get
+            {
+                var s = ImpactFeedback.Spec(kind);
+                if (height > 0f) s.height = height;
+                if (length > 0f) s.length = length;
+                if (mass > 0f) s.mass = mass;
+                if (hasCom && s.height > 0f) s.comFrac = Mathf.Clamp01(comLocal.y / s.height);
+                return s;
+            }
         }
     }
 
@@ -139,11 +165,21 @@ public static class Breakables
     }
 
     static readonly Dictionary<int, Instance> byCollider = new Dictionary<int, Instance>();
+    // Batch meshes to rebuild once at the end of the frame (Tick): a car
+    // ploughing along a fence knocks several sections per frame, each in
+    // the same cell batch -- one rebuild per batch per frame, not per knock.
+    static readonly HashSet<Batch> dirty = new HashSet<Batch>();
+    public static void FlushRebuilds()
+    {
+        if (dirty.Count == 0) return;
+        foreach (var b in dirty) if (b != null && b.go != null) b.Rebuild();
+        dirty.Clear();
+    }
     static readonly List<Instance> all = new List<Instance>();
     static readonly List<DebrisBody> active = new List<DebrisBody>();
     static Transform debrisRoot;
     static float restoreTimer;
-    static Material offMatCache; static Material offMatSrc;
+    static readonly Dictionary<Material, Material> offMats = new Dictionary<Material, Material>();
     public static int KnockCount { get; private set; }
     public static int LastBuildTris { get; private set; }
     public static int ActiveCount { get { return active.Count; } }
@@ -153,6 +189,7 @@ public static class Breakables
     {
         foreach (var d in active) if (d != null && d.carMode) d.ReleaseCar();
         active.Clear();
+        dirty.Clear();
         byCollider.Clear();
         all.Clear();
         debrisRoot = null;
@@ -243,7 +280,7 @@ public static class Breakables
         inst.knocked = true;
         inst.restorePending = false;
         foreach (var c in inst.colliders) if (c != null) c.enabled = false;
-        foreach (var b in inst.batches) b.Rebuild();
+        foreach (var b in inst.batches) dirty.Add(b);   // rebuilt in Tick, after the drive step
         KnockCount++;
 
         var spec = inst.Spec;
@@ -262,7 +299,9 @@ public static class Breakables
         BuildGroupMeshes(go.transform, inst, 0, inst.pivot, inv, db);
         var pm = MakePhysMat(spec);
         // main collider in the prop frame
-        if (inst.kind == ImpactFeedback.PropKind.Bench)
+        bool longBox = inst.kind == ImpactFeedback.PropKind.Bench || inst.kind == ImpactFeedback.PropKind.GuardRail
+                       || inst.kind == ImpactFeedback.PropKind.Fence;
+        if (longBox)
         {
             var bc = go.AddComponent<BoxCollider>();
             bc.center = new Vector3(0f, spec.height * 0.5f, 0f);
@@ -279,6 +318,20 @@ public static class Breakables
             cc.center = new Vector3(0f, spec.height * 0.5f, 0f);
             cc.direction = 1;
             cc.sharedMaterial = pm;
+            if (inst.armEnd.sqrMagnitude > 1e-4f)
+            {
+                // cantilever arm of a signal mast: a thin box from the
+                // mast top to the arm tip, so the fallen mast lies on it
+                var top = new Vector3(0f, inst.armEnd.y, 0f);
+                var tip = inst.armEnd;
+                var ab = go.AddComponent<BoxCollider>();
+                var mid = (top + tip) * 0.5f;
+                var d = tip - top; float alen = d.magnitude;
+                // axis-aligned in the prop frame: builders put the arm on local +Z
+                ab.center = mid;
+                ab.size = new Vector3(0.35f, 0.9f, Mathf.Max(0.2f, alen));
+                ab.sharedMaterial = pm;
+            }
         }
         var rb = go.AddComponent<Rigidbody>();
         rb.mass = spec.mass;
@@ -286,7 +339,7 @@ public static class Breakables
         rb.interpolation = RigidbodyInterpolation.Interpolate;
         rb.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
         rb.maxDepenetrationVelocity = 3f;
-        rb.centerOfMass = new Vector3(0f, spec.height * spec.comFrac, 0f);
+        rb.centerOfMass = inst.hasCom ? inst.comLocal : new Vector3(0f, spec.height * spec.comFrac, 0f);
         rb.inertiaTensor = ImpactFeedback.PropInertia(spec);
         rb.inertiaTensorRotation = Quaternion.identity;
         SetDamping(rb, 0.02f, 0.08f);
@@ -328,7 +381,8 @@ public static class Breakables
             db.head = hrb;
         }
         rb.AddForceAtPosition(impulse, point, ForceMode.Impulse);
-        db.isLamp = inst.kind == ImpactFeedback.PropKind.Lamp || inst.kind == ImpactFeedback.PropKind.LampSmall;
+        db.isLamp = inst.kind == ImpactFeedback.PropKind.Lamp || inst.kind == ImpactFeedback.PropKind.LampSmall
+                    || inst.kind == ImpactFeedback.PropKind.TrafficLight;   // signal heads go dark too
         active.Add(db);
         Debug.Log("BREAK kind=" + inst.kind + " J=" + impulse.magnitude.ToString("F0") + " at=(" + inst.pivot.x.ToString("F1") + "," + inst.pivot.z.ToString("F1")
                   + ") active=" + active.Count);
@@ -365,7 +419,7 @@ public static class Breakables
             mr.sharedMaterial = kv.Key;
             mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On;
             db.meshes.Add(m);
-            if (emissive) { db.emissive.Add(mr); db.onMat = kv.Key; }
+            if (emissive) { db.emissive.Add(mr); db.onMats.Add(kv.Key); }
         }
     }
 
@@ -407,13 +461,15 @@ public static class Breakables
     public static Material OffMaterial(Material src)
     {
         if (src == null) return null;
-        if (offMatCache != null && offMatSrc == src) return offMatCache;
+        // per source material (a signal head carries red AND green lenses;
+        // the old single-slot cache re-created a material every flicker frame)
+        if (offMats.TryGetValue(src, out var cached) && cached != null) return cached;
         var m = new Material(src) { name = src.name + "_off" };
         if (m.HasProperty("_EmissionColor")) m.SetColor("_EmissionColor", Color.black);
         if (m.HasProperty("_Color")) m.SetColor("_Color", new Color(0.18f, 0.18f, 0.19f));
         if (m.HasProperty("_BaseColor")) m.SetColor("_BaseColor", new Color(0.18f, 0.18f, 0.19f));
         m.DisableKeyword("_EMISSION");
-        offMatCache = m; offMatSrc = src;
+        offMats[src] = m;
         return m;
     }
 
@@ -431,7 +487,7 @@ public static class Breakables
         inst.knocked = false;
         inst.restorePending = false;
         foreach (var c in inst.colliders) if (c != null) c.enabled = true;
-        foreach (var b in inst.batches) if (b.go != null) b.Rebuild();
+        foreach (var b in inst.batches) if (b.go != null) dirty.Add(b);
     }
 
     // Once per frame from GameMain.
@@ -449,11 +505,14 @@ public static class Breakables
                 Despawn(d);
         }
         restoreTimer -= dt;
-        if (restoreTimer > 0f) return;
-        restoreTimer = 0.5f;
-        float rd2 = RestoreDist * RestoreDist;
-        foreach (var inst in all)
-            if (inst.restorePending && (inst.pivot - playerPos).sqrMagnitude > rd2) Restore(inst);
+        if (restoreTimer <= 0f)
+        {
+            restoreTimer = 0.5f;
+            float rd2 = RestoreDist * RestoreDist;
+            foreach (var inst in all)
+                if (inst.restorePending && (inst.pivot - playerPos).sqrMagnitude > rd2) Restore(inst);
+        }
+        FlushRebuilds();
     }
 
     // ---- pushable parked cars ----
@@ -538,7 +597,7 @@ public class DebrisBody : MonoBehaviour
     public float age, sleepT;
     public readonly List<MeshRenderer> emissive = new List<MeshRenderer>();
     public readonly List<Mesh> meshes = new List<Mesh>();
-    public Material onMat;
+    public readonly List<Material> onMats = new List<Material>();   // lit material per emissive renderer
     float flickT;
     float carStill;
 
@@ -553,8 +612,12 @@ public class DebrisBody : MonoBehaviour
         int k = 0;
         while (k < FlickerEdges.Length && flickT > FlickerEdges[k]) k++;
         bool on = k < FlickerEdges.Length && (k % 2 == 0);   // on/off/on/off/dim-on, then dark
-        var off = Breakables.OffMaterial(onMat);
-        foreach (var mr in emissive) if (mr != null) mr.sharedMaterial = on ? onMat : off;
+        for (int i = 0; i < emissive.Count; i++)
+        {
+            var mr = emissive[i];
+            if (mr == null || i >= onMats.Count) continue;
+            mr.sharedMaterial = on ? onMats[i] : Breakables.OffMaterial(onMats[i]);
+        }
     }
 
     // Parked car pushed by the player: tyre friction on the road plane.

@@ -169,7 +169,9 @@ public class ImpactFeedback
     }
 
     // ---- knockable props ----
-    public enum PropKind { Cone, Bin, Bollard, Bench, SignPole, Lamp, LampSmall }
+    // GuardRail / Fence / TrafficLight added 2026-12-14 (真机反馈:
+    // barriers were static walls). Appended so existing ints keep meaning.
+    public enum PropKind { Cone, Bin, Bollard, Bench, SignPole, Lamp, LampSmall, GuardRail, Fence, TrafficLight }
     public struct PropSpec
     {
         public float mass;          // kg
@@ -190,22 +192,40 @@ public class ImpactFeedback
             case PropKind.Bollard:   return new PropSpec { mass = 50f,  height = 0.76f, comFrac = 0.50f, radius = 0.09f, length = 0.18f, breakVn = 4.0f, shear = 600f, restitution = 0.15f, friction = 0.40f, bounciness = 0.15f };
             case PropKind.Bench:     return new PropSpec { mass = 60f,  height = 1.0f,  comFrac = 0.45f, radius = 0.35f, length = 2.2f, breakVn = 2.5f,  shear = 300f, restitution = 0.15f, friction = 0.45f, bounciness = 0.10f };
             case PropKind.SignPole:  return new PropSpec { mass = 40f,  height = 3.0f,  comFrac = 0.55f, radius = 0.06f, length = 0.12f, breakVn = 4.0f, shear = 400f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
+            // W-beam guardrail section (~2.7 m of 3 mm beam ~12 kg/m + a
+            // share of the C-post): the builder sets the real per-segment
+            // mass (35-55 kg). Bolts/post shear at ~18 km/h approach; the
+            // coupling absorbs 500 N s (~0.3 m/s off a 1.6 t car).
+            case PropKind.GuardRail: return new PropSpec { mass = 45f, height = 0.76f, comFrac = 0.70f, radius = 0.10f, length = 2.7f, breakVn = 5.0f, shear = 500f, restitution = 0.15f, friction = 0.45f, bounciness = 0.10f };
+            // Steel railing / mesh fence panel 2.5-3 m (20-40 kg, builder
+            // sets it): base clips/welds let go at ~15 km/h, 250 N s.
+            case PropKind.Fence:     return new PropSpec { mass = 30f,  height = 1.1f,  comFrac = 0.50f, radius = 0.05f, length = 2.5f, breakVn = 4.2f, shear = 250f, restitution = 0.15f, friction = 0.45f, bounciness = 0.12f };
+            // Signal mast with cantilever arm + heads (builder sets 250-
+            // 400 kg from its real size). Anchor bolts / base weld fail at
+            // ~40 km/h (11.1 m/s); below it is a rigid post. The base
+            // fracture + mast bending absorb ~4000 N s, so a 50 km/h M4
+            // leaves at ~36-38 km/h (a breakaway lamp only costs a few).
+            case PropKind.TrafficLight: return new PropSpec { mass = 300f, height = 6.5f, comFrac = 0.55f, radius = 0.12f, length = 0.24f, breakVn = 11.1f, shear = 4000f, restitution = 0.10f, friction = 0.40f, bounciness = 0.08f };
             case PropKind.LampSmall: return new PropSpec { mass = 90f,  height = 6.3f,  comFrac = 0.40f, radius = 0.15f, length = 0.3f, breakVn = 5.56f, shear = 600f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
             default:                 return new PropSpec { mass = 170f, height = 10f,   comFrac = 0.40f, radius = 0.12f, length = 0.24f, breakVn = 5.56f, shear = 900f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
         }
     }
-    // Principal inertia about the CoM (x = tip axis, y = vertical, z =
-    // second tip axis) treating the prop as a solid box radius x
-    // height x length with its CoM moved to comFrac (parallel axis).
+    // Principal inertia about the CoM in the prop frame, treating the
+    // prop as a solid box length (local X) x height (Y) x 2*radius (Z)
+    // with its CoM moved to comFrac (parallel axis). 2026-12-14: the X
+    // and Z tip terms were swapped (X got the length term), which only
+    // mattered for long props (bench) -- now that fences/guardrails are
+    // long boxes it matters: tipping about X spins in the Y-Z plane
+    // (height and depth), about Z in the X-Y plane (length and height).
     public static Vector3 PropInertia(PropSpec s, float heightOverride = -1f)
     {
         float h = heightOverride > 0f ? heightOverride : s.height;
         float w = s.radius * 2f, l = Mathf.Max(w, s.length);
         float dc = (s.comFrac - 0.5f) * h;
-        float tip = s.mass * (h * h + w * w) / 12f + s.mass * dc * dc;
-        float tipL = s.mass * (h * h + l * l) / 12f + s.mass * dc * dc;
-        float yaw = s.mass * (w * w + l * l) / 12f;
-        return new Vector3(tipL, yaw, tip);
+        float ix = s.mass * (h * h + w * w) / 12f + s.mass * dc * dc;
+        float iz = s.mass * (h * h + l * l) / 12f + s.mass * dc * dc;
+        float iy = s.mass * (w * w + l * l) / 12f;
+        return new Vector3(ix, iy, iz);
     }
     // 1/m_eff of a free prop at a contact point, along the horizontal
     // normal n: 1/m + (rho x n) . I^-1 (rho x n), rho = contact - CoM.
