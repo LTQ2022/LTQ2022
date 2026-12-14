@@ -41,13 +41,27 @@ jobs:
           unity auth status
       - name: Install Unity 6000.0.64f1 + Android
         run: |
-          unity install 6000.0.64f1 -c 5360b7cd7953 -m android --cm --accept-eula -y --non-interactive
+          unity install 6000.0.64f1 -c 5360b7cd7953 -m android windows-mono --cm --accept-eula -y --non-interactive
           df -h /
       - name: Activate license
         run: |
           unity license activate --personal --accept-eula --non-interactive
           unity license || true
+      - name: Build Windows
+        id: win
+        run: |
+          ulimit -n "$(ulimit -Hn)" || ulimit -n 65536 || true
+          ED=$(find $HOME /opt -type f -name Unity -path "*6000.0.64f1*/Editor/Unity" 2>/dev/null | head -1)
+          "$ED" -batchmode -nographics -quit -projectPath "$GITHUB_WORKSPACE" -buildTarget Win64 -executeMethod HarkBuildBigWorld.BuildWindowsTest -logFile "$GITHUB_WORKSPACE/build_win.log" || (tail -200 build_win.log; exit 1)
+          grep HARK_BUILD build_win.log || true
+          rm -rf build/windows/*_BurstDebugInformation_DoNotShip build/windows/*_BackUpThisFolder_ButDontShipItWithYourGame
+          cd build/windows && zip -qr ../MotoDistrict_BigWorld_Windows.zip . && cd ../.. && ls -la build
+      - name: Publish Windows
+        run: |
+          gh release create "win-${GITHUB_RUN_ID}" build/MotoDistrict_BigWorld_Windows.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease -t "测试 Windows ${GITHUB_RUN_ID}" -n "测试包，未经实测。"
       - name: Build APK
+        continue-on-error: true
+        id: apk
         run: |
           ulimit -n "$(ulimit -Hn)" || ulimit -n 65536 || true
           echo "open files: $(ulimit -n)"
@@ -64,9 +78,10 @@ jobs:
           path: |
             build/android/*.apk
             build.log
+            build_win.log
           if-no-files-found: warn
       - name: Publish release
-        if: success()
+        if: steps.apk.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |

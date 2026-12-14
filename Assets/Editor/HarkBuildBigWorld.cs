@@ -31,4 +31,23 @@ public static class HarkBuildBigWorld
             EditorApplication.Exit(1);
         }
     }
+    // Windows x64 test build (Mono: IL2CPP for Windows cannot be cross-built on the Linux runner).
+    public static void BuildWindowsTest()
+    {
+        try
+        {
+            PlayerSettings.productName = "MotoDistrict BigWorld";
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Standalone, ScriptingImplementation.Mono2x);
+            BuildAll.EnsureAlwaysIncludedShaders();
+            var rep = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Main.unity" }, "build/windows/MotoDistrict_BigWorld.exe", BuildTarget.StandaloneWindows64, BuildOptions.None);
+            var s = rep.summary;
+            Debug.Log($"HARK_BUILD_RESULT windows result={s.result} size={s.totalSize} time_s={s.totalTime.TotalSeconds:F1} errors={s.totalErrors}");
+            EditorApplication.Exit(s.result == BuildResult.Succeeded ? 0 : 1);
+        }
+        catch (Exception e)
+        {
+            Debug.LogError("HARK_BUILD_FAILED windows " + e);
+            EditorApplication.Exit(1);
+        }
+    }
 }
