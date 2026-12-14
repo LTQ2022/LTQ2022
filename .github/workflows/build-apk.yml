@@ -49,6 +49,8 @@ jobs:
           unity license || true
       - name: Build APK
         run: |
+          ulimit -n "$(ulimit -Hn)" || ulimit -n 65536 || true
+          echo "open files: $(ulimit -n)"
           ED=$(find $HOME /opt -type f -name Unity -path "*6000.0.64f1*/Editor/Unity" 2>/dev/null | head -1)
           echo "Editor: $ED"
           "$ED" -batchmode -nographics -quit -projectPath "$GITHUB_WORKSPACE" -buildTarget Android -executeMethod HarkBuildBigWorld.BuildAndroidTest -logFile "$GITHUB_WORKSPACE/build.log" || (tail -200 build.log; exit 1)
