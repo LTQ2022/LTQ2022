@@ -123,6 +123,14 @@ public static partial class ShenzhenBuilder
 
     static Acc Get(Bucket b, Vector3 at)
     {
+        if (s_cap != null)
+        {
+            // breakable capture (lamps): geometry goes to the instance
+            int ck = (int)b | (s_capGroup << 8);
+            Acc ca;
+            if (!s_cap.TryGetValue(ck, out ca)) { ca = new Acc(); s_cap[ck] = ca; }
+            return ca;
+        }
         // small-detail buckets use finer chunks so distance culling bites
         float cs = IsDetail(b) ? DetailChunkSize : ChunkSize;
         long lod = 0;
@@ -708,6 +716,17 @@ public static partial class ShenzhenBuilder
     {
         List<PropSub> subs;
         if (s_props == null || !s_props.TryGetValue(name, out subs)) return false;
+        if (s_cap != null)
+        {
+            // breakable capture: reference the shared template (a copy per
+            // lamp head would cost ~1.4k lamps x the head mesh in RAM)
+            foreach (var ps in subs)
+            {
+                var b = ps.kind == 0 ? Bucket.Props : (ps.kind == 1 ? Bucket.Detail : Bucket.Emissive);
+                s_capInst.parts.Add(BrkPart(b, s_capGroup, ps.v, ps.n, ps.uv, null, ps.col, ps.t, pos, yawDeg, scale));
+            }
+            return true;
+        }
         float cy = Mathf.Cos(yawDeg * Mathf.Deg2Rad), sy = Mathf.Sin(yawDeg * Mathf.Deg2Rad);
         foreach (var ps in subs)
         {
@@ -1068,6 +1087,8 @@ public static partial class ShenzhenBuilder
         var res = new BuildResult();
         s_res = res;
         s_acc = new Dictionary<long, Acc>();
+        Breakables.Clear();
+        s_cap = null; s_capInst = null; s_brkColRoot = null; s_capGroup = 0;
         Slots.Clear();
         var root = new GameObject("Shenzhen");
         root.transform.SetParent(parent, false);
@@ -1208,6 +1229,9 @@ public static partial class ShenzhenBuilder
         }
         foreach (var lc in s_lodCells.Values)
             culler.AddLod(lc.bounds, lc.near, lc.far, lc.dist);
+        res.meshObjects += Breakables.FinishBuild(root.transform, DetailChunkSize, (r, d) => { if (d > 0f) culler.Add(r, d); });
+        res.triangles += Breakables.LastBuildTris;
+        s_brkColRoot = null;
         res.slots = Slots.Count;
         s_acc = null;
         s_res = null;
@@ -1933,6 +1957,12 @@ public static partial class ShenzhenBuilder
     // single-arm lamp nominates a bus shelter 4.5 m along the kerb (PlaceShelters).
     const float LampModelH = 8.16f;
 
+    // Collision-feel round: lamps are breakaway poles (Breakables). The
+    // pole + base housing + arm/heads are captured into a Breakables
+    // instance (batched per 200 m cell, knockable), a flat base plate
+    // stays in the static mesh (the stub left after the pole shears),
+    // and the collider is a per-lamp BoxCollider instead of ColProp
+    // triangles so it can be switched off when the pole is knocked.
     static void Lamp(string[] p)
     {
         var b = new Vector3(F(p[1]), F(p[2]), F(p[3]));
@@ -1940,6 +1970,7 @@ public static partial class ShenzhenBuilder
         int arms = I(p[6]);
         var dir = new Vector3(Mathf.Sin(yaw * Mathf.Deg2Rad), 0f, Mathf.Cos(yaw * Mathf.Deg2Rad));
         var side = new Vector3(dir.z, 0f, -dir.x);
+        const float plate = 0.06f;   // breakaway base plate / stub height
         if (HasProp("lamp_head"))
         {
             float s = h / LampModelH;
@@ -1947,15 +1978,18 @@ public static partial class ShenzhenBuilder
             // rebuilt as an 8-sided taper with the textured steel; arm + LED head = model
             var steel = C(0.46f, 0.47f, 0.49f);
             float ph = 7.42f * s;
+            Box(Bucket.Metal, NoCol, b + Vector3.up * (plate * 0.5f), side, dir, 0.24f, plate * 0.5f, 0.24f, steel);
+            BeginLampCapture(b, yaw, ph);
             for (int i = 0; i < 8; i++)
             {
                 float a0 = i * Mathf.PI / 4f, a1 = (i + 1) * Mathf.PI / 4f;
                 var d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-                Quad(Bucket.Metal, b + d0 * (0.12f * s), b + d1 * (0.12f * s), b + d1 * (0.065f * s) + Vector3.up * ph, b + d0 * (0.065f * s) + Vector3.up * ph, (d0 + d1).normalized, steel);
+                Quad(Bucket.Metal, b + d0 * (0.12f * s) + Vector3.up * plate, b + d1 * (0.12f * s) + Vector3.up * plate, b + d1 * (0.065f * s) + Vector3.up * ph, b + d0 * (0.065f * s) + Vector3.up * ph, (d0 + d1).normalized, steel);
             }
-            Box(Bucket.Metal, NoCol, b + Vector3.up * 0.25f, side, dir, 0.2f, 0.25f, 0.2f, steel);
+            Box(Bucket.Metal, NoCol, b + Vector3.up * (plate + 0.25f), side, dir, 0.2f, 0.25f, 0.2f, steel);
+            s_capGroup = 1;
             for (int k = 0; k < arms; k++) PlaceProp("lamp_head", b, yaw + 180f * k, s);
-            ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.15f, 1.5f, 0.15f);
+            EndLampCapture(b, side, dir);
             if (arms == 1 && HasProp("shelter"))
             {
                 s_singleLamps++;
@@ -1965,14 +1999,16 @@ public static partial class ShenzhenBuilder
             return;
         }
         var grey = C(0.50f, 0.52f, 0.54f);
+        Box(Bucket.Metal, NoCol, b + Vector3.up * (plate * 0.5f), side, dir, 0.24f, plate * 0.5f, 0.24f, grey);
+        BeginLampCapture(b, yaw, h);
         for (int i = 0; i < 8; i++)
         {
             float a0 = i * Mathf.PI / 4f, a1 = (i + 1) * Mathf.PI / 4f;
             var d0 = new Vector3(Mathf.Cos(a0), 0f, Mathf.Sin(a0)); var d1 = new Vector3(Mathf.Cos(a1), 0f, Mathf.Sin(a1));
-            Quad(Bucket.Metal, b + d0 * 0.13f, b + d1 * 0.13f, b + d1 * 0.07f + Vector3.up * h, b + d0 * 0.07f + Vector3.up * h, (d0 + d1).normalized, grey);
+            Quad(Bucket.Metal, b + d0 * 0.13f + Vector3.up * plate, b + d1 * 0.13f + Vector3.up * plate, b + d1 * 0.07f + Vector3.up * h, b + d0 * 0.07f + Vector3.up * h, (d0 + d1).normalized, grey);
         }
-        Box(Bucket.Metal, NoCol, b + Vector3.up * 0.4f, side, dir, 0.2f, 0.4f, 0.2f, grey);
-        ColBox(Bucket.ColProp, b + Vector3.up * 1.5f, side, dir, 0.15f, 1.5f, 0.15f);
+        Box(Bucket.Metal, NoCol, b + Vector3.up * (plate + 0.4f), side, dir, 0.2f, 0.4f, 0.2f, grey);
+        s_capGroup = 1;
         for (int k = 0; k < arms; k++)
         {
             var ad = k == 0 ? dir : -dir;
@@ -1982,6 +2018,68 @@ public static partial class ShenzhenBuilder
             Box(Bucket.Metal, NoCol, tip + ad * 0.25f - Vector3.up * 0.05f, side, ad, 0.22f, 0.07f, 0.4f, C(0.30f, 0.31f, 0.32f));
             Box(Bucket.Detail, NoCol, tip + ad * 0.25f - Vector3.up * 0.13f, side, ad, 0.17f, 0.012f, 0.33f, C(1.0f, 0.95f, 0.82f));
         }
+        EndLampCapture(b, side, dir);
+    }
+
+    // ---- breakable capture (lamps) ----
+    static Dictionary<int, Acc> s_cap;
+    static int s_capGroup;
+    static Breakables.Instance s_capInst;
+    static Transform s_brkColRoot;
+
+    static void BeginLampCapture(Vector3 b, float yaw, float poleTop)
+    {
+        s_cap = new Dictionary<int, Acc>();
+        s_capGroup = 0;
+        s_capInst = Breakables.Begin(ImpactFeedback.PropKind.Lamp, b, yaw, poleTop);
+        s_capInst.headAnchor = new Vector3(0f, poleTop, 0f);
+    }
+
+    static void EndLampCapture(Vector3 b, Vector3 side, Vector3 dir)
+    {
+        foreach (var kv in s_cap)
+        {
+            var a = kv.Value;
+            if (a.t.Count == 0) continue;
+            s_capInst.parts.Add(BrkPart((Bucket)(kv.Key & 0xff), kv.Key >> 8, a.v.ToArray(), a.n.ToArray(), a.uv.ToArray(),
+                                        a.c.ToArray(), new Color32(255, 255, 255, 255), a.t.ToArray(), Vector3.zero, 0f, 1f));
+        }
+        s_cap = null;
+        s_capGroup = 0;
+        if (s_brkColRoot == null && s_res != null && s_res.root != null)
+        {
+            var g = new GameObject("SZ_BreakableColliders");
+            g.transform.SetParent(s_res.root.transform, false);
+            s_brkColRoot = g.transform;
+        }
+        // same envelope as the old ColProp box: 0.3 x 3.0 x 0.3 m
+        var go = new GameObject("col_lamp");
+        go.layer = LayerProp;
+        if (s_brkColRoot != null) go.transform.SetParent(s_brkColRoot, false);
+        go.transform.localPosition = b + Vector3.up * 1.5f;
+        go.transform.localRotation = Quaternion.Euler(0f, s_capInst.yawDeg, 0f);
+        var bc = go.AddComponent<BoxCollider>();
+        bc.center = Vector3.zero;
+        bc.size = new Vector3(0.3f, 3.0f, 0.3f);
+        Breakables.AddCollider(s_capInst, bc);
+        if (s_res != null) s_res.colliders++;
+        s_capInst = null;
+    }
+
+    static Breakables.Part BrkPart(Bucket b, int group, Vector3[] v, Vector3[] n, Vector2[] uv, Color32[] cols, Color32 col,
+                                   int[] t, Vector3 pos, float yaw, float scale)
+    {
+        bool noShadow = b == Bucket.Detail || b == Bucket.Emissive || b == Bucket.Glass;
+        return new Breakables.Part
+        {
+            mat = s_mats != null ? s_mats[(int)b] : null,
+            v = v, n = n, uv = uv, cols = cols, col = col, t = t,
+            pos = pos, yawDeg = yaw, scale = scale, group = group,
+            emissive = b == Bucket.Emissive,
+            tangents = b != Bucket.Detail && b != Bucket.Emissive,
+            shadows = !noShadow,
+            cull = (b == Bucket.Props || b == Bucket.Emissive) ? PropCull : DetailCull,
+        };
     }
 
     static void Signal(string[] p)

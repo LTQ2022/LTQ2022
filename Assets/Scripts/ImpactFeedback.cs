@@ -1,78 +1,265 @@
 using UnityEngine;
 
-// Impact feedback layer (defect round, 2026-12-11): graded collision
-// response + feedback, porting the web version's feel (play.html:
-// car wall hit v *= 0.55 + thump() 110->50 Hz, 0.5 s bonk cooldown,
-// moto scrape heading-to-tangent align 0.20) onto the Unity scalar
-// speed model. Detection (BoxCast sweep / corner sweep / depenetrate,
-// the zero-clipping layer) is NOT touched here: GameMain only hands
-// this class the hit normal/point it already computed, and applies
-// the returned retain factor to carSpeed. No velocity vector is
-// introduced; sliding feel comes from retain + heading align.
+// Impact layer (collision-feel round, 2026-12-14). Replaces the
+// 2026-12-11 "retain factor" model (Scrape x0.88 / Mid x0.55 /
+// Heavy x0.30 / very heavy x0.15 + 0.35 s throttle cut), which
+// multiplied the whole scalar speed on any hit: a 30 deg glance at
+// 80 km/h graded Heavy and kept 30 % of its speed, i.e. the car
+// "stopped dead" against walls it only brushed (user feedback
+// 2026-12-14, Android APK).
 //
-// Grading quantity is the normal speed
-//   vn = |v| * max(0, dot(moveDir, -normal))
-// (head-on vn = |v|, wall scrape vn ~ 0):
-//   scrape  vn < 3        retain x0.88, scrape noise, heading align
-//   mid     3 <= vn < 10  retain x0.55 (web verbatim), thump,
-//                         camera impulse 0.06 m, body nod 1.5 deg,
-//                         throttle cut 0.20 s
-//   heavy   vn >= 10      retain x0.30 (vn > 20: x0.15), thump +
-//                         noise burst, camera impulse 0.14 m,
-//                         FOV kick -3 deg, body nod 3 deg + roll
-//                         by hit side, throttle cut 0.35 s, vibrate
-// Source: defect_round_research_lights.md section 3.3.
+// Now an impulse model on the horizontal velocity vector:
+//   n  = contact normal (obstacle -> car), r = contact - car CoM
+//   vn = approach speed along -n (relative to the other body)
+//   jn = (1+e) vn / (1/m + (r x n)^2/I + 1/m_other_eff) (+ breakaway
+//        shear impulse, capped at the rigid-wall impulse)
+//   jt = min(mu jn, vt / k_t)            (Coulomb friction, scrape)
+//   J  = n jn - t jt;  dv = J/m;  domega = (r x J)_y / I
+// Only the normal component is removed/reflected (restitution e
+// 0.25 at walking pace -> 0.10 at speed); the tangential component
+// loses mu*jn only, so a glancing hit slides along the wall. An
+// off-centre hit yaws the car (r x J). Head-on into a wall ends in
+// a short bounce-back; static-obstacle velocity changes are spread
+// over a crash pulse of 0.03-0.12 s (CarMotion) instead of a
+// one-frame snap. Car-car and car-prop hits exchange momentum by
+// mass (other effective mass at the contact point, incl. rotation),
+// so a cone barely slows the car and a parked car is shoved away.
 //
-// Retain is an EVENT factor: it applies once per impact. While the
-// car stays in sustained contact (blocked again inside the 0.5 s
-// cooldown at the same/lower tier) only a contact drag applies,
-//   retain = exp(-(0.5 + 17.5 * cos^2) * dt),  cos = vn / |v|
-// so a head-on press collapses to creep speed (web: v *= 0.55 every
-// frame while colliding) but a shallow scrape keeps sliding instead
-// of being multiplied by 0.88 every substep. A harder hit inside
-// the cooldown (higher tier and vn > 1.2x the last) re-fires as a
-// new event. Feedback (sound / camera / body / vibrate / throttle
-// cut) only fires on events, never on sustained contact.
+// Feedback is graded by the CAR's |dv| (what an occupant feels),
+// not by vn: None < 0.6 m/s <= Scrape < 3 <= Mid < 8 <= Heavy.
+// Camera impulse / body nod are modest; the only input lock left
+// is a 0.15 s throttle cut on |dv| > 12 m/s. No phone vibration
+// (removed at the user's request; do not add it back). Sustained
+// wall contact produces tiny dv each substep (the normal velocity
+// is already gone), so it never re-fires Mid/Heavy feedback.
 public class ImpactFeedback
 {
     public enum Tier { None = 0, Scrape = 1, Mid = 2, Heavy = 3 }
 
-    public struct Result
+    // ---- contact solver (pure; exercised by the -intbench impact_A*
+    // probes and an offline planar sim) ----
+    public struct ContactIn
     {
-        public float retain;       // multiply carSpeed by this
-        public Tier tier;
-        public float vn;           // normal speed, m/s
-        public bool fired;         // true = new impact event (feedback played)
-        public float yawAlignRad;  // heading-to-tangent align; GameMain must
-                                   // route it through CornerSweepFrac, never
-                                   // rotate the root directly (zero clipping)
+        public Vector3 carVel;          // horizontal world velocity, m/s
+        public float carMass;           // kg
+        public float carInertia;        // yaw inertia, kg m^2
+        public Vector3 carCom;          // world (y ignored)
+        public Vector3 normal;          // obstacle -> car
+        public Vector3 point;           // contact point
+        public float otherInvMass;      // 1/m_eff of the other body at the contact (0 = static)
+        public Vector3 otherVel;        // other body velocity at the contact point
+        public float restitution, friction;
+        public float shearImpulse;      // breakaway coupling impulse absorbed, N s
     }
 
-    // ---- tuning (research section 3.3; thresholds to re-verify after
-    // the P6 per-vehicle calibration lands, section 3.4) ----
-    const float VnMid = 3f;          // scrape/mid boundary, m/s
-    const float VnHeavy = 10f;       // mid/heavy boundary, m/s
-    const float VnVeryHeavy = 20f;   // extra retain step
-    const float RetainScrape = 0.88f;
-    const float RetainMid = 0.55f;   // web carTick verbatim
-    const float RetainHeavy = 0.30f;
-    const float RetainVeryHeavy = 0.15f;
-    const float CooldownSec = 0.5f;  // web bonk cooldown verbatim
+    public struct ContactOut
+    {
+        public Vector3 impulse;         // on the car, N s (other gets -impulse)
+        public Vector3 dvCar;           // car velocity change, m/s
+        public float dOmega;            // car yaw-rate change, rad/s (Unity +y = nose right)
+        public float vn;                // approach speed, m/s
+        public float vt;                // tangential (sliding) speed, m/s
+        public float jRigid;            // impulse a rigid wall would have needed
+        public float shearUsed;         // part of jn absorbed by a breakaway coupling
+        public bool separating;
+    }
+
+    public static float Cross2(Vector3 r, Vector3 j) { return r.z * j.x - r.x * j.z; }
+
+    public static ContactOut Resolve(ContactIn c)
+    {
+        var o = new ContactOut();
+        Vector3 n = c.normal; n.y = 0f;
+        Vector3 vRel = c.carVel - c.otherVel; vRel.y = 0f;
+        if (n.sqrMagnitude < 1e-6f) n = vRel.sqrMagnitude > 1e-6f ? -vRel : Vector3.forward;
+        n.Normalize();
+        float vn = -Vector3.Dot(vRel, n);
+        o.vn = Mathf.Max(0f, vn);
+        if (vn <= 1e-3f) { o.separating = true; return o; }
+        float invM = 1f / Mathf.Max(1f, c.carMass);
+        float invI = c.carInertia > 0f ? 1f / c.carInertia : 0f;
+        Vector3 r = c.point - c.carCom; r.y = 0f;
+        float rn = Cross2(r, n);
+        float kRigid = invM + rn * rn * invI;
+        float kN = kRigid + Mathf.Max(0f, c.otherInvMass);
+        float e = Mathf.Clamp01(c.restitution);
+        o.jRigid = (1f + e) * vn / kRigid;
+        float jnDyn = Mathf.Min((1f + e) * vn / kN, o.jRigid);
+        float jn = Mathf.Min(jnDyn + Mathf.Max(0f, c.shearImpulse), o.jRigid);
+        o.shearUsed = jn - jnDyn;
+        Vector3 vtv = vRel + n * vn;
+        float vt = vtv.magnitude;
+        o.vt = vt;
+        float jt = 0f;
+        Vector3 t = Vector3.zero;
+        if (vt > 1e-3f)
+        {
+            t = vtv / vt;
+            float rt = Cross2(r, t);
+            float kT = invM + rt * rt * invI + Mathf.Max(0f, c.otherInvMass);
+            jt = Mathf.Min(Mathf.Max(0f, c.friction) * jn, vt / kT);
+        }
+        o.impulse = n * jn - t * jt;
+        o.dvCar = o.impulse * invM;
+        o.dOmega = Cross2(r, o.impulse) * invI;
+        return o;
+    }
+
+    // Contact patch centre for a flat car face pressed on a flat
+    // surface. A box sweep reports ONE point of a face-to-face contact
+    // (often a corner), which would give a square hit a fake yaw kick.
+    // When the struck car face is within ~10 deg of the surface, the
+    // point moves along that face to the middle of the overlap with
+    // the other body (otherExtent: min/max of the other body along the
+    // face axis, relative to carCentre; null = a wall wider than the
+    // car). Oblique hits keep the real corner point.
+    public static Vector3 PatchPoint(Vector3 hitPoint, Vector3 n, Vector3 fwd, Vector3 right, Vector3 carCentre,
+                                     float halfLen, float halfWid, System.Func<Vector3, Vector2> otherExtent)
+    {
+        n.y = 0f;
+        if (n.sqrMagnitude < 1e-6f) return hitPoint;
+        n.Normalize();
+        float df = Vector3.Dot(-n, fwd), dr = Vector3.Dot(-n, right);
+        Vector3 tAx; float half, align;
+        if (Mathf.Abs(df) >= Mathf.Abs(dr)) { tAx = right; half = halfWid; align = Mathf.Abs(df); }
+        else { tAx = fwd; half = halfLen; align = Mathf.Abs(dr); }
+        float w = Mathf.Clamp01((align - 0.985f) / 0.012f);   // 1 within ~9 deg, 0 beyond 10 deg
+        if (w <= 0f) return hitPoint;
+        float lo = -half, hi = half;
+        if (otherExtent != null)
+        {
+            var ext = otherExtent(tAx);
+            lo = Mathf.Max(lo, ext.x); hi = Mathf.Min(hi, ext.y);
+            if (hi < lo) return hitPoint;
+        }
+        float off = Vector3.Dot(hitPoint - carCentre, tAx);
+        return hitPoint + tAx * ((0.5f * (lo + hi) - off) * w);
+    }
+
+    // Car vs rigid wall/building/barrier: energy loss grows with speed
+    // (crumple); no bounce at a creeping press so a pinned car does
+    // not buzz against the wall.
+    public static float WallRestitution(float vn)
+    {
+        if (vn < 0.5f) return 0f;
+        return Mathf.Lerp(0.25f, 0.10f, Mathf.Clamp01((vn - 2f) / 14f));
+    }
+    public const float WallFriction = 0.35f;     // painted steel on concrete, scraping
+    public const float CarCarRestitution = 0.10f;
+    public const float CarCarFriction = 0.30f;
+
+    // Collision masses (kg). The drive model keeps its route-2 power
+    // calibration mass (215 kg, CalFor) untouched; these are only the
+    // real curb masses used for momentum exchange.
+    public static float VehicleMassKg(string id)
+    {
+        switch (id)
+        {
+            case "m4": return 1600f;        // BMW M4 (user range 1400-1600)
+            case "silvia": return 1250f;    // S13 / 180SX
+            case "wraith": return 2400f;    // Rolls-Royce Wraith
+            case "dawn": return 2500f;      // Rolls-Royce Dawn
+            case "moto_ev": return 320f;    // X5 e-moto 250 kg + rider
+            default: return 1500f;
+        }
+    }
+    public static float YawInertia(float mass, float length, float width)
+    {
+        return mass * (length * length + width * width) / 12f;
+    }
+
+    // ---- knockable props ----
+    public enum PropKind { Cone, Bin, Bollard, Bench, SignPole, Lamp, LampSmall }
+    public struct PropSpec
+    {
+        public float mass;          // kg
+        public float height;        // m (pivot = base centre on the ground)
+        public float comFrac;       // CoM height / height
+        public float radius;        // horizontal half size, m
+        public float length;        // horizontal long size (bench), m
+        public float breakVn;       // approach speed that shears/tips it, m/s
+        public float shear;         // breakaway impulse absorbed, N s
+        public float restitution, friction, bounciness;
+    }
+    public static PropSpec Spec(PropKind k)
+    {
+        switch (k)
+        {
+            case PropKind.Cone:      return new PropSpec { mass = 3f,   height = 0.6f,  comFrac = 0.30f, radius = 0.19f, length = 0.4f, breakVn = 0.2f,  shear = 0f,   restitution = 0.30f, friction = 0.40f, bounciness = 0.30f };
+            case PropKind.Bin:       return new PropSpec { mass = 15f,  height = 0.92f, comFrac = 0.40f, radius = 0.32f, length = 0.64f, breakVn = 0.8f, shear = 0f,   restitution = 0.20f, friction = 0.40f, bounciness = 0.20f };
+            case PropKind.Bollard:   return new PropSpec { mass = 50f,  height = 0.76f, comFrac = 0.50f, radius = 0.09f, length = 0.18f, breakVn = 4.0f, shear = 600f, restitution = 0.15f, friction = 0.40f, bounciness = 0.15f };
+            case PropKind.Bench:     return new PropSpec { mass = 60f,  height = 1.0f,  comFrac = 0.45f, radius = 0.35f, length = 2.2f, breakVn = 2.5f,  shear = 300f, restitution = 0.15f, friction = 0.45f, bounciness = 0.10f };
+            case PropKind.SignPole:  return new PropSpec { mass = 40f,  height = 3.0f,  comFrac = 0.55f, radius = 0.06f, length = 0.12f, breakVn = 4.0f, shear = 400f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
+            case PropKind.LampSmall: return new PropSpec { mass = 90f,  height = 6.3f,  comFrac = 0.40f, radius = 0.15f, length = 0.3f, breakVn = 5.56f, shear = 600f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
+            default:                 return new PropSpec { mass = 170f, height = 10f,   comFrac = 0.40f, radius = 0.12f, length = 0.24f, breakVn = 5.56f, shear = 900f, restitution = 0.10f, friction = 0.40f, bounciness = 0.12f };
+        }
+    }
+    // Principal inertia about the CoM (x = tip axis, y = vertical, z =
+    // second tip axis) treating the prop as a solid box radius x
+    // height x length with its CoM moved to comFrac (parallel axis).
+    public static Vector3 PropInertia(PropSpec s, float heightOverride = -1f)
+    {
+        float h = heightOverride > 0f ? heightOverride : s.height;
+        float w = s.radius * 2f, l = Mathf.Max(w, s.length);
+        float dc = (s.comFrac - 0.5f) * h;
+        float tip = s.mass * (h * h + w * w) / 12f + s.mass * dc * dc;
+        float tipL = s.mass * (h * h + l * l) / 12f + s.mass * dc * dc;
+        float yaw = s.mass * (w * w + l * l) / 12f;
+        return new Vector3(tipL, yaw, tip);
+    }
+    // 1/m_eff of a free prop at a contact point, along the horizontal
+    // normal n: 1/m + (rho x n) . I^-1 (rho x n), rho = contact - CoM.
+    // Inertia is taken axis-aligned in the prop frame (yaw yawDeg).
+    public static float PropInvMassAt(PropSpec s, Vector3 inertia, Vector3 pivot, float yawDeg,
+                                      Vector3 contact, Vector3 n, float heightOverride = -1f)
+    {
+        float h = heightOverride > 0f ? heightOverride : s.height;
+        Vector3 com = pivot + Vector3.up * (h * s.comFrac);
+        Vector3 rho = contact - com;
+        Vector3 ax = Vector3.Cross(rho, n);   // angular impulse direction per unit J
+        var q = Quaternion.Euler(0f, -yawDeg, 0f);
+        Vector3 la = q * ax;                   // into prop-local frame
+        float inv = 1f / s.mass;
+        inv += la.x * la.x / Mathf.Max(1e-4f, inertia.x)
+             + la.y * la.y / Mathf.Max(1e-4f, inertia.y)
+             + la.z * la.z / Mathf.Max(1e-4f, inertia.z);
+        return inv;
+    }
+
+    // Crash pulse spread for static obstacles: 0.03-0.12 s grows with
+    // dv (real 56 km/h barrier pulse ~0.1 s); small dv applies at once.
+    public static float PulseSeconds(float dvMag)
+    {
+        if (dvMag < 3f) return 0f;
+        return Mathf.Clamp(0.03f + 0.006f * dvMag, 0.03f, 0.12f);
+    }
+
+    // ---- feedback tuning ----
+    const float DvScrape = 0.6f;      // below: silent contact
+    const float DvMid = 3f;
+    const float DvHeavy = 8f;
+    const float DvThrottleCut = 12f;
+    const float CooldownSec = 0.35f;
     const float ScrapeSoundCooldownSec = 0.4f;
-    const float CamImpulseMid = 0.06f;    // m, along -normal
-    const float CamImpulseHeavy = 0.14f;  // m
-    const float CamTau = 0.08f;           // exp decay, research 3.3
-    const float PitchMidDeg = 1.5f;
-    const float PitchHeavyDeg = 3.0f;
-    const float RollHeavyDeg = 2.0f;
-    const float BodyTau = 0.10f;          // ~0.3 s settle
-    const float FovKickHeavyDeg = -3.0f;
+    const float CamImpulseMid = 0.035f;   // m, along -normal
+    const float CamImpulseHeavy = 0.07f;  // m
+    const float CamTau = 0.08f;
+    const float PitchMidDeg = 1.0f;
+    const float PitchHeavyDeg = 2.0f;
+    const float RollHeavyDeg = 1.5f;
+    const float BodyTau = 0.10f;
+    const float FovKickHeavyDeg = -1.5f;
     const float FovTau = 0.12f;
-    const float ThrottleCutMid = 0.20f;
-    const float ThrottleCutHeavy = 0.35f;
-    const float AlignKScrape = 0.20f;     // web moto verbatim
-    const float AlignKMid = 0.10f;
-    const float AlignCapRad = 0.105f;     // ~6 deg per event
+    const float ThrottleCutHeavy = 0.15f;
+
+    public struct Result
+    {
+        public Tier tier;
+        public float dv;           // |car dv|, m/s
+        public float vn;
+        public bool fired;         // new impact event (feedback played)
+        public float pulseSec;     // crash-pulse length GameMain spreads dv over (static only)
+    }
 
     // ---- live state, read by GameMain hooks ----
     Vector3 camOffset = Vector3.zero;
@@ -80,7 +267,7 @@ public class ImpactFeedback
     float throttleCut = 0f;
     float cooldown = 0f, scrapeSoundCd = 0f;
     Tier lastTier = Tier.None;
-    float lastVn = 0f;
+    float lastDv = 0f, lastVn = 0f;
 
     public Vector3 CamOffset { get { return camOffset; } }
     public float PitchDeg { get { return pitchDeg; } }
@@ -92,139 +279,98 @@ public class ImpactFeedback
     public int ThumpCount { get; private set; }
     public int ScrapeCount { get; private set; }
     public int HeavyCount { get; private set; }
+    public int PropHits { get; private set; }
     public Tier LastTier { get { return lastTier; } }
     public float LastVn { get { return lastVn; } }
-    public float LastRetain { get; private set; }
+    public float LastDv { get; private set; }
     public float PeakCamOffset { get; private set; }
-    // Clear live state (vehicle switch / respawn); counters kept.
+
     public void Reset()
     {
         camOffset = Vector3.zero;
         pitchDeg = 0f; rollDeg = 0f; fovKickDeg = 0f;
         throttleCut = 0f; cooldown = 0f; scrapeSoundCd = 0f;
-        lastTier = Tier.None; lastVn = 0f;
+        lastTier = Tier.None; lastDv = 0f; lastVn = 0f;
     }
 
     public void ResetCounters()
     {
-        ThumpCount = 0; ScrapeCount = 0; HeavyCount = 0;
-        PeakCamOffset = 0f; LastRetain = 1f;
+        ThumpCount = 0; ScrapeCount = 0; HeavyCount = 0; PropHits = 0;
+        PeakCamOffset = 0f; LastDv = 0f;
     }
 
-    // Called from DriveCar when the sweep reports blocked
-    // (allow < travel). speed is the signed scalar carSpeed,
-    // moveDir = fwd * sign(speed) (unit, horizontal), normal/point
-    // from CarBlockedDist (normal may be -moveDir fallback when only
-    // the corner sweep blocked). dt is the DriveCar substep dt.
-    // audioParent/soundOn mirror GameMain's UI/engine audio gating.
-    public Result OnImpact(float speed, Vector3 moveDir, Vector3 fwd,
-                           Vector3 right, Vector3 normal, Vector3 hitPoint,
-                           Vector3 carPos, float dt,
-                           Transform audioParent, bool soundOn)
+    // Feedback for a resolved contact. co comes from Resolve; n is the
+    // contact normal (obstacle -> car). propGain > 0 marks a knocked
+    // prop (its own clunk, scaled by the impulse) instead of a car thud.
+    public Result OnContact(ContactOut co, Vector3 fwd, Vector3 right, Vector3 n,
+                            Vector3 hitPoint, Vector3 carPos, bool staticHit, float propGain,
+                            Transform audioParent, bool soundOn)
     {
-        var res = new Result { retain = 1f, tier = Tier.None, vn = 0f,
-                               fired = false, yawAlignRad = 0f };
-        float spd = Mathf.Abs(speed);
-        if (spd < 0.05f) return res;
-
-        Vector3 n = normal; n.y = 0f;
-        if (n.sqrMagnitude < 1e-4f) n = -moveDir;   // degenerate normal
-        n.Normalize();
-        float cos = Mathf.Clamp01(Vector3.Dot(moveDir, -n));
-        float vn = spd * cos;
-        res.vn = vn;
-        Tier tier = vn < VnMid ? Tier.Scrape
-                  : vn < VnHeavy ? Tier.Mid : Tier.Heavy;
+        var res = new Result { tier = Tier.None, vn = co.vn, fired = false, pulseSec = 0f };
+        if (co.separating) return res;
+        float dv = co.dvCar.magnitude;
+        res.dv = dv;
+        res.pulseSec = staticHit ? PulseSeconds(dv) : 0f;
+        Tier tier = dv < DvScrape ? Tier.None : dv < DvMid ? Tier.Scrape : dv < DvHeavy ? Tier.Mid : Tier.Heavy;
         res.tier = tier;
 
-        bool escalated = tier > lastTier && vn > lastVn * 1.2f;
-        bool isEvent = cooldown <= 0f || escalated;
-
-        if (!isEvent)
+        // continuous scrape noise while sliding along a surface
+        if (co.vt > 2f && co.vn < 3f && scrapeSoundCd <= 0f && propGain <= 0f)
         {
-            // Sustained contact: friction-like drag only, no feedback.
-            // Head-on (cos~1) decays at 18/s toward creep; a shallow
-            // scrape (cos~0.17) at ~1/s, so sliding along a wall
-            // keeps most of its speed. Throttle cut (set by the
-            // event) stops the player re-accelerating into the wall.
-            res.retain = Mathf.Exp(-(0.5f + 17.5f * cos * cos) * dt);
-            LastRetain = res.retain;
-            return res;
+            scrapeSoundCd = ScrapeSoundCooldownSec;
+            ScrapeCount++;
+            PlayClip(audioParent, soundOn, ClipKind.Scrape, Mathf.Lerp(0.05f, 0.14f, Mathf.Clamp01(co.vt / 20f)));
         }
+        if (propGain > 0f)
+        {
+            PropHits++;
+            PlayClip(audioParent, soundOn, ClipKind.Thump, Mathf.Clamp(propGain, 0.08f, 0.5f));
+            if (propGain > 0.3f) PlayClip(audioParent, soundOn, ClipKind.Burst, propGain * 0.4f);
+        }
+        if (tier == Tier.None) { LastDv = dv; return res; }
 
-        // ---- new impact event ----
+        bool escalated = tier > lastTier && dv > lastDv * 1.2f;
+        if (cooldown > 0f && !escalated) { LastDv = dv; return res; }
+
         res.fired = true;
         cooldown = CooldownSec;
-        lastTier = tier;
-        lastVn = vn;
-        float dirSign = speed >= 0f ? 1f : -1f;
-
-        if (tier == Tier.Scrape)
+        lastTier = tier; lastDv = dv; lastVn = co.vn; LastDv = dv;
+        Vector3 nh = n; nh.y = 0f;
+        if (nh.sqrMagnitude < 1e-4f) nh = -fwd;
+        nh.Normalize();
+        // body nod: deceleration along the nose dips it (+X Euler)
+        float along = -Vector3.Dot(co.dvCar, fwd) / Mathf.Max(dv, 1e-3f);
+        if (tier == Tier.Mid)
         {
-            res.retain = RetainScrape;
-            if (vn > 0.8f && scrapeSoundCd <= 0f)
-            {
-                scrapeSoundCd = ScrapeSoundCooldownSec;
-                ScrapeCount++;
-                PlayClip(audioParent, soundOn, ClipKind.Scrape, 0.08f);
-            }
-        }
-        else if (tier == Tier.Mid)
-        {
-            res.retain = RetainMid;
-            throttleCut = Mathf.Max(throttleCut, ThrottleCutMid);
-            camOffset = -n * CamImpulseMid + Vector3.down * (CamImpulseMid * 0.3f);
-            pitchDeg = PitchMidDeg * dirSign;
+            camOffset = -nh * CamImpulseMid + Vector3.down * (CamImpulseMid * 0.3f);
+            pitchDeg = PitchMidDeg * along;
             ThumpCount++;
-            float gain = Mathf.Lerp(0.20f, 0.45f,
-                                    Mathf.Clamp01((vn - VnMid) / (VnHeavy - VnMid)));
-            PlayClip(audioParent, soundOn, ClipKind.Thump, gain);
+            if (propGain <= 0f)
+                PlayClip(audioParent, soundOn, ClipKind.Thump,
+                         Mathf.Lerp(0.20f, 0.45f, Mathf.Clamp01((dv - DvMid) / (DvHeavy - DvMid))));
         }
-        else
+        else if (tier == Tier.Heavy)
         {
-            res.retain = vn > VnVeryHeavy ? RetainVeryHeavy : RetainHeavy;
-            throttleCut = Mathf.Max(throttleCut, ThrottleCutHeavy);
-            camOffset = -n * CamImpulseHeavy + Vector3.down * (CamImpulseHeavy * 0.3f);
-            pitchDeg = PitchHeavyDeg * dirSign;
-            // Roll away from the struck side: hit on the right
-            // (lat > 0) tips the top left = +EulerZ in this rig
-            // (see DriveCar dynRoll sign note).
+            camOffset = -nh * CamImpulseHeavy + Vector3.down * (CamImpulseHeavy * 0.3f);
+            pitchDeg = PitchHeavyDeg * along;
+            // roll away from the struck side (see DriveCar dynRoll sign note)
             float lat = Vector3.Dot(hitPoint - carPos, right);
             rollDeg = RollHeavyDeg * Mathf.Clamp(lat / 0.9f, -1f, 1f);
             fovKickDeg = FovKickHeavyDeg;
+            if (dv > DvThrottleCut) throttleCut = Mathf.Max(throttleCut, ThrottleCutHeavy);
             ThumpCount++;
             HeavyCount++;
-            PlayClip(audioParent, soundOn, ClipKind.Thump, 0.60f);
-            PlayClip(audioParent, soundOn, ClipKind.Burst, 0.35f);
+            if (propGain <= 0f)
+            {
+                PlayClip(audioParent, soundOn, ClipKind.Thump, 0.60f);
+                PlayClip(audioParent, soundOn, ClipKind.Burst, 0.35f);
+            }
             // (collision phone vibration removed at the user's request)
         }
         PeakCamOffset = Mathf.Max(PeakCamOffset, camOffset.magnitude);
-
-        // Heading align toward the wall tangent so the car slides
-        // off instead of staying pinned (web moto 0.20). Forward
-        // impacts only; reversing into a wall must not swing the
-        // nose. Returned to GameMain to be added to the next
-        // substep's yawStep BEFORE CornerSweepFrac, so the corner
-        // sweep still guarantees zero clipping.
-        if (speed > 0f && tier != Tier.Heavy)
-        {
-            Vector3 tangent = moveDir - n * Vector3.Dot(moveDir, n);
-            if (tangent.sqrMagnitude > 1e-4f)
-            {
-                tangent.Normalize();
-                float ang = Mathf.Atan2(Vector3.Cross(fwd, tangent).y,
-                                        Vector3.Dot(fwd, tangent));
-                float k = tier == Tier.Scrape ? AlignKScrape : AlignKMid;
-                res.yawAlignRad = Mathf.Clamp(ang * k, -AlignCapRad, AlignCapRad);
-            }
-        }
-
-        LastRetain = res.retain;
-        Debug.Log("IMPACT tier=" + tier + " vn=" + vn.ToString("F2")
-                  + " speed=" + speed.ToString("F2")
-                  + " retain=" + res.retain.ToString("F2")
-                  + " cos=" + cos.ToString("F2")
-                  + " alignDeg=" + (res.yawAlignRad * Mathf.Rad2Deg).ToString("F2")
+        Debug.Log("IMPACT tier=" + tier + " dv=" + dv.ToString("F2") + " vn=" + co.vn.ToString("F2")
+                  + " vt=" + co.vt.ToString("F2") + " dOmega=" + co.dOmega.ToString("F2")
+                  + " pulse=" + res.pulseSec.ToString("F3") + " static=" + staticHit
                   + " thumps=" + ThumpCount + " scrapes=" + ScrapeCount);
         return res;
     }
@@ -242,7 +388,7 @@ public class ImpactFeedback
         throttleCut = Mathf.Max(0f, throttleCut - dt);
         cooldown = Mathf.Max(0f, cooldown - dt);
         scrapeSoundCd = Mathf.Max(0f, scrapeSoundCd - dt);
-        if (cooldown <= 0f) { lastTier = Tier.None; lastVn = 0f; }
+        if (cooldown <= 0f) { lastTier = Tier.None; lastDv = 0f; }
     }
 
     // ---- synthesised impact audio (zero assets, same approach as
@@ -332,5 +478,85 @@ public class ImpactFeedback
         for (int i = 0; i < n; i++) data[i] /= peak;
         clip.SetData(data, 0);
         return clip;
+    }
+}
+
+// Collision-only motion state that the scalar drive model lacks
+// (collision-feel round). The drive model keeps carSpeed along the
+// travel heading (grip); what an impact adds on top lives here:
+//   slide  - horizontal world velocity perpendicular to the heading
+//            (after a glancing hit the car keeps sliding sideways);
+//            tyres kill it at mu_lat*g = 7.8 m/s^2 (Coulomb).
+//   spin   - extra yaw rate from an off-centre impulse, decaying
+//            exp(-t/0.35 s) plus 1.5 rad/s^2 (tyre yaw resistance).
+//   pulse  - remaining velocity change of a static-obstacle crash
+//            pulse, applied linearly over pulseLeft seconds.
+// Spin yaw rotates the body WITHOUT rotating the world velocity
+// (Rebase), so a car spun by a hit keeps travelling where it was
+// going until the tyres pull the slide out.
+public class CarMotion
+{
+    public Vector3 slide = Vector3.zero;
+    public float spin = 0f;
+    public Vector3 pulseDV = Vector3.zero;
+    public float pulseLeft = 0f;
+    public const float SlideDecel = 7.8f;     // 0.8 g lateral tyre friction
+    public const float SpinTau = 0.35f;
+    public const float SpinDecel = 1.5f;
+
+    public bool PulseActive { get { return pulseLeft > 0f; } }
+    public bool Moving { get { return slide.sqrMagnitude > 1e-4f || Mathf.Abs(spin) > 1e-3f || pulseLeft > 0f; } }
+
+    public void Reset() { slide = Vector3.zero; spin = 0f; pulseDV = Vector3.zero; pulseLeft = 0f; }
+
+    // World velocity -> (signed speed along moveDir, perpendicular slide).
+    public static void Split(Vector3 vw, Vector3 moveDir, out float speed, out Vector3 slideOut)
+    {
+        vw.y = 0f;
+        speed = Vector3.Dot(vw, moveDir);
+        slideOut = vw - moveDir * speed;
+        slideOut.y = 0f;
+    }
+
+    public Vector3 World(float speed, Vector3 moveDir) { return moveDir * speed + slide; }
+
+    // Add a velocity change now (dynamic contacts) or as a pulse.
+    public void AddDv(ref float speed, Vector3 moveDir, Vector3 dv, float pulseSec)
+    {
+        if (pulseSec > 0f) { pulseDV += dv; pulseLeft = Mathf.Max(pulseLeft, pulseSec); return; }
+        Split(World(speed, moveDir) + dv, moveDir, out speed, out slide);
+    }
+
+    // Body heading moved from oldDir to newDir by spin only: keep the
+    // world velocity, re-split it on the new heading.
+    public void Rebase(ref float speed, Vector3 oldDir, Vector3 newDir)
+    {
+        Split(World(speed, oldDir), newDir, out speed, out slide);
+    }
+
+    // Per substep: pulse slice, then slide and spin decay.
+    public void Step(ref float speed, Vector3 moveDir, float dt)
+    {
+        if (pulseLeft > 0f)
+        {
+            float f = Mathf.Min(1f, dt / pulseLeft);
+            var d = pulseDV * f;
+            pulseDV -= d;
+            pulseLeft = f >= 1f ? 0f : pulseLeft - dt;
+            if (pulseLeft <= 0f) pulseDV = Vector3.zero;
+            Split(World(speed, moveDir) + d, moveDir, out speed, out slide);
+        }
+        float s = slide.magnitude;
+        if (s > 0f)
+        {
+            float ns = Mathf.Max(0f, s - SlideDecel * dt);
+            slide = ns < 0.01f ? Vector3.zero : slide * (ns / s);
+        }
+        if (spin != 0f)
+        {
+            float a = Mathf.Abs(spin);
+            float na = Mathf.Max(0f, a * Mathf.Exp(-dt / SpinTau) - SpinDecel * dt);
+            spin = na < 0.005f ? 0f : Mathf.Sign(spin) * na;
+        }
     }
 }

@@ -239,6 +239,15 @@ public partial class NewCityBuilder : MonoBehaviour
 
         public MB B(string mat)
         {
+            if (brk != null)
+            {
+                // breakable capture: this prop's geometry goes to its own
+                // instance (Breakables batches it per cell at Finish)
+                string bk = mat + "|" + brkGroup;
+                MB bmb;
+                if (!brkMB.TryGetValue(bk, out bmb)) { bmb = new MB(); brkMB[bk] = bmb; }
+                return bmb;
+            }
             string key = chunk + "|" + mat;
             if (!builders.TryGetValue(key, out var mb)) { mb = new MB(); builders[key] = mb; }
             return mb;
@@ -262,6 +271,52 @@ public partial class NewCityBuilder : MonoBehaviour
                 default: return LayerProp; // prop/tree/lamp/hedge/fence/bin/...
             }
         }
+        // ---- knockable props (collision-feel round, see Breakables.cs) ----
+        Breakables.Instance brk;
+        Dictionary<string, MB> brkMB;
+        int brkGroup;
+        readonly List<KeyValuePair<Breakables.Instance, Dictionary<string, MB>>> brkDone
+            = new List<KeyValuePair<Breakables.Instance, Dictionary<string, MB>>>();
+        public void BeginBreakable(ImpactFeedback.PropKind kind, Vector3 pivot, float yawDeg, float height)
+        {
+            brk = Breakables.Begin(kind, pivot, yawDeg, height);
+            brkMB = new Dictionary<string, MB>();
+            brkGroup = 0;
+        }
+        public void BreakGroup(int g, Vector3 headAnchorLocal)
+        {
+            brkGroup = g;
+            if (brk != null) brk.headAnchor = headAnchorLocal;
+        }
+        public void EndBreakable()
+        {
+            if (brk != null) brkDone.Add(new KeyValuePair<Breakables.Instance, Dictionary<string, MB>>(brk, brkMB));
+            brk = null; brkMB = null; brkGroup = 0;
+        }
+        void FinishBreakables()
+        {
+            foreach (var kv in brkDone)
+                foreach (var m in kv.Value)
+                {
+                    var bits = m.Key.Split('|');
+                    string matName = bits[0];
+                    if (m.Value.t.Count == 0 || !mats.ContainsKey(matName)) continue;
+                    kv.Key.parts.Add(new Breakables.Part
+                    {
+                        mat = mats[matName],
+                        v = m.Value.v.ToArray(), n = m.Value.n.ToArray(), uv = m.Value.uv.ToArray(),
+                        t = m.Value.t.ToArray(),
+                        group = int.Parse(bits[1]),
+                        emissive = matName == "lampHead",
+                        shadows = !NoCast.Contains(matName),
+                    });
+                }
+            brkDone.Clear();
+            // builder space == world (World_<id>/MapGeo at the origin, scale 1 for newcity)
+            res.meshObjects += Breakables.FinishBuild(res.root.transform, 100f, null);
+            res.triangles += Breakables.LastBuildTris;
+        }
+
         GameObject ColliderGo(string name, string kind, Vector3 center, float yawDeg)
         {
             var go = new GameObject("col_" + name);
@@ -276,6 +331,7 @@ public partial class NewCityBuilder : MonoBehaviour
             var go = ColliderGo(name, kind, center, yawDeg);
             var bc = go.AddComponent<BoxCollider>();
             bc.center = Vector3.zero; bc.size = size;
+            if (brk != null) Breakables.AddCollider(brk, bc);
             var ext = new Vector3(
                 Mathf.Abs(Mathf.Cos(yawDeg * Mathf.Deg2Rad)) * size.x + Mathf.Abs(Mathf.Sin(yawDeg * Mathf.Deg2Rad)) * size.z,
                 size.y,
@@ -293,6 +349,7 @@ public partial class NewCityBuilder : MonoBehaviour
             var go = ColliderGo(name, kind, center, 0f);
             var cc = go.AddComponent<CapsuleCollider>();
             cc.center = Vector3.zero; cc.radius = r; cc.height = Mathf.Max(h, r * 2f); cc.direction = 1;
+            if (brk != null) Breakables.AddCollider(brk, cc);
             res.registry.Add(new RegistryEntry
             {
                 name = name, kind = kind, bounds = new Bounds(center, new Vector3(r * 2, h, r * 2)),
@@ -539,6 +596,7 @@ public partial class NewCityBuilder : MonoBehaviour
                 chunk = saved;
             }
             res.materials = mats.Count;
+            FinishBreakables();
         }
     }
 
@@ -559,6 +617,7 @@ public partial class NewCityBuilder : MonoBehaviour
     public static BuildResult BuildCity(Transform parent)
     {
         s_runtime = new List<UnityEngine.Object>();
+        Breakables.Clear();
         var ctx = new Ctx();
         ctx.res.root = new GameObject("NewCityRoot");
         if (parent != null) ctx.res.root.transform.SetParent(parent, false);
@@ -1325,11 +1384,24 @@ public partial class NewCityBuilder : MonoBehaviour
         LeafCluster(ctx, new Vector3(x, baseY + r * 0.72f, z), r * 0.95f, HashSeed(x * 3, z * 3), 8, 0.72f, 0.5f);
     }
 
-    static void Lamp(Ctx ctx, float x, float z, float armDx, float armDz)
+    // Breakaway lamp (collision-feel round): pole + base housing + arm/
+    // head (+ the corner street-name blades it carries) are one
+    // Breakables instance; a 5 cm base plate stays static as the stub.
+    static void Lamp(Ctx ctx, float x, float z, float armDx, float armDz, bool blades = false)
     {
+        ctx.Cylinder("lamp_plate", "lamp", new Vector3(x, 0.025f, z), 0.30f, 0.05f, "darkMetal", 6, collider: false);
+        ctx.AoDisc(x, z, 0.8f);
+        ctx.BeginBreakable(ImpactFeedback.PropKind.LampSmall, new Vector3(x, 0f, z), 0f, 6.3f);
         ctx.Cylinder("lamp_pole", "lamp", new Vector3(x, 3f, z), 0.15f, 6f, "pole", 6, rTop: 0.09f);
         ctx.Cylinder("lamp_base", "lamp", new Vector3(x, 0.3f, z), 0.26f, 0.6f, "darkMetal", 6);
-        ctx.AoDisc(x, z, 0.8f);
+        if (blades)
+        {
+            ctx.WallQuad(new Vector3(x - 1.55f, 3.58f, z), 3.1f, 0.62f, 0f, "streetA");
+            ctx.WallQuad(new Vector3(x - 1.55f, 3.58f, z), 3.1f, 0.62f, 180f, "streetA");
+            ctx.WallQuad(new Vector3(x, 2.92f, z - 1.55f), 3.1f, 0.62f, 90f, "streetB");
+            ctx.WallQuad(new Vector3(x, 2.92f, z - 1.55f), 3.1f, 0.62f, 270f, "streetB");
+        }
+        ctx.BreakGroup(1, new Vector3(0f, 5.95f, 0f));
         var top = new Vector3(x, 5.95f, z);
         var mid = new Vector3(x + armDx * 1.2f, 6.25f, z + armDz * 1.2f);
         var end = new Vector3(x + armDx * 2.3f, 6.15f, z + armDz * 2.3f);
@@ -1341,20 +1413,27 @@ public partial class NewCityBuilder : MonoBehaviour
         ctx.B("lampHead").Quad(new Vector3(end.x - 0.48f, hy, end.z - 0.15f), new Vector3(end.x + 0.48f, hy, end.z - 0.15f),
             new Vector3(end.x + 0.48f, hy, end.z + 0.15f), new Vector3(end.x - 0.48f, hy, end.z + 0.15f),
             new Vector2(0, 0), new Vector2(1, 0), new Vector2(1, 1), new Vector2(0, 1));
+        ctx.EndBreakable();
         ctx.AddOverhead("lamp_head", end, new Vector3(1.15f, 0.16f, 0.42f));
     }
 
     static void Bin(Ctx ctx, float x, float z)
     {
+        ctx.BeginBreakable(ImpactFeedback.PropKind.Bin, new Vector3(x, 0f, z), 0f, 0.97f);
         ctx.Cylinder("trash_bin", "prop", new Vector3(x, 0.43f, z), 0.32f, 0.86f, "binGreen", 7, rTop: 0.28f);
         ctx.Cylinder("trash_bin_lid", "prop", new Vector3(x, 0.92f, z), 0.35f, 0.1f, "darkMetal", 7, collider: false);
+        ctx.EndBreakable();
         ctx.AoDisc(x, z, 0.55f);
     }
 
+    // Breakaway bollard (collision-feel round): knocked over above
+    // ~15 km/h approach, a rigid post below that.
     static void Bollard(Ctx ctx, float x, float z)
     {
+        ctx.BeginBreakable(ImpactFeedback.PropKind.Bollard, new Vector3(x, 0f, z), 0f, 0.76f);
         ctx.Cylinder("bollard", "prop", new Vector3(x, 0.38f, z), 0.09f, 0.76f, "darkMetal", 7);
         ctx.Cylinder("bollard_band", "prop", new Vector3(x, 0.62f, z), 0.095f, 0.12f, "yellow", 7, collider: false);
+        ctx.EndBreakable();
         ctx.AoDisc(x, z, 0.35f);
     }
 
@@ -1498,6 +1577,7 @@ public partial class NewCityBuilder : MonoBehaviour
         float cs = Mathf.Cos(yawDeg * Mathf.Deg2Rad), sn = Mathf.Sin(yawDeg * Mathf.Deg2Rad);
         Vector3 Off(float lx, float lz) => new Vector3(cx + lx * cs + lz * sn, 0, cz - lx * sn + lz * cs);
         var seat = Off(0, 0); seat.y = 0.46f;
+        ctx.BeginBreakable(ImpactFeedback.PropKind.Bench, new Vector3(cx, 0f, cz), yawDeg, 1.03f);
         ctx.RotBox("bench_seat", "prop", seat, new Vector3(2.2f, 0.09f, 0.55f), yawDeg, "trunk", "trunk", 0.3f, 0.3f, collider: false);
         var back = Off(0, 0.3f); back.y = 0.78f;
         ctx.RotBox("bench_back", "prop", back, new Vector3(2.2f, 0.5f, 0.08f), yawDeg, "trunk", "trunk", 0.3f, 0.3f, collider: false);
@@ -1507,6 +1587,7 @@ public partial class NewCityBuilder : MonoBehaviour
             ctx.RotBox("bench_leg", "prop", leg, new Vector3(0.09f, 0.44f, 0.5f), yawDeg, "darkMetal", "darkMetal", 0.2f, 0.2f, collider: false);
         }
         ctx.AddBoxCollider("bench", "prop", new Vector3(cx, 0.5f, cz), new Vector3(2.2f, 1.0f, 0.7f), yawDeg);
+        ctx.EndBreakable();
         ctx.AoDisc(cx, cz, 1.5f);
     }
 
@@ -1537,10 +1618,12 @@ public partial class NewCityBuilder : MonoBehaviour
 
     static void Cone(Ctx ctx, float x, float z)
     {
+        ctx.BeginBreakable(ImpactFeedback.PropKind.Cone, new Vector3(x, 0f, z), 0f, 0.6f);
         ctx.Cylinder("cone", "prop", new Vector3(x, 0.3f, z), 0.19f, 0.6f, "cone", 8, collider: false, rTop: 0.035f);
         ctx.AddCapsuleCollider("cone", "prop", new Vector3(x, 0.3f, z), 0.13f, 0.6f);
         ctx.Cylinder("cone_band", "prop", new Vector3(x, 0.34f, z), 0.125f, 0.14f, "white", 8, collider: false, rTop: 0.10f);
         ctx.Box("cone_base", "prop", new Vector3(x, 0.025f, z), new Vector3(0.42f, 0.05f, 0.42f), "cone", "cone", 0.2f, 0.2f, collider: false);
+        ctx.EndBreakable();
     }
 
 
@@ -2642,7 +2725,7 @@ public partial class NewCityBuilder : MonoBehaviour
         foreach (float rx in RoadLines)
             foreach (float rz in RoadLines)
             {
-                Lamp(ctx, rx + 8.6f, rz + 8.6f, -0.7f, -0.7f);
+                Lamp(ctx, rx + 8.6f, rz + 8.6f, -0.7f, -0.7f, blades: ci % 2 == 0);
                 // four corners, heads facing the approach they control:
                 // SE corner controls northbound (faces -z/south traffic),
                 // NW controls southbound, SW eastbound, NE westbound.
@@ -2652,11 +2735,8 @@ public partial class NewCityBuilder : MonoBehaviour
                 TrafficLight(ctx, rx + 8.9f, rz + 8.9f, 90f, false);
                 if (ci % 2 == 0)
                 {
+                    // blades are built by Lamp (they ride the breakaway pole)
                     float px = rx + 8.6f, pz = rz + 8.6f;
-                    ctx.WallQuad(new Vector3(px - 1.55f, 3.58f, pz), 3.1f, 0.62f, 0f, "streetA");
-                    ctx.WallQuad(new Vector3(px - 1.55f, 3.58f, pz), 3.1f, 0.62f, 180f, "streetA");
-                    ctx.WallQuad(new Vector3(px, 2.92f, pz - 1.55f), 3.1f, 0.62f, 90f, "streetB");
-                    ctx.WallQuad(new Vector3(px, 2.92f, pz - 1.55f), 3.1f, 0.62f, 270f, "streetB");
                     ctx.AddOverhead("street_blade", new Vector3(px, 3.25f, pz), new Vector3(3.2f, 1.3f, 3.2f));
                 }
                 if (ci % 3 == 0) Bin(ctx, rx - 9.6f, rz + 7.6f);
