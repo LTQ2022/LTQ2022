@@ -15,8 +15,8 @@ using UnityEngine.Rendering;
 //   * far clip ~1600 m (the map is ~2.1 x 1.8 km; skyline boxes beyond)
 //   * linear fog closing just before the far clip (no hard cut-off line)
 //   * sun shadow strength 0.8 (sky fill lightens shadows)
-//   * mobile-friendly shadows: on phones cap distance 120 m / 2 cascades
-//     / 2048 px, whatever the graphics preset asked for
+//   * mobile-friendly shadows: on phones cap the shadow distance at 120 m
+//     (cascade count / resolution follow the graphics preset)
 //
 // Hooks (GameMain): ActivateWorld -> Enter after the city is built (Exit
 // for any other map), ApplyGfx -> Apply after SkySetup.ApplyFog.
@@ -159,9 +159,11 @@ public static class ShenzhenLook
         if ((int)QualitySettings.shadowResolution != s_setShadowRes) s_snap.shadowRes = (int)QualitySettings.shadowResolution;
         if (Application.isMobilePlatform)
         {
+            // distance cap only: the old 2-cascade / High-res clamp made the
+            // 高·软 preset (4 cascades, 4096 atlas) silently drop to a
+            // 2-cascade map on 深城 = blocky car shadows. Cascade splits are
+            // fractions, so the near cascade only gets tighter here.
             QualitySettings.shadowDistance = Mathf.Min(s_snap.shadowDistance, MobileShadowDist);
-            QualitySettings.shadowCascades = Mathf.Min(s_snap.shadowCascades, 2);
-            QualitySettings.shadowResolution = (ShadowResolution)Mathf.Min(s_snap.shadowRes, (int)ShadowResolution.High);
         }
         s_setShadowDist = QualitySettings.shadowDistance;
         s_setCascades = QualitySettings.shadowCascades;

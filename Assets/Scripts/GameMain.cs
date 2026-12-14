@@ -363,7 +363,7 @@ public class GameMain : MonoBehaviour
     // default 均衡. Replaces the old two-tier toggle entirely.) ----
     int gfxPreset = 1;        // 0 流畅 1 均衡 2 画质 3 自定义
     int gfxAA = 2;            // MSAA: 0 / 2 / 4
-    int gfxShadow = 2;        // 0 关 1 低 2 高 3 高+软阴影(远距+4级联)
+    int gfxShadow = 2;        // 0 关 1 低(硬 1024 2级联 60m) 2 高(软 2048 2级联 90m) 3 高·软(软 4096 4级联 120m, 近级联 18m) -- see ShadowTierFor
     float gfxRes = 0.85f;     // render resolution scale
     int gfxTex = 1;           // texture quality: 0 半 1 全
     int gfxView = 1;          // view distance: 0 近 1 中 2 远 (far plane + fog)
@@ -7439,39 +7439,7 @@ public class GameMain : MonoBehaviour
         QualitySettings.anisotropicFiltering = AnisotropicFiltering.ForceEnable;
         QualitySettings.shadowProjection = ShadowProjection.CloseFit;
         QualitySettings.masterTextureLimit = gfxTex == 0 ? 1 : 0;
-        switch (gfxShadow)
-        {
-            case 0:
-                QualitySettings.shadows = ShadowQuality.Disable;
-                if (sun != null) sun.shadows = LightShadows.None;
-                break;
-            case 1:
-                QualitySettings.shadows = ShadowQuality.All;
-                QualitySettings.shadowResolution = ShadowResolution.Low;
-                QualitySettings.shadowDistance = 80f;
-                QualitySettings.shadowCascades = 2;
-                QualitySettings.shadowCascade2Split = 0.25f;
-                if (sun != null) { sun.shadows = LightShadows.Hard; sun.shadowCustomResolution = 1024; }
-                break;
-            case 2:
-                QualitySettings.shadows = ShadowQuality.All;
-                QualitySettings.shadowResolution = ShadowResolution.High;
-                QualitySettings.shadowDistance = 140f;
-                QualitySettings.shadowCascades = 2;
-                QualitySettings.shadowCascade2Split = 0.25f;
-                if (sun != null) { sun.shadows = LightShadows.Soft; sun.shadowCustomResolution = 2048; }
-                break;
-            default:
-                QualitySettings.shadows = ShadowQuality.All;
-                QualitySettings.shadowResolution = ShadowResolution.VeryHigh;
-                QualitySettings.shadowDistance = 200f;
-                QualitySettings.shadowCascades = 4;
-                QualitySettings.shadowCascade4Split = new Vector3(0.10f, 0.25f, 0.50f);
-                if (sun != null) { sun.shadows = LightShadows.Soft; sun.shadowCustomResolution = 2048; }
-                break;
-        }
-        // Bias calibration against acne/peter-panning at these texel sizes.
-        if (sun != null) { sun.shadowBias = 0.02f; sun.shadowNormalBias = 0.4f; } // round3: near-zero bias caused ground shadow-acne rings (the 'moire')
+        ApplyShadowTier();
         float vd = gfxView == 0 ? 480f : gfxView == 1 ? 800f : 1300f;   // Burnin world is 867x1058 m at 2.9x
         if (cam != null) { cam.allowMSAA = true; cam.farClipPlane = vd; }
         // Fog colour/range sync with the photo sky horizon (SkySetup);
@@ -7486,6 +7454,97 @@ public class GameMain : MonoBehaviour
             if (Screen.width != w || Screen.height != h) Screen.SetResolution(w, h, Screen.fullScreen);
         }
         Debug.Log($"GFX preset={gfxPreset} aa={gfxAA} shadow={gfxShadow} res={gfxRes} tex={gfxTex} view={gfxView} fps={gfxFps} aniso={lastAnisoApplied} mapTexCount={mapTextures.Count}");
+    }
+
+    // ---------- sun shadow tiers (blocky-car-shadow fix) ----------
+    // Root cause of the "blocky even on the highest setting" car shadow:
+    //  * Built-in RP on Android: the Graphics tier settings default to
+    //    cascadedShadowMaps=OFF (UNITY_NO_SCREENSPACE_SHADOWS). Then the
+    //    4-cascade / soft request is silently ignored: the whole 200 m
+    //    shadow distance landed in ONE 2048 map (~15-25 cm per texel with
+    //    the CloseFit sphere) sampled with a single 2x2 hardware PCF tap.
+    //    BuildAll now enables cascaded shadow maps for Android/iOS tiers.
+    //  * 深城 also clamped phones to 2 cascades / High res (ShenzhenLook).
+    // Each tier now has a short near cascade (~15-20 m around the car) and
+    // a real resolution; if a device still lacks screen-space (cascaded)
+    // shadows, the single-map fallback uses a much shorter distance so the
+    // texel density near the car stays close to the cascaded case.
+    public struct ShadowTier
+    {
+        public bool on, soft; public int res, cascades; public float dist, split2; public Vector3 split4; public float bias, normalBias;
+    }
+
+    public static bool ShadowCsmAvailable()
+    {
+        // false when the player was built with cascades disabled for this tier
+        return !UnityEngine.Rendering.GraphicsSettings.HasShaderDefine(Graphics.activeTier,
+            UnityEngine.Rendering.BuiltinShaderDefine.UNITY_NO_SCREENSPACE_SHADOWS);
+    }
+
+    public static ShadowTier ShadowTierFor(int level, bool csm)
+    {
+        var t = new ShadowTier { on = level > 0, bias = 0.02f, normalBias = 0.4f };
+        if (!t.on) return t;
+        if (csm)
+        {
+            switch (level)
+            {
+                case 1:  // 低: hard, 1024 atlas, 2 cascades, near 15 m of 60 m
+                    t.soft = false; t.res = 1024; t.cascades = 2; t.dist = 60f; t.split2 = 0.25f; break;
+                case 2:  // 高: soft, 2048 atlas, 2 cascades, near 20 m of 90 m
+                    t.soft = true; t.res = 2048; t.cascades = 2; t.dist = 90f; t.split2 = 0.22f; break;
+                default: // 高·软: soft, 4096 atlas (4 x 2048), 4 cascades 18/42/78/120 m
+                    t.soft = true; t.res = 4096; t.cascades = 4; t.dist = 120f;
+                    t.split4 = new Vector3(0.15f, 0.35f, 0.65f); t.normalBias = 0.3f; break;
+            }
+        }
+        else
+        {
+            // single map, hardware 2x2 PCF only: keep distance short
+            switch (level)
+            {
+                case 1:  t.soft = false; t.res = 1024; t.cascades = 1; t.dist = 35f; break;
+                case 2:  t.soft = true;  t.res = 2048; t.cascades = 1; t.dist = 50f; break;
+                default: t.soft = true;  t.res = 4096; t.cascades = 1; t.dist = 60f; t.normalBias = 0.3f; break;
+            }
+        }
+        return t;
+    }
+
+    public ShadowTier lastShadowTier; public bool lastShadowCsm;
+
+    void ApplyShadowTier()
+    {
+        bool csm = ShadowCsmAvailable();
+        var t = ShadowTierFor(gfxShadow, csm);
+        lastShadowTier = t; lastShadowCsm = csm;
+        if (!t.on)
+        {
+            QualitySettings.shadows = ShadowQuality.Disable;
+            if (sun != null) sun.shadows = LightShadows.None;
+            Debug.Log($"GFX_SHADOW level=0 off csm={csm}");
+            return;
+        }
+        QualitySettings.shadows = t.soft ? ShadowQuality.All : ShadowQuality.HardOnly;
+        QualitySettings.shadowResolution = t.res >= 4096 ? ShadowResolution.VeryHigh : t.res >= 2048 ? ShadowResolution.High : ShadowResolution.Medium;
+        QualitySettings.shadowDistance = t.dist;
+        QualitySettings.shadowCascades = t.cascades;
+        if (t.cascades == 2) QualitySettings.shadowCascade2Split = t.split2;
+        if (t.cascades == 4) QualitySettings.shadowCascade4Split = t.split4;
+        QualitySettings.shadowNearPlaneOffset = 3f;
+        // Cascaded: StableFit (no edge crawl while the chase cam moves; the
+        // short near cascade pays for its wasted texels). Single map:
+        // CloseFit, density matters more there.
+        QualitySettings.shadowProjection = csm ? ShadowProjection.StableFit : ShadowProjection.CloseFit;
+        if (sun != null)
+        {
+            sun.shadows = t.soft ? LightShadows.Soft : LightShadows.Hard;
+            int maxTex = SystemInfo.maxTextureSize > 0 ? SystemInfo.maxTextureSize : 4096;
+            sun.shadowCustomResolution = Mathf.Min(t.res, maxTex);   // overrides QualitySettings res
+            // round3: near-zero bias caused ground shadow-acne rings (the 'moire')
+            sun.shadowBias = t.bias; sun.shadowNormalBias = t.normalBias;
+        }
+        Debug.Log($"GFX_SHADOW level={gfxShadow} csm={csm} tier={Graphics.activeTier} soft={t.soft} res={t.res} cascades={t.cascades} dist={t.dist} split2={t.split2} split4={t.split4} bias={t.bias} nb={t.normalBias}");
     }
 
     // ---------- UI layout store (P3: drive / foot sets) ----------
@@ -9136,7 +9195,7 @@ public class GameMain : MonoBehaviour
     string mtFootInfo = "n/a";
     float mtHalfSpeed = float.NaN, mtFullSpeed = float.NaN, mtFootYaw0 = 0f, mtFootYaw1 = 0f;
     float npcSnapPhase = -1f; string npcInfo = "n/a";
-    string shadowInfo = "n/a"; Vector3 shadowCamPos, shadowCamLook;
+    string shadowInfo = "n/a"; Vector3 shadowCamPos, shadowCamLook; int benchShadowSaved = -1;
     float uiAdjOx = float.NaN;
     string mapBurninInfo = "n/a", mapSunInfo = "n/a", mapCentralInfo = "n/a", mapDfsInfo = "n/a", mapSwitchInfo = "n/a";
     Vector3 mapDriveMark;
@@ -16313,8 +16372,15 @@ public class GameMain : MonoBehaviour
                 }
                 if (e >= 0.9f)
                 {
-                    ApplyGfx();   // back to the saved/default settings （均衡 in bench)
-                    shadowInfo += $" after[aa={gfxAA} shadow={gfxShadow} map=2048 dist=140 CloseFit bias=0.02 normalBias=0.4]";
+                    // AFTER = the top tier (高·软), the one users reported
+                    // as blocky; restored to the saved level in stage 25.
+                    benchShadowSaved = gfxShadow; gfxShadow = 3;
+                    ApplyGfx();
+                    var st = lastShadowTier;
+                    bool okTier = !lastShadowCsm || (QualitySettings.shadowCascades == 4 && QualitySettings.shadowDistance <= 120.5f
+                                  && QualitySettings.shadowDistance * QualitySettings.shadowCascade4Split.x <= 25f
+                                  && sun != null && sun.shadowCustomResolution >= 2048 && sun.shadows == LightShadows.Soft);
+                    shadowInfo += $" after[level=3 csm={lastShadowCsm} res={(sun != null ? sun.shadowCustomResolution : 0)} cascades={QualitySettings.shadowCascades} dist={QualitySettings.shadowDistance} near={QualitySettings.shadowDistance * QualitySettings.shadowCascade4Split.x:F1}m proj={QualitySettings.shadowProjection} soft={(sun != null && sun.shadows == LightShadows.Soft)} bias={st.bias} normalBias={st.normalBias}] assert_top_tier={(okTier ? "PASS" : "FAIL")}";
                     GotoStage(25);
                 }
                 break;
@@ -16329,6 +16395,7 @@ public class GameMain : MonoBehaviour
                     Snap("shadow_after.png");
                     camHold = false;
                     Debug.Log("BENCH_SHADOW " + shadowInfo);
+                    if (benchShadowSaved >= 0) { gfxShadow = benchShadowSaved; benchShadowSaved = -1; ApplyGfx(); }
                     GotoStage(26);
                 }
                 break;

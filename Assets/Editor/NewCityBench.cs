@@ -233,6 +233,7 @@ public static class NewCityBench
         EditorUtility.SetDirty(svc);
         AssetDatabase.SaveAssets();
         BuildAll.EnsureAlwaysIncludedShaders();
+        BuildAll.EnsureMobileCascadedShadows();
         Debug.Log($"NEWCITY_VARIANTS added={added} total={svc.variantCount} shaders={svc.shaderCount}");
 
         // Preload the collection (same mechanism as CarGlassVariants).

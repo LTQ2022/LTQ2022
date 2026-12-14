@@ -19,6 +19,7 @@ public static class HarkBuildBigWorld
             PlayerSettings.Android.useCustomKeystore = false;
             EditorUserBuildSettings.buildAppBundle = false;
             BuildAll.EnsureAlwaysIncludedShaders();
+            BuildAll.EnsureMobileCascadedShadows();
             var rep = BuildPipeline.BuildPlayer(new[] { "Assets/Scenes/Main.unity" }, "build/android/MotoDistrict_BigWorld.apk", BuildTarget.Android, BuildOptions.None);
             var s = rep.summary;
             Debug.Log($"HARK_BUILD_RESULT result={s.result} size={s.totalSize} time_s={s.totalTime.TotalSeconds:F1} errors={s.totalErrors}");

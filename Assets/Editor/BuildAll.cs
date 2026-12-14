@@ -267,9 +267,46 @@ public static class BuildAll
         Debug.Log("BUILD AlwaysIncluded count=" + arr.arraySize);
     }
 
+    // Blocky car shadows on phones: Built-in RP's Graphics tier settings
+    // default to cascadedShadowMaps=OFF for Android/iOS, which compiles
+    // UNITY_NO_SCREENSPACE_SHADOWS into the player. Every cascade count /
+    // soft-shadow request from the graphics menu is then ignored and the
+    // whole shadow distance lands in one map. Turn cascades on for every
+    // mobile tier before each build (persisted to ProjectSettings).
+    // Reflection keeps this compiling on 2022.3 and 6000.x alike.
+    public static void EnsureMobileCascadedShadows()
+    {
+        try
+        {
+            var egs = Type.GetType("UnityEditor.Rendering.EditorGraphicsSettings, UnityEditor");
+            var tsType = Type.GetType("UnityEditor.Rendering.TierSettings, UnityEditor");
+            if (egs == null || tsType == null) { Debug.LogWarning("BUILD CSM: tier API not found"); return; }
+            var get = egs.GetMethod("GetTierSettings", new[] { typeof(BuildTargetGroup), typeof(UnityEngine.Rendering.GraphicsTier) });
+            var set = egs.GetMethod("SetTierSettings", new[] { typeof(BuildTargetGroup), typeof(UnityEngine.Rendering.GraphicsTier), tsType });
+            var fld = tsType.GetField("cascadedShadowMaps");
+            var prop = fld == null ? tsType.GetProperty("cascadedShadowMaps") : null;
+            if (get == null || set == null || (fld == null && prop == null)) { Debug.LogWarning("BUILD CSM: tier members not found"); return; }
+            foreach (var grp in new[] { BuildTargetGroup.Android, BuildTargetGroup.iOS })
+                foreach (var tier in new[] { UnityEngine.Rendering.GraphicsTier.Tier1, UnityEngine.Rendering.GraphicsTier.Tier2, UnityEngine.Rendering.GraphicsTier.Tier3 })
+                {
+                    object ts = get.Invoke(null, new object[] { grp, tier });
+                    bool was = fld != null ? (bool)fld.GetValue(ts) : (bool)prop.GetValue(ts);
+                    if (!was)
+                    {
+                        if (fld != null) fld.SetValue(ts, true); else prop.SetValue(ts, true);   // ts is boxed: the set lands in the box
+                        set.Invoke(null, new object[] { grp, tier, ts });
+                    }
+                    Debug.Log($"BUILD CSM {grp} {tier} cascadedShadowMaps {was} -> true");
+                }
+            AssetDatabase.SaveAssets();
+        }
+        catch (Exception e) { Debug.LogWarning("BUILD CSM failed: " + e.Message); }
+    }
+
     static void BuildOne(string outPath, BuildTarget target, BuildOptions opts, string label)
     {
         EnsureAlwaysIncludedShaders();
+        EnsureMobileCascadedShadows();
         var rep = BuildPipeline.BuildPlayer(new[] { ScenePath }, outPath, target, opts);
         var s = rep.summary;
         Debug.Log($"BUILD_RESULT {label} result={s.result} size={s.totalSize} time_s={s.totalTime.TotalSeconds:F1} errors={s.totalErrors} out={outPath}");
