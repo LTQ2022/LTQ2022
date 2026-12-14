@@ -588,6 +588,8 @@ public class GameMain : MonoBehaviour
     }
     readonly Dictionary<string, SkidEmitter> skidEmitters = new Dictionary<string, SkidEmitter>();
     int bench50Phase = -1, bench50Snapped = 0; float bench50LastLog = 0f;
+    // exhaust bench counters (stage 50): pops per phase, smoke seen
+    int[] benchExPops = new int[8]; int benchExSteadyPops = 0, benchExSmokeMax = 0; bool benchExPopFrame = false;
     Vehicle veh;
     Transform parkedM4;
     bool carGroundInit = false; float carPitchDeg = 0f, carRollDeg = 0f, carFallV = 0f;
@@ -2910,6 +2912,65 @@ public class GameMain : MonoBehaviour
         return true;
     }
 
+    // ---- exhaust vapour + afterfire (ExhaustFX.cs / EngineSim.cs) ----
+    // Emitters run only on the driven vehicle and on the last-driven one
+    // while it idles (25 s after you leave it) within 50 m of the camera;
+    // every other car is parked with its engine off: no particles at all.
+    readonly Dictionary<Vehicle, VehicleExhaust> exhausts = new Dictionary<Vehicle, VehicleExhaust>();
+    Vehicle exLastDriven; float exIdleUntil = -1f;
+    AudioSource exhaustSrc;
+
+    void TickExhaust(float dt, InputState it)
+    {
+        if (dt <= 0f) return;
+        bool driving = modeCar && !modeHeli && !poolMode && veh != null;
+        if (driving) { exLastDriven = veh; exIdleUntil = Time.time + 25f; }
+        if (exhaustSrc == null)
+        {
+            var go = new GameObject("ExhaustAudio");
+            go.transform.SetParent(transform, false);
+            exhaustSrc = go.AddComponent<AudioSource>();
+            exhaustSrc.playOnAwake = false; exhaustSrc.loop = false; exhaustSrc.spatialBlend = 0f; exhaustSrc.volume = 1f;
+        }
+        Vector3 camP = cam != null ? cam.transform.position : Vector3.zero;
+        for (int i = 0; i < fleet.Count; i++)
+        {
+            var fv = fleet[i];
+            if (fv == null || fv.root == null) continue;
+            bool isDriven = driving && fv == veh;
+            bool idling = !isDriven && fv == exLastDriven && Time.time < exIdleUntil
+                          && (fv.root.position - camP).sqrMagnitude < VehicleExhaust.ActiveRadius * VehicleExhaust.ActiveRadius;
+            bool running = (isDriven || idling) && fv.root.gameObject.activeInHierarchy;
+            exhausts.TryGetValue(fv, out var ex);
+            if (ex == null)
+            {
+                if (!running) continue;
+                ex = VehicleExhaust.Build(fv, 1000 + i * 7919);
+                if (ex == null) continue;
+                exhausts[fv] = ex;
+            }
+            float spd = isDriven ? carSpeed : 0f;
+            float thr = isDriven ? Mathf.Max(0f, it.throttle) : 0f;
+            if (isDriven && impact.ThrottleCutRemaining > 0f) thr = 0f;
+            float brk = isDriven && carSpeed > 0.5f ? Mathf.Max(0f, -it.throttle) : 0f;
+            if (isDriven && carSpeed < -0.2f) thr = Mathf.Max(thr, Mathf.Max(0f, -it.throttle) * 0.5f);   // reversing load
+            float vol = soundOn && isDriven ? 0.6f : 0f;
+            var kind = ex.Tick(dt, spd, thr, brk, isDriven && fv.superG, running, exhaustSrc, vol);
+            if (bench && isDriven)
+            {
+                benchExSmokeMax = Mathf.Max(benchExSmokeMax, ex.AliveSmoke());
+                if (kind != PopKind.None)
+                {
+                    benchExPopFrame = true;
+                    if (bench50Phase >= 0 && bench50Phase < benchExPops.Length) benchExPops[bench50Phase]++;
+                    Debug.Log($"BENCH_EXHAUST pop {fv.id} kind={kind} rpm={ex.eng.rpm:F0} gear={ex.eng.gear} ph={bench50Phase} v={carSpeed * 3.6f:F0}kmh");
+                }
+            }
+        }
+    }
+
+    VehicleExhaust ExhaustOf(Vehicle v) { return v != null && exhausts.TryGetValue(v, out var ex) ? ex : null; }
+
     // ---- engine sound: simple synth (Godot port: sine + harmonics, pitch
     // follows speed ratio 52 Hz -> 202 Hz; on in car, off on foot) ----
     void EnsureEngineAudio()
@@ -3042,6 +3103,11 @@ public class GameMain : MonoBehaviour
         if (engineSrc.isPlaying && veh != null)
         {
             float load = Mathf.Clamp01(Mathf.Abs(carSpeed) / Mathf.Max(veh.top, 1f));
+            // virtual engine (EngineSim): pitch follows rpm, so each
+            // upshift (and its afterfire bang) is audible as a pitch drop
+            var exA = ExhaustOf(veh);
+            if (exA != null && exA.emittersOn && exA.eng.spec.redline > 0f)
+                load = Mathf.Clamp01((exA.eng.rpm - exA.eng.spec.idle) / (exA.eng.spec.redline - exA.eng.spec.idle));
             engineSrc.pitch = (52f + load * 150f) / 55f;
         }
         // P6 wind: gain = min(0.3, v^2/7000) verbatim (play.html:4194),
@@ -4319,6 +4385,7 @@ public class GameMain : MonoBehaviour
         UpdateContactBlobs();
         UpdateHazards(dt);
         TickCarLights(it);
+        TickExhaust(dt, it);
         UpdateEngineAudio();
         if (dancerAnims.Count > 0)
         {
@@ -16924,6 +16991,7 @@ public class GameMain : MonoBehaviour
                         carRoot.position = new Vector3(108f, 0.05f, 80f);
                         carRoot.rotation = Quaternion.Euler(0f, 180f, 0f);
                         carSpeed = 0f; carSteer = 0f; carVis = 0f;
+                        System.Array.Clear(benchExPops, 0, benchExPops.Length); benchExSteadyPops = 0; benchExSmokeMax = 0; benchExPopFrame = false;
                         Debug.Log($"BENCH_CARDRIVE start {id} modeCar={modeCar}");
                     }
                     // Avenue loop: teleport back north when the run leaves
@@ -16997,11 +17065,42 @@ public class GameMain : MonoBehaviour
                         BenchCamAt(carRoot.position + right50 * 5f - fwd50 * 4f + new Vector3(0f, 1.2f, 0f), carRoot.position + new Vector3(0f, 0.7f, 0f));
                         Snap($"cars_drive_{id}_super.png");
                     }
+                    // Exhaust (2026-12-14): a pop seen last frame -> afterfire
+                    // snap from behind (flame lives 35-150 ms, Snap renders
+                    // now); steady super-gear WOT must stay pop-free.
+                    if (benchExPopFrame)
+                    {
+                        benchExPopFrame = false;
+                        if (ph == 4 && ce >= 9.1f) benchExSteadyPops++;
+                        if ((bench50Snapped & 16) == 0 && ph != 3)
+                        {
+                            bench50Snapped |= 16;
+                            BenchCamAt(carRoot.position - fwd50 * 4.2f + right50 * 1.4f + new Vector3(0f, 0.9f, 0f), carRoot.position - fwd50 * 2.0f + new Vector3(0f, 0.35f, 0f));
+                            Snap($"cars_exhaust_{id}_afterfire.png");
+                        }
+                    }
+                    if (ph == 6 && id != "moto_ev" && ce >= 14.0f && (bench50Snapped & 32) == 0)
+                    {
+                        bench50Snapped |= 32;   // stopped, idling: vapour wisps only
+                        BenchCamAt(carRoot.position - fwd50 * 4.5f + right50 * 1.6f + new Vector3(0f, 1.0f, 0f), carRoot.position - fwd50 * 2.2f + new Vector3(0f, 0.4f, 0f));
+                        Snap($"cars_exhaust_{id}_idle.png");
+                    }
                     if (id == "moto_ev" && ce >= 14.2f && (bench50Snapped & 8) == 0)
                     {
                         bench50Snapped |= 8;
                         BenchCamAt(carRoot.position - fwd50 * 2.5f + new Vector3(0f, 0.9f, 0f), carRoot.position - fwd50 * 0.7f + new Vector3(0f, 0.35f, 0f));
                         Snap("cars_drive_moto_ev_burn.png");
+                    }
+                    if (ce >= carT - 0.1f && (bench50Snapped & 64) == 0)
+                    {
+                        bench50Snapped |= 64;
+                        var exB = ExhaustOf(veh);
+                        int popsTot = 0; foreach (var c in benchExPops) popsTot += c;
+                        bool isCar4 = id != "moto_ev";
+                        bool okSmoke = exB != null && benchExSmokeMax > 0 && exB.SmokeEmitterCount() >= 1;
+                        bool okSteady = benchExSteadyPops == 0;
+                        bool okPops = !isCar4 || popsTot >= 1;
+                        Debug.Log($"BENCH_EXHAUST {id} tips={(exB != null ? exB.tips.Count : 0)} src={(exB != null ? exB.tipSource : "none")} smokeMaxAlive={benchExSmokeMax} pops[g1,g2,g3,drift,super,brake,idle]=[{string.Join(",", benchExPops)}] steadySuperPops={benchExSteadyPops} assert_smoke={(okSmoke ? "PASS" : "FAIL")} assert_steady_no_pop={(okSteady ? "PASS" : "FAIL")} assert_pops={(okPops ? "PASS" : "FAIL")}");
                     }
                     if (ce >= carT - 0.1f)
                         Debug.Log($"BENCH_CARDRIVE {id} end v={carSpeed * 3.6f:F1} kmh gear={(veh != null ? veh.gear : 0)} super={(veh != null && veh.superG)} slip={(veh != null ? veh.driftSlip : 0f):F2} score={(veh != null ? veh.driftScore : 0f):F0} burn={(veh != null ? veh.burn : 0f):F2}");
