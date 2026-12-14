@@ -49,6 +49,7 @@ jobs:
           unity license || true
       - name: Build Windows
         id: win
+        continue-on-error: true
         run: |
           ulimit -n "$(ulimit -Hn)" || ulimit -n 65536 || true
           ED=$(find $HOME /opt -type f -name Unity -path "*6000.0.64f1*/Editor/Unity" 2>/dev/null | head -1)
@@ -57,6 +58,7 @@ jobs:
           rm -rf build/windows/*_BurstDebugInformation_DoNotShip build/windows/*_BackUpThisFolder_ButDontShipItWithYourGame
           cd build/windows && zip -qr ../MotoDistrict_BigWorld_Windows.zip . && cd ../.. && ls -la build
       - name: Publish Windows
+        if: steps.win.outcome == 'success'
         run: |
           gh release create "win-${GITHUB_RUN_ID}" build/MotoDistrict_BigWorld_Windows.zip -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease -t "测试 Windows ${GITHUB_RUN_ID}" -n "测试包，未经实测。"
       - name: Build APK
