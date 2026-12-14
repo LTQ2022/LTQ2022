@@ -22,12 +22,14 @@ Shader "Custom/SZSurface"
         _EmissionColor ("Emission (x vertex colour)", Color) = (0,0,0,0)
         _OffsetFactor ("Polygon Offset Factor", Float) = 0
         _OffsetUnits ("Polygon Offset Units", Float) = 0
+        [Enum(UnityEngine.Rendering.CullMode)] _Cull ("Cull", Float) = 2
     }
     SubShader
     {
         Tags { "RenderType"="Opaque" }
         LOD 200
         Offset [_OffsetFactor], [_OffsetUnits]
+        Cull [_Cull]
         CGPROGRAM
         #pragma surface surf Standard fullforwardshadows nolightmap nodynlightmap nodirlightmap nometa noinstancing finalcolor:SZFilmic
         #pragma target 3.0

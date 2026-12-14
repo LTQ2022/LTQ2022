@@ -1,33 +1,29 @@
-深城 (Shenzhen map) - third-party building models (Creative Commons Attribution 4.0)
+深城 (Shenzhen map) - third-party building models and textures
+
+A. Creative Commons Attribution 4.0 (attribution required)
 License text: https://creativecommons.org/licenses/by/4.0/
 
-All models below were downloaded free from Sketchfab under CC BY 4.0. Changes made for this
-game (Tools/shenzhen/prep_buildings.py): converted from glTF, cut into floor/bay pieces and
-recombined to fit the map's building plots, rescaled to real floor heights, decimated, textures
-resized/re-encoded; the office tower's curtain wall was baked into a facade texture; the
-"monster building" photo reliefs are used as facade textures. The originals' authors do not
-endorse this game.
-
-1. "LOW POLY - ASIAN TOWER BLOCK" by Colin.Greenall
-   https://sketchfab.com/3d-models/low-poly-asian-tower-block-694adf5094fa41f99a245ed822293f47
-   License: CC BY 4.0. Used for: village houses (sz_buildings.bytes, Tex/sz_bld_hs_*).
-
-2. "[FREE] Atlanta, Corperate Office Building" by 99.Miles
+1. "[FREE] Atlanta, Corperate Office Building" by 99.Miles
    https://sketchfab.com/3d-models/free-atlanta-corperate-office-building-d96380fb001345cca9a9be121f3e43d5
    License: CC BY 4.0 (author's NoAI note: not to be used in datasets for / development of /
-   inputs to generative AI programs). Used for: office towers (sz_buildings.bytes, Tex/sz_bld_tw_*).
+   inputs to generative AI programs). Downloaded free from Sketchfab. Changes made for this game
+   (Tools/shenzhen/prep_buildings.py): converted from glTF, cut into floor/bay pieces and recombined
+   to fit the map's building plots, rescaled to real floor heights, decimated, textures
+   resized/re-encoded, the curtain wall baked into a facade texture. Used for: office towers
+   (sz_buildings.bytes, Tex/sz_bld_tw_*). The author does not endorse this game.
 
-3. "Hong Kong monster building" by Pasha.
-   https://sketchfab.com/3d-models/hong-kong-monster-building-7ab718f877f54cfeaeac883850cc145f
-   License: CC BY 4.0. Used for: residential facade texture Tex/sz_fac_m1_*.
+B. CC0 1.0 public domain (no attribution required; credited with thanks)
+License text: https://creativecommons.org/publicdomain/zero/1.0/
 
-4. "Hong Kong monster building 2" by Pasha.
-   https://sketchfab.com/3d-models/hong-kong-monster-building-2-e5aec5eb2f674f77a23d61ad42dd05da
-   License: CC BY 4.0. Used for: residential facade texture Tex/sz_fac_m2_*.
-
-5. "Hong kong monster building 3" by Pasha.
-   https://sketchfab.com/3d-models/hong-kong-monster-building-3-8ad38d2c3cdd49aea07017379c31d238
-   License: CC BY 4.0. Used for: residential / shop-podium facade texture Tex/sz_fac_m3_*.
+2. "Korean Apartment Tower" by tevy (https://tevy.dev/models/korean-apartment-tower), CC0 1.0.
+   Used for: residential towers (cut into floors and recombined to 2.95 m floors; near model +
+   baked far panels; sz_buildings.bytes, Tex/sz_bld_rs_*, Tex/sz_bld_rsf_*).
+3. "Korean Villa Block" by tevy (https://tevy.dev/models/korean-villa-block), CC0 1.0.
+4. "Mixed Tenant Block" by tevy (https://tevy.dev/models/mixed-tenant-block), CC0 1.0.
+   3 + 4: texture swatches (windows, AC units, shutters, shop interiors, signs, doors) in the
+   shared atlas Tex/sz_bld_rs_*, used by the procedural urban-village houses (ShenzhenVillage.cs).
+5. Poly Haven (https://polyhaven.com, CC0 1.0): rectangular_facade_tiles, beige_wall_001 - the
+   ceramic-tile / plaster wall columns of Tex/sz_bld_rs_*.
 
 The other 深城 assets (ground/facade materials, street furniture, trees) are CC0 or SIL OFL; see
 Tools/shenzhen/ASSETS.md.

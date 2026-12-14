@@ -25,12 +25,18 @@ Reserved for batch 2: fenced race-circuit lot, x -1043..-457, z -993..-657 (abou
 
 # Batch 3: building models
 
-* `prep_buildings.py` (+ `meshcut.py`) turns five Sketchfab CC BY models into
-  `Assets/Resources/Shenzhen/sz_buildings.bytes` + `Tex/sz_bld_*`, `Tex/sz_fac_m*` (sources, licences and
-  the fitting rules: `ASSETS.md`; credits: `Assets/Resources/Shenzhen/ATTRIBUTION.txt` + 关于 tab).
-* Runtime (`ShenzhenBuilder.LoadBuildings / PlaceModel`): houses = shared variant meshes, one renderer
-  per slot under its `Slot_####_house` GameObject, near LOD (100 m cells within 100 m of the camera,
-  `ShenzhenCuller.AddLod`); the procedural house is the far stand-in. Towers = shared podium/crown
-  meshes (near LOD 650 m) + a baked-facade shaft merged into the chunks. Residential and shop-podium
-  upper floors use the "monster building" facade tiles. Colliders stay the slot BoxColliders (height
-  follows the model). Shop ground floors are 5.5 m (doors 1:1, sign band 4.1-5.5 m).
+* `prep_buildings.py` (+ `meshcut.py`, `prep_tevy.py`) turns the Sketchfab CC BY office tower and the
+  tevy.dev CC0 "Korean Apartment Tower" into `Assets/Resources/Shenzhen/sz_buildings.bytes` +
+  `Tex/sz_bld_*` (sources, licences and fitting rules: `ASSETS.md`; credits:
+  `Assets/Resources/Shenzhen/ATTRIBUTION.txt` + 关于 tab).
+* Residential towers (`ShenzhenBuilder.PlaceModel`, kind 2): tevy tower cut into 2.95 m floors with a
+  ~5.8 m lobby; near model inside 100 m LOD cells within 60 m of the camera, baked far panels beyond.
+* Urban-village houses and shop blocks (`ShenzhenVillage.cs`): procedural REAL geometry from the
+  `sz_bld_rs` atlas: 6-9 storeys (5.5 m shop floor + 3.0 m floors), recessed windows, burglar bars,
+  AC units, balconies, roller shutters, parapet, stair house, water tank. Houses share ~180 variant
+  meshes (one renderer per slot inside 100 m LOD cells within 100 m); beyond that a lite version
+  (one wall quad per face + window/shop quads) is merged into the far chunks. The shop face turns to
+  the most open side of the plot (street, not the 2 m gap to the next house); corner houses get a
+  second shop face.
+* Office towers: shared podium/crown meshes (near LOD 650 m) + a baked-facade shaft merged into the
+  chunks. Colliders stay the slot BoxColliders. Shop ground floors are 5.5 m.

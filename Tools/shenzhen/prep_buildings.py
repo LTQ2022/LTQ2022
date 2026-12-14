@@ -1,9 +1,12 @@
-"""Building models for 深城 from Sketchfab CC-BY models (credits: Assets/Resources/Shenzhen/ATTRIBUTION.txt).
+"""Building models for 深城 (credits: Assets/Resources/Shenzhen/ATTRIBUTION.txt).
 
-Raw inputs: the glTF "converted" zips from sketchfab.com unzipped into <raw>/<dir>/scene.gltf
-  low_poly_-_asian_tower_block/             LOW POLY - ASIAN TOWER BLOCK  (Colin.Greenall, CC BY 4.0)
-  free__atlanta_corperate_office_building/  [FREE] Atlanta, Corperate Office Building (99.Miles, CC BY 4.0)
-  hong_kong_monster_building{,_2,_3}/       Hong Kong monster building 1/2/3 (Pasha., CC BY 4.0)
+Shipped inputs:
+  free__atlanta_corperate_office_building/  [FREE] Atlanta, Corperate Office Building (99.Miles, CC BY 4.0),
+                                            Sketchfab glTF "converted" zip unzipped into <raw>/<dir>/scene.gltf
+  tevy.dev Korean Apartment Tower / Korean Villa Block / Mixed Tenant Block (CC0) -> prep_tevy.py
+NOT shipped any more (build_houses / build_monster below are kept for reference only and are not
+called; the textures they wrote were removed): LOW POLY - ASIAN TOWER BLOCK, Hong Kong monster
+building 1/2/3. Village houses are procedural real geometry (ShenzhenVillage.cs).
 
 usage: python3 prep_buildings.py <raw> <out> [<sz_layout.txt>]
 Needs numpy, pillow, trimesh, scipy, fast_simplification, numba (szraster bake).
@@ -31,9 +34,8 @@ How the models are fitted to the layout's building slots (no visible stretching)
 
 Writes into <out>:
   sz_buildings.bytes        Resources TextAsset read by ShenzhenBuilder.LoadBuildings()
-  sz_bld_hs_a/_p.jpg        village-house atlas (albedo / pack = normal XY + roughness)
   sz_bld_tw_frame|glass|lobby|shaft _a/_p.jpg   office tower materials
-  sz_fac_m1..m3_a/_p.jpg    monster-building facade tiles
+  sz_bld_rs_a/_p, sz_bld_rsf_a/_p (prep_tevy.py)  residential / village atlas, tower far panels
 
 Binary layout (little endian), 'SZB2':
   int32 meshCount
@@ -557,9 +559,12 @@ def main():
     slots = read_slots()
     MO = MeshOut()
     placements = []
-    build_houses(slots, MO, placements)
+    # village houses are procedural real-geometry modules in ShenzhenBuilder (ShenzhenVillage.cs) since
+    # the residential rework; the Asian Tower Block house variants and the monster-building facade
+    # tiles are no longer built (build_houses / build_monster kept for reference only)
     build_towers(slots, MO, placements)
-    build_monster()
+    import prep_tevy
+    prep_tevy.build_res_towers(slots, MO, placements, OUT)
     b = bytearray(b'SZB2') + struct.pack('<i', len(MO.meshes))
     tot = 0
     for name, subs in MO.meshes:

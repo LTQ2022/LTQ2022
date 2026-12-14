@@ -2,9 +2,10 @@
 
 Everything shipped for the Shenzhen map is free. Batch 2 (ground, facades, street furniture, trees)
 is CC0 (public domain) plus one SIL OFL font used only to letter the shop signs baked into a texture.
-Batch 3 (building models, below) adds five Sketchfab models under CC BY 4.0: those REQUIRE
-attribution, which is in `Assets/Resources/Shenzhen/ATTRIBUTION.txt` and in the in-game 关于 tab
-(GameMain.DrawTabAbout). No paid asset is included.
+Batch 3 (building models, below) adds one Sketchfab model under CC BY 4.0 (the office tower): it
+REQUIRES attribution, which is in `Assets/Resources/Shenzhen/ATTRIBUTION.txt` and in the in-game 关于 tab
+(GameMain.DrawTabAbout). Residential towers and urban-village houses use tevy.dev CC0 models and
+Poly Haven CC0 wall textures (credited there too). No paid asset is included.
 
 Re-download the raw sources with `Tools/shenzhen/fetch_assets.sh [raw_dir] [fonts_dir]`, then rebuild:
 
@@ -35,8 +36,6 @@ scipy, fast_simplification.
 | sz_metal | brushed-steel grain derived from asphalt_04 | Poly Haven | CC0 1.0 |
 | sz_fac_t1/t2/t3 | Facade024A, Facade022A, Facade025B | ambientCG | CC0 1.0 |
 | sz_fac_o1/o2 | Facade021A, Facade023A | ambientCG | CC0 1.0 |
-| sz_fac_r1/r2 | Facade006 (+ rectangular_facade_tiles relief) | ambientCG / Poly Haven | CC0 1.0 |
-| sz_fac_h | beige_wall_001 + Facade006 glass, composited | Poly Haven / ambientCG | CC0 1.0 |
 | sz_store, sz_store2 | Facade023A interiors, Concrete031 base; sign lettering in Noto Sans SC Bold | ambientCG / Google Noto | CC0 1.0; font SIL OFL 1.1 |
 | sz_shutter | rollershutter_door (model textures) | Poly Haven | CC0 1.0 |
 | sz_props.bytes, sz_props_a/p | street-light, traffic-light, bus-stop-shelter, bollard (Urban Street Kit) | Grab3D | CC0 1.0 |
@@ -58,41 +57,27 @@ Model credits (optional under CC0): jacaranda_tree by Rico Cilliers / Poly Haven
 rollershutter_door by Poly Haven; Urban Street Kit by Grab3D; materials by ambientCG (Lennart Demes)
 and Poly Haven.
 
-## Batch 3: building models (Sketchfab, CC BY 4.0, attribution required)
+## Batch 3: building models
 
 | Shipped file(s) | Source model | Author | Licence | Use |
 |---|---|---|---|---|
-| sz_buildings.bytes (house_* meshes), sz_bld_hs_a/p | [LOW POLY - ASIAN TOWER BLOCK](https://sketchfab.com/3d-models/low-poly-asian-tower-block-694adf5094fa41f99a245ed822293f47) | Colin.Greenall | CC BY 4.0 | village houses (农民房), 1796 of 1805 house slots |
 | sz_buildings.bytes (tower_* meshes), sz_bld_tw_frame/glass/lobby/shaft_a/p | [[FREE] Atlanta, Corperate Office Building](https://sketchfab.com/3d-models/free-atlanta-corperate-office-building-d96380fb001345cca9a9be121f3e43d5) | 99.Miles | CC BY 4.0 (+ author's NoAI note) | all 87 highrise/office slots |
-| sz_fac_m1_a/p | [Hong Kong monster building](https://sketchfab.com/3d-models/hong-kong-monster-building-7ab718f877f54cfeaeac883850cc145f) | Pasha. | CC BY 4.0 | residential / shop-podium facades |
-| sz_fac_m2_a/p | [Hong Kong monster building 2](https://sketchfab.com/3d-models/hong-kong-monster-building-2-e5aec5eb2f674f77a23d61ad42dd05da) | Pasha. | CC BY 4.0 | residential / shop-podium facades |
-| sz_fac_m3_a/p | [Hong kong monster building 3](https://sketchfab.com/3d-models/hong-kong-monster-building-3-8ad38d2c3cdd49aea07017379c31d238) | Pasha. | CC BY 4.0 | residential / shop-podium facades |
+| sz_buildings.bytes (res_* meshes), sz_bld_rs_a/p (top band), sz_bld_rsf_a/p | [Korean Apartment Tower](https://tevy.dev/models/korean-apartment-tower) (LOD1 near, LOD2 far) | tevy | CC0 1.0 | the 190 residential tower slots: cut into floors, recombined to 2.95 m floors + ~5.8 m lobby |
+| sz_bld_rs_a/p (left half, swatches) | [Korean Villa Block](https://tevy.dev/models/korean-villa-block), [Mixed Tenant Block](https://tevy.dev/models/mixed-tenant-block) | tevy | CC0 1.0 | windows, AC units, shutters, shop interiors, signs, doors for the procedural urban-village houses / shop blocks (`ShenzhenVillage.cs`) |
+| sz_bld_rs_a/p (right half, wall columns) | rectangular_facade_tiles, beige_wall_001 | Poly Haven | CC0 1.0 | ceramic-tile / plaster house walls (4 m x 8 m columns) |
 
-Raw downloads (glTF "converted" zips, signed-in Sketchfab account, Download 3D Model > glTF) are
-not in the repo; unzip each into `<raw>/<folder>/scene.gltf` with the folder names listed at the top
-of `prep_buildings.py`, then:
+Urban-village houses (1805 slots) and the 80 shop blocks are real geometry built at load time by
+`ShenzhenVillage.cs` (recessed windows, burglar bars, AC units, balconies, 5.5 m shop floor, roller
+shutters, parapet, stair house, water tank) from the atlas above; no photo-on-a-box facades.
+
+Raw downloads: the Sketchfab glTF "converted" zip (signed-in account, Download 3D Model > glTF) into
+`<raw>/<folder>/scene.gltf` (folder names at the top of `prep_buildings.py`); the tevy GLBs
+(`https://tevy.dev/models/<name>/v1/lod1.glb`, `lod2.glb`) decoded to plain GLB (meshopt/KTX2) into
+`$TEVY_DIR` (see `prep_tevy.py`); the two Poly Haven 1k texture sets into `<raw>/ph/<name>/`. Then:
 
 ```
 python3 Tools/shenzhen/prep_buildings.py <raw> <out> Assets/Resources/Shenzhen/sz_layout.txt
 ```
 
 Copy `<out>/sz_buildings.bytes` to `Assets/Resources/Shenzhen/` and `<out>/*.jpg` to `.../Tex/`
-(the `.meta` files are in the repo: `*_a` sRGB, `*_p` linear, repeat wrap, max 1024, house albedo 2048).
-Re-run whenever `gen_layout.py` changes the building slots: placements are stored per slot id
-(slots without one keep their procedural building). Also needs `meshcut.py` (same folder).
-
-Fitting (real scale, no visible stretching): models are cut into pieces at a repeatable bay/floor
-and recombined; uniform scale is set by the model's own floor pitch (house 3.475 model-m -> 2.81-3.20
-m, door ~2.2 m, ground floor ~3.6 m; tower 6.17 units -> 3.9-4.2 m office floors, ~12 m bays,
-~13 m lobby); the residual non-uniform scale is <= 13.5 % (median 4.5 %). Towers standing inside a
-15.5 m shop podium (59 of 87) get no lobby model (it would be hidden), only shaft + crown.
-
-## Import settings (.meta)
-
-* `*_a` albedo: sRGB on; `*_p` pack (normal XY in RG, roughness in B): sRGB off, NOT a normal-map
-  texture type (the shader decodes it). Max size 1024; atlases (`sz_props_*`, `sz_trees_*`) 2048.
-* Android: ASTC 6x6 albedo, ASTC 5x5 packs, ASTC 4x4 tree albedo (alpha). Repeat wrap, except trees
-  (clamp). Trees: alpha is transparency + mip maps preserve coverage (cutoff 0.5).
-* Shaders `Custom/SZSurface` and `Custom/SZFoliage` are in GraphicsSettings > Always Included and in
-  both shader lists of `Assets/Editor/BuildAll.cs`. If either shader or the textures are missing at
-  runtime, ShenzhenBuilder falls back to the batch-1 flat vertex-colour look.
+(the `.meta` files are in the repo: `*_a` sRGB, `*_p` linear, repeat wrap).
