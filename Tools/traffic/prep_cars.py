@@ -1,0 +1,570 @@
+#!/usr/bin/env python3
+"""Convert free Sketchfab car models (glb) into the game's own car format.
+
+No Blender / no glTF package in Unity: every car becomes
+  Assets/Resources/Traffic/Cars/<id>.bytes   mesh parts (Body + Wheel_FL/FR/RL/RR pivots)
+  Assets/Resources/Traffic/Mats/<id>_<n>.mat  Standard-shader materials (real assets, so their
+                                              shader variants are compiled into the build)
+  Assets/TrafficTex/<id>_<n>_{a,n,m}.{jpg,png} textures (+ .meta: normal maps linear/normal type)
+and one line in Assets/Resources/Traffic/catalog.txt is printed for it.
+
+Orientation: Unity left-handed, +Y up, nose +Z, x right, ground at y=0, centred on
+the wheelbase. Real length from cars.json. Wheels are found by node/material name and
+split into the four corners by face position, each re-centred on its own pivot so the
+game can spin and steer them (same Wheel_FL/FR/RL/RR names the player cars use).
+
+usage: prep_cars.py cars.json raw_dir repo_root [only_id...]
+"""
+import os, sys, json, re, struct, hashlib, subprocess, tempfile, io
+import numpy as np, trimesh
+from PIL import Image
+
+WHEEL_RE = re.compile(r'(wheel|tire|tyre|rim\b|rims|_rim|rim_|disc|disk|brake|caliper|hub|lug|bolt|nut|spoke|rotor)', re.I)
+NOT_WHEEL_RE = re.compile(r'(steer|spare|interior|dash|light|lamp|lens)', re.I)
+PAINT_RE = re.compile(r'(paint|carpaint|car_paint|body(?!.*(black|trim|plastic|chrome))|bodywork|coat(?!.*black))', re.I)
+GLASS_RE = re.compile(r'(glass|window|windshield|windscreen)', re.I)
+LIGHT_RE = re.compile(r'(light|lamp|(^|[_ .])led([_ .]|$)|glow|bulb|emiss)', re.I)
+
+STD_SHADER = '{fileID: 46, guid: 0000000000000000f000000000000000, type: 0}'
+
+
+def guid_for(name):
+    return hashlib.md5(('traffic:' + name).encode()).hexdigest()
+
+
+def tri_count(path):
+    s = trimesh.load(path, force='scene')
+    return sum(len(g.faces) for g in s.geometry.values() if hasattr(g, 'faces'))
+
+
+def simplify(src, dst, target):
+    n = tri_count(src)
+    r = min(1.0, target / max(1, n))
+    args = ['npx', '-y', 'gltfpack', '-i', src, '-o', dst, '-noq', '-kn', '-km']
+    if r < 0.999:
+        args += ['-si', '%.4f' % r]
+    subprocess.run(args, check=True, capture_output=True)
+    return n, tri_count(dst)
+
+
+def instances(path):
+    s = trimesh.load(path, force='scene', process=False)
+    par = {}
+    for e in s.graph.to_edgelist():
+        par[e[1]] = e[0]
+    out = []
+    for n in s.graph.nodes_geometry:
+        T, gname = s.graph[n]
+        g = s.geometry[gname]
+        if not isinstance(g, trimesh.Trimesh) or len(g.faces) == 0:
+            continue
+        names = [n]
+        p = par.get(n)
+        for _ in range(3):
+            if p is None:
+                break
+            names.append(str(p)); p = par.get(p)
+        v = trimesh.transformations.transform_points(g.vertices, T)
+        R = T[:3, :3]
+        nrm = g.vertex_normals @ R.T
+        nrm /= np.maximum(1e-9, np.linalg.norm(nrm, axis=1))[:, None]
+        uv = None
+        if hasattr(g.visual, 'uv') and g.visual.uv is not None and len(g.visual.uv) == len(g.vertices):
+            uv = np.asarray(g.visual.uv, float)
+        mat = getattr(g.visual, 'material', None)
+        out.append(dict(name=' '.join(names), v=v, n=nrm, uv=uv, f=np.asarray(g.faces), mat=mat))
+    return out
+
+
+def canonicalise(inst, front, length):
+    # glTF is +Y up already; rotate so the nose is +Z (glTF frame), then
+    # mirror x for Unity's left-handed frame.
+    rot = {'+z': 0, '-z': 180, '+x': -90, '-x': 90}[front]
+    a = np.radians(rot)
+    Ry = np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
+    allv = np.concatenate([i['v'] @ Ry.T for i in inst])
+    lo, hi = allv.min(0), allv.max(0)
+    s = length / (hi[2] - lo[2])
+    c = (lo + hi) / 2
+    for i in inst:
+        v = (i['v'] @ Ry.T - [c[0], lo[1], c[2]]) * s
+        n = i['n'] @ Ry.T
+        v[:, 0] *= -1; n[:, 0] *= -1           # right-handed -> left-handed
+        i['v'], i['n'] = v, n
+        i['f'] = i['f'][:, ::-1].copy()        # keep winding outward after the mirror
+        if i['uv'] is not None:
+            i['uv'] = np.column_stack([i['uv'][:, 0], i['uv'][:, 1]])  # trimesh already flips V to bottom-left
+    return s
+
+
+def mat_name(m):
+    return (getattr(m, 'name', None) or '').strip()
+
+
+def find_wheels(inst, extra_re=None):
+    allv = np.concatenate([i['v'] for i in inst])
+    W = allv[:, 0].max() - allv[:, 0].min()
+    cand = []
+    for k, i in enumerate(inst):
+        label = i['name'] + ' ' + mat_name(i['mat'])
+        if extra_re and re.search(extra_re, label, re.I):
+            cand.append(k); continue
+        if WHEEL_RE.search(label) and not NOT_WHEEL_RE.search(label):
+            cand.append(k)
+    tyre = [k for k in cand if re.search(r'(tire|tyre|rubber|neumatico)', inst[k]['name'] + ' ' + mat_name(inst[k]['mat']), re.I)]
+    src = tyre if tyre else cand
+    wheels = {}
+    for q, (sx, sz) in {'FL': (-1, 1), 'FR': (1, 1), 'RL': (-1, -1), 'RR': (1, -1)}.items():
+        C = []
+        for k in src:
+            i = inst[k]
+            cen = i['v'][i['f']].mean(1)
+            m = (cen[:, 1] < 0.85) & (np.sign(cen[:, 0]) == sx) & (np.sign(cen[:, 2]) == sz) & (np.abs(cen[:, 0]) > W * 0.18)
+            if m.any():
+                C.append(cen[m])
+        if not C:
+            return None, cand
+        C = np.concatenate(C)
+        # robust cluster: the wheel is the dense low outboard disc; trim outliers around the median
+        cz = np.median(C[:, 2]); xo = np.abs(C[:, 0]).max()
+        for _ in range(3):
+            keep = (np.abs(C[:, 2] - cz) < 0.55) & (np.abs(C[:, 0]) > xo - 0.5)
+            if keep.sum() < 10:
+                return None, cand
+            K = C[keep]; cz = (K[:, 2].min() + K[:, 2].max()) / 2
+        lo, hi = K.min(0), K.max(0)
+        r = max((hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2)
+        if not (0.22 < r < 0.62):
+            return None, cand
+        cy = lo[1] + (hi[1] - lo[1]) / 2 if hi[1] - lo[1] > 1.4 * r else r
+        wheels[q] = dict(c=np.array([(lo[0] + hi[0]) / 2, max(cy, r * 0.9), cz]), r=r, w=max(0.18, hi[0] - lo[0]))
+    return wheels, cand
+
+
+def split_parts(inst, wheels, cand):
+    """faces -> part name, per instance"""
+    parts = []   # (partname, inst_index, face_mask)
+    for k, i in enumerate(inst):
+        nf = len(i['f'])
+        assign = np.array(['Body'] * nf, dtype=object)
+        if wheels is not None and k in cand:
+            cen = i['v'][i['f']].mean(1)
+            for q, w in wheels.items():
+                d = np.hypot(cen[:, 1] - w['c'][1], cen[:, 2] - w['c'][2])
+                m = (d < w['r'] * 1.08) & (np.abs(cen[:, 0] - w['c'][0]) < max(0.35, w['w']))
+                assign[m] = 'Wheel_' + q
+        for pn in np.unique(assign):
+            parts.append((pn, k, assign == pn))
+    return parts
+
+
+# ------------------------------------------------------------------ materials
+def classify(m, name, paint_re, glass_re):
+    mn = name.lower()
+    alpha_mode = getattr(m, 'alphaMode', None) or 'OPAQUE'
+    if (paint_re and re.search(paint_re, name, re.I)) or (not paint_re and PAINT_RE.search(mn) and not GLASS_RE.search(mn) and not LIGHT_RE.search(mn)):
+        return 1
+    em = getattr(m, 'emissiveFactor', None)
+    if glass_re and re.search(glass_re, name, re.I):
+        return 2
+    if re.search(r'(window|windshield|windscreen|^glass|_glass$|^glass_|clear_glass)', mn) and not re.search(r'(light|lamp|glow)', mn):
+        return 2
+    if LIGHT_RE.search(mn) or (em is not None and np.max(em) > 0.05 and getattr(m, 'emissiveTexture', None) is None):
+        return 3
+    if re.search(r'(tire|tyre|rubber)', mn):
+        return 4
+    return 0
+
+
+def to_rgb01(c, n=4):
+    if c is None:
+        return np.ones(n)
+    c = np.asarray(c, float)
+    if c.max() > 1.0 + 1e-6:
+        c = c / 255.0
+    if len(c) < n:
+        c = np.concatenate([c, np.ones(n - len(c))])
+    return c[:n]
+
+
+def save_tex(img, path, maxsize, alpha):
+    img = img.convert('RGBA' if alpha else 'RGB')
+    if max(img.size) > maxsize:
+        f = maxsize / max(img.size)
+        img = img.resize((max(4, int(img.size[0] * f)), max(4, int(img.size[1] * f))), Image.LANCZOS)
+    if alpha:
+        img.save(path, optimize=True)
+    else:
+        img.save(path, quality=88)
+
+
+def tex_meta(guid, kind, maxsize):
+    normal = kind == 'n'
+    linear = kind in ('n', 'm')
+    return f"""fileFormatVersion: 2
+guid: {guid}
+TextureImporter:
+  internalIDToNameTable: []
+  externalObjects: {{}}
+  serializedVersion: 13
+  mipmaps:
+    mipMapMode: 0
+    enableMipMap: 1
+    sRGBTexture: {0 if linear else 1}
+    linearTexture: 0
+    fadeOut: 0
+    borderMipMap: 0
+    mipMapsPreserveCoverage: 0
+    alphaTestReferenceValue: 0.5
+    mipMapFadeDistanceStart: 1
+    mipMapFadeDistanceEnd: 3
+  bumpmap:
+    convertToNormalMap: 0
+    externalNormalMap: 0
+    heightScale: 0.25
+    normalMapFilter: 0
+    flipGreenChannel: 0
+  isReadable: 0
+  streamingMipmaps: 0
+  streamingMipmapsPriority: 0
+  vTOnly: 0
+  ignoreMipmapLimit: 0
+  grayScaleToAlpha: 0
+  generateCubemap: 6
+  cubemapConvolution: 0
+  seamlessCubemap: 0
+  textureFormat: 1
+  maxTextureSize: {maxsize}
+  textureSettings:
+    serializedVersion: 2
+    filterMode: 1
+    aniso: 4
+    mipBias: 0
+    wrapU: 0
+    wrapV: 0
+    wrapW: 0
+  nPOTScale: 1
+  lightmap: 0
+  compressionQuality: 50
+  spriteMode: 0
+  spriteExtrude: 1
+  spriteMeshType: 1
+  alignment: 0
+  spritePivot: {{x: 0.5, y: 0.5}}
+  spritePixelsToUnits: 100
+  spriteBorder: {{x: 0, y: 0, z: 0, w: 0}}
+  spriteGenerateFallbackPhysicsShape: 1
+  alphaUsage: 1
+  alphaIsTransparency: 0
+  spriteTessellationDetail: -1
+  textureType: {1 if normal else 0}
+  textureShape: 1
+  singleChannelComponent: 0
+  flipbookRows: 1
+  flipbookColumns: 1
+  maxTextureSizeSet: 0
+  compressionQualitySet: 0
+  textureFormatSet: 0
+  ignorePngGamma: 0
+  applyGammaDecoding: 0
+  swizzle: 50462976
+  cookieLightType: 0
+  platformSettings:
+  - serializedVersion: 4
+    buildTarget: DefaultTexturePlatform
+    maxTextureSize: {maxsize}
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  spriteSheet:
+    serializedVersion: 2
+    sprites: []
+    outline: []
+    customData: 
+    physicsShape: []
+    bones: []
+    spriteID: 
+    internalID: 0
+    vertices: []
+    indices: 
+    edges: []
+    weights: []
+    secondaryTextures: []
+    spriteCustomMetadata:
+      entries: []
+    nameFileIdTable: {{}}
+  mipmapLimitGroupName: 
+  pSDRemoveMatte: 0
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
+"""
+
+
+def mat_yaml(name, keywords, queue, tag, texenvs, floats, colors, ints):
+    kw = ''.join(f'\n  - {k}' for k in keywords) if keywords else ' []'
+    te = ''
+    for k, g in texenvs.items():
+        ref = f'{{fileID: 2800000, guid: {g}, type: 3}}' if g else '{fileID: 0}'
+        te += f"""
+    - {k}:
+        m_Texture: {ref}
+        m_Scale: {{x: 1, y: 1}}
+        m_Offset: {{x: 0, y: 0}}"""
+    fl = ''.join(f'\n    - {k}: {v:g}' for k, v in floats.items())
+    it = ''.join(f'\n    - {k}: {v}' for k, v in ints.items()) or ' []'
+    co = ''.join(f'\n    - {k}: {{r: {c[0]:.4f}, g: {c[1]:.4f}, b: {c[2]:.4f}, a: {c[3]:.4f}}}' for k, c in colors.items())
+    tagmap = f'{{RenderType: {tag}}}' if tag else '{}'
+    return f"""%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {{fileID: 0}}
+  m_PrefabInstance: {{fileID: 0}}
+  m_PrefabAsset: {{fileID: 0}}
+  m_Name: {name}
+  m_Shader: {STD_SHADER}
+  m_Parent: {{fileID: 0}}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords:{kw}
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 1
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: {queue}
+  stringTagMap: {tagmap}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs:{te}
+    m_Ints:{it}
+    m_Floats:{fl}
+    m_Colors:{co}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1
+"""
+
+
+def write_meta_asset(path, guid):
+    with open(path + '.meta', 'w') as f:
+        f.write(f'fileFormatVersion: 2\nguid: {guid}\nNativeFormatImporter:\n  externalObjects: {{}}\n  mainObjectFileID: 2100000\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+
+
+def write_text_meta(path, guid):
+    with open(path + '.meta', 'w') as f:
+        f.write(f'fileFormatVersion: 2\nguid: {guid}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
+
+
+def export_materials(cid, mats, repo, cfg, texmax):
+    texdir = os.path.join(repo, 'Assets', 'TrafficTex')
+    matdir = os.path.join(repo, 'Assets', 'Resources', 'Traffic', 'Mats')
+    os.makedirs(texdir, exist_ok=True); os.makedirs(matdir, exist_ok=True)
+    seen = {}
+    out = []
+    for k, m in enumerate(mats):
+        name = mat_name(m) or f'mat{k}'
+        cat = classify(m, name, cfg.get('paint'), cfg.get('glass'))
+        base = to_rgb01(getattr(m, 'baseColorFactor', None))
+        metal = getattr(m, 'metallicFactor', None); metal = 1.0 if metal is None else float(metal)
+        rough = getattr(m, 'roughnessFactor', None); rough = 1.0 if rough is None else float(rough)
+        alpha_mode = getattr(m, 'alphaMode', None) or 'OPAQUE'
+        tex = {}
+
+        def put(img, kind, alpha=False, size=texmax):
+            if img is None:
+                return None
+            h = hashlib.md5(img.tobytes()).hexdigest()[:12] + kind
+            if h in seen:
+                return seen[h]
+            fn = f'{cid}_{len(seen)}_{kind}.' + ('png' if (alpha or kind != 'a') else 'jpg')
+            p = os.path.join(texdir, fn)
+            save_tex(img, p, size, alpha or kind != 'a')
+            g = guid_for(cid + fn)
+            with open(p + '.meta', 'w') as f:
+                f.write(tex_meta(g, kind, size))
+            seen[h] = g
+            return g
+
+        bt = getattr(m, 'baseColorTexture', None)
+        has_alpha = alpha_mode != 'OPAQUE' and bt is not None and bt.mode in ('RGBA', 'LA')
+        if cat == 1 and cfg.get('paint_drop_texture', False):
+            bt = None
+        tex['_MainTex'] = put(bt, 'a', has_alpha)
+        tex['_BumpMap'] = put(getattr(m, 'normalTexture', None), 'n', size=min(texmax, 1024))
+        mr = getattr(m, 'metallicRoughnessTexture', None)
+        mg = None
+        if mr is not None:
+            a = np.asarray(mr.convert('RGB'), np.float32) / 255.0
+            met = np.clip(a[:, :, 2] * metal, 0, 1)
+            smo = np.clip(1.0 - a[:, :, 1] * rough, 0, 1)
+            arr = np.stack([met, met, met, smo], -1)
+            mg = put(Image.fromarray((arr * 255).astype(np.uint8), 'RGBA'), 'm', True, min(texmax, 1024))
+        tex['_MetallicGlossMap'] = mg
+        em = to_rgb01(getattr(m, 'emissiveFactor', None), 3) if getattr(m, 'emissiveFactor', None) is not None else np.zeros(3)
+        et = getattr(m, 'emissiveTexture', None)
+        tex['_EmissionMap'] = put(et, 'e') if et is not None else None
+
+        kws, floats, ints, colors = [], {}, {}, {}
+        queue, tag = -1, ''
+        col = base.copy()
+        if cat == 1:              # car paint: clear-coat look
+            metal = max(metal, 0.35) if metal > 0.05 else 0.25
+            rough = min(rough, 0.25)
+        if cat == 2:              # glass
+            col[3] = float(np.clip(col[3] if col[3] < 0.95 else 0.35, 0.18, 0.75))
+            metal, rough = 0.0, 0.03
+            kws.append('_ALPHAPREMULTIPLY_ON'); queue, tag = 3000, 'Transparent'
+            floats['_Mode'] = 3; ints.update({'_SrcBlend': 1, '_DstBlend': 10, '_ZWrite': 0})
+        elif alpha_mode == 'MASK':
+            kws.append('_ALPHATEST_ON'); queue, tag = 2450, 'TransparentCutout'
+            floats['_Mode'] = 1; floats['_Cutoff'] = float(getattr(m, 'alphaCutoff', 0.5) or 0.5)
+            ints.update({'_SrcBlend': 1, '_DstBlend': 0, '_ZWrite': 1})
+        elif alpha_mode == 'BLEND':
+            kws.append('_ALPHABLEND_ON'); queue, tag = 3000, 'Transparent'
+            floats['_Mode'] = 2; ints.update({'_SrcBlend': 5, '_DstBlend': 10, '_ZWrite': 0})
+        else:
+            floats['_Mode'] = 0; ints.update({'_SrcBlend': 1, '_DstBlend': 0, '_ZWrite': 1})
+        if tex['_BumpMap']:
+            kws.append('_NORMALMAP')
+        if mg:
+            kws.append('_METALLICGLOSSMAP')
+        if np.max(em) > 0.01 or tex['_EmissionMap']:
+            kws.append('_EMISSION')
+            colors['_EmissionColor'] = list(np.minimum(em if np.max(em) > 0.01 else np.ones(3), 1.0) * 0.8) + [1.0]
+        else:
+            colors['_EmissionColor'] = [0, 0, 0, 1]
+        floats.update({'_Metallic': float(np.clip(metal, 0, 1)), '_Glossiness': float(np.clip(1 - rough, 0, 1)),
+                       '_GlossMapScale': 1.0, '_BumpScale': 1.0, '_Cutoff': floats.get('_Cutoff', 0.5)})
+        colors['_Color'] = list(col)
+        mname = f'{cid}_{k}'
+        y = mat_yaml(mname, sorted(set(kws)), queue, tag, tex, floats, colors, ints)
+        p = os.path.join(matdir, mname + '.mat')
+        with open(p, 'w') as f:
+            f.write(y)
+        write_meta_asset(p, guid_for(mname + '.mat'))
+        out.append((mname, cat, name))
+    return out
+
+
+# ------------------------------------------------------------------ mesh file
+def write_bytes(path, info, parts_out, mats_out):
+    """format v2: positions int16 (part bounds), normals int8, uv float16, indices u16/u32"""
+    b = io.BytesIO()
+    def ws(s):
+        e = s.encode('utf-8'); b.write(struct.pack('<H', len(e))); b.write(e)
+    b.write(b'TCAR'); b.write(struct.pack('<i', 2))
+    b.write(struct.pack('<5f', info['length'], info['width'], info['height'], info['wheelR'], info['wheelbase']))
+    b.write(struct.pack('<i', len(mats_out)))
+    for mname, cat, orig in mats_out:
+        ws(mname); b.write(struct.pack('<B', cat)); ws(orig)
+    b.write(struct.pack('<i', len(parts_out)))
+    for pname, pivot, subs in parts_out:
+        ws(pname); b.write(struct.pack('<3f', *pivot))
+        allV = np.concatenate([sub[1] for sub in subs])
+        lo, hi = allV.min(0), allV.max(0)
+        ext = np.maximum(hi - lo, 1e-4)
+        b.write(struct.pack('<6f', *lo, *ext))
+        b.write(struct.pack('<i', len(subs)))
+        for mi, V, N, UV, F in subs:
+            nv = len(V)
+            b.write(struct.pack('<ii', mi, nv))
+            q = np.round((np.asarray(V) - lo) / ext * 65535.0 - 32768.0).clip(-32768, 32767).astype('<i2')
+            b.write(q.tobytes())
+            n8 = np.round(np.asarray(N) * 127.0).clip(-127, 127).astype('i1')
+            b.write(n8.tobytes())
+            b.write(np.asarray(UV, '<f2').tobytes())
+            wide = nv > 65535
+            b.write(struct.pack('<iB', F.size, 1 if wide else 0))
+            b.write(np.asarray(F, '<u4' if wide else '<u2').tobytes())
+    with open(path, 'wb') as f:
+        f.write(b.getvalue())
+    return b.tell()
+
+
+def process(cfg, raw, repo):
+    cid = cfg['id']
+    src = os.path.join(raw, cfg['uid'] + '.glb')
+    if not os.path.exists(src):
+        src = os.path.join(raw, cfg['uid'], 'scene.gltf')
+    tmp = os.path.join(tempfile.gettempdir(), cid + '_s.glb')
+    n0, n1 = simplify(src, tmp, cfg.get('tris', 60000))
+    inst = instances(tmp)
+    if cfg.get('drop'):
+        inst = [i for i in inst if not re.search(cfg['drop'], i['name'] + ' ' + mat_name(i['mat']), re.I)]
+    # drop stray objects far from the car (ground planes, studio props, detached parts)
+    cents = np.array([i['v'].mean(0) for i in inst]); w = np.array([len(i['f']) for i in inst], float)
+    med = np.array([np.median(cents[:, a]) for a in range(3)])
+    ext = np.percentile(np.abs(np.concatenate([i['v'] for i in inst]) - med), 95, axis=0)
+    keep = [k for k in range(len(inst)) if abs(cents[k][0] - med[0]) < 1.3 * ext[0] and abs(cents[k][2] - med[2]) < 1.3 * ext[2]]
+    inst = [inst[k] for k in keep]
+    scale = canonicalise(inst, cfg['front'], cfg['length'])
+    wheels, cand = (None, []) if cfg.get('nowheels') else find_wheels(inst, cfg.get('wheel'))
+    allv = np.concatenate([i['v'] for i in inst])
+    lo, hi = allv.min(0), allv.max(0)
+    # unique materials
+    mats, mat_index = [], {}
+    for i in inst:
+        key = id(i['mat'])
+        if key not in mat_index:
+            mat_index[key] = len(mats); mats.append(i['mat'])
+    mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024))
+    parts = split_parts(inst, wheels, cand)
+    groups = {}
+    for pname, k, mask in parts:
+        groups.setdefault(pname, {}).setdefault(mat_index[id(inst[k]['mat'])], []).append((k, mask))
+    parts_out = []
+    for pname in ['Body', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']:
+        if pname not in groups:
+            continue
+        pivot = np.zeros(3) if pname == 'Body' else wheels[pname[6:]]['c']
+        subs = []
+        for mi, lst in groups[pname].items():
+            Vs, Ns, UVs, Fs, off = [], [], [], [], 0
+            for k, mask in lst:
+                i = inst[k]
+                f = i['f'][mask]
+                used, inv = np.unique(f, return_inverse=True)
+                Vs.append(i['v'][used] - pivot); Ns.append(i['n'][used])
+                UVs.append(i['uv'][used] if i['uv'] is not None else np.zeros((len(used), 2)))
+                Fs.append(inv.reshape(-1, 3) + off); off += len(used)
+            subs.append((mi, np.concatenate(Vs), np.concatenate(Ns), np.concatenate(UVs), np.concatenate(Fs)))
+        parts_out.append((pname, pivot, subs))
+    if wheels:
+        wr = float(np.mean([w['r'] for w in wheels.values()]))
+        wb = float((wheels['FL']['c'][2] + wheels['FR']['c'][2]) / 2 - (wheels['RL']['c'][2] + wheels['RR']['c'][2]) / 2)
+    else:
+        wr, wb = 0.33, cfg['length'] * 0.6
+    info = dict(length=float(hi[2] - lo[2]), width=float(hi[0] - lo[0]), height=float(hi[1] - lo[1]), wheelR=wr, wheelbase=wb)
+    outdir = os.path.join(repo, 'Assets', 'Resources', 'Traffic', 'Cars')
+    os.makedirs(outdir, exist_ok=True)
+    bp = os.path.join(outdir, cid + '.bytes')
+    size = write_bytes(bp, info, parts_out, mats_out)
+    write_text_meta(bp, guid_for(cid + '.bytes'))
+    report = dict(id=cid, tris_in=n0, tris_out=n1, bytes=size, wheels=bool(wheels), info={k: round(v, 3) for k, v in info.items()},
+                  paint=[m[2] for m in mats_out if m[1] == 1], glass=[m[2] for m in mats_out if m[1] == 2],
+                  wheel_parts=len(cand), mats=len(mats_out))
+    return report, inst, wheels
+
+
+if __name__ == '__main__':
+    cars = json.load(open(sys.argv[1]))
+    raw, repo = sys.argv[2], sys.argv[3]
+    only = set(sys.argv[4:])
+    for c in cars:
+        if only and c['id'] not in only:
+            continue
+        try:
+            rep, _, _ = process(c, raw, repo)
+            print(json.dumps(rep, ensure_ascii=False))
+        except Exception as e:
+            print(json.dumps(dict(id=c['id'], error=repr(e))))

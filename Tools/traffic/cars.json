@@ -1,0 +1,299 @@
+[
+ {
+  "id": "police_fpiu",
+  "uid": "3c00056ec42b4552804fe5f4e5af768f",
+  "kind": "police",
+  "length": 5.06,
+  "front": "+z",
+  "tris": 50000,
+  "paint": "^__none__$"
+ },
+ {
+  "id": "police_fpiu_unmarked",
+  "uid": "2f67f7473f404bcea14643d089ac0cf6",
+  "kind": "police",
+  "length": 5.06,
+  "front": "+z",
+  "tris": 50000,
+  "paint": "^Car_Paint$"
+ },
+ {
+  "id": "swat_bearcat",
+  "uid": "fc9d85ead28d4756ae7bc2a44c63d731",
+  "kind": "swat",
+  "length": 6.1,
+  "front": "+z",
+  "tris": 40000,
+  "paint": "^__none__$"
+ },
+ {
+  "id": "lambo_revuelto",
+  "uid": "cf52245eb68f48daa909c7ad2a8deaa3",
+  "kind": "luxury",
+  "length": 4.947,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^Body$"
+ },
+ {
+  "id": "mclaren_p1",
+  "uid": "adae2edc721e4ce7b31c1d06a581e30a",
+  "kind": "luxury",
+  "length": 4.588,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^Carpaint$"
+ },
+ {
+  "id": "bugatti_chiron",
+  "uid": "374890e62c5a44e9a739ca638b6e0a18",
+  "kind": "luxury",
+  "length": 4.544,
+  "front": "+x",
+  "tris": 70000,
+  "paint": "^Body$"
+ },
+ {
+  "id": "aston_db11",
+  "uid": "0ce56f01b1ff40b3a4e36bc56873dbc7",
+  "kind": "luxury",
+  "length": 4.739,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^amdb11$",
+  "wheel": "Scene_-_Root|amdb11_wheel|amdb11_caliper"
+ },
+ {
+  "id": "toyota_camry",
+  "uid": "236a5a6e2fa6420fbdf641f4800cd544",
+  "kind": "car",
+  "length": 4.885,
+  "front": "+z",
+  "tris": 35000,
+  "paint": "^Paint_Color$",
+  "wheel": "Index_0_2_SS"
+ },
+ {
+  "id": "bentley_gt",
+  "uid": "2bb8aff1bbc54e9c9e59557f0484162d",
+  "kind": "luxury",
+  "length": 4.85,
+  "front": "-z",
+  "tris": 70000,
+  "paint": "bumpfrontok0021"
+ },
+ {
+  "id": "lambo_urus",
+  "uid": "32964087f5d24c3e90482724ddfc2fef",
+  "kind": "luxury",
+  "length": 5.112,
+  "front": "-z",
+  "tris": 70000,
+  "paint": "^body$",
+  "wheel": "wheellight"
+ },
+ {
+  "id": "nissan_gtr",
+  "uid": "3ada6685647f46d99f53e3d41251d2d4",
+  "kind": "luxury",
+  "length": 4.69,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^nismo_gtr_paint$"
+ },
+ {
+  "id": "merc_g65",
+  "uid": "46e4138a69604e348058b91c58cd488f",
+  "kind": "luxury",
+  "length": 4.66,
+  "front": "-z",
+  "tris": 70000,
+  "paint": "^Doorpaint1Mtl$",
+  "wheel": "Wheel0\\d+1Mtl",
+  "nowheels": true
+ },
+ {
+  "id": "porsche_911gt3",
+  "uid": "78d5c47ab2554c2592b7e499179a0792",
+  "kind": "luxury",
+  "length": 4.545,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^EXT_Carpaint\\.004$"
+ },
+ {
+  "id": "lexus_lfa",
+  "uid": "85c0da8336f04bd5871c735acf590d69",
+  "kind": "luxury",
+  "length": 4.505,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "Paint_Material"
+ },
+ {
+  "id": "audi_r8",
+  "uid": "8dd1c237238244d1a2a49d764d321b87",
+  "kind": "luxury",
+  "length": 4.426,
+  "front": "+x",
+  "tris": 70000,
+  "paint": "^Metallic_3$",
+  "wheel": "Actires1Mtl|(^| )_(59|60|61|62)( |$)",
+  "nowheels": true
+ },
+ {
+  "id": "rr_spectre",
+  "uid": "99fcb692e396433b96ead8b0b0ebc71f",
+  "kind": "luxury",
+  "length": 5.475,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "^object_22_22$"
+ },
+ {
+  "id": "koenigsegg_jesko",
+  "uid": "c657f51fb0db43e38fea172dfa385287",
+  "kind": "luxury",
+  "length": 4.61,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "mm_ext1$"
+ },
+ {
+  "id": "pagani_huayra",
+  "uid": "c79e37e81fde4bd9ab195623cff06134",
+  "kind": "luxury",
+  "length": 4.605,
+  "front": "-x",
+  "tris": 70000,
+  "paint": "^Meshpart102Mtl$",
+  "wheel": "Rin1Mtl|Neumatico1Mtl"
+ },
+ {
+  "id": "ferrari_roma",
+  "uid": "cbc0c13c0fb54fc8bbfa79a9ff99e3aa",
+  "kind": "luxury",
+  "length": 4.656,
+  "front": "+z",
+  "tris": 70000,
+  "paint": "Paint_Material"
+ },
+ {
+  "id": "tesla_model3",
+  "uid": "596bbf266fce430181e6d0e2b1903364",
+  "kind": "car",
+  "length": 4.694,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024
+ },
+ {
+  "id": "toyota_corolla",
+  "uid": "6d7d34ee42734d1ab28a6b1f1c5fc4fc",
+  "kind": "car",
+  "length": 4.63,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024
+ },
+ {
+  "id": "toyota_rav4",
+  "uid": "de74fe4e98004c92b1103947597d1b53",
+  "kind": "car",
+  "length": 4.6,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024,
+  "paint": "^Silver_Sky_Metallic$"
+ },
+ {
+  "id": "byd_atto3",
+  "uid": "3e9408e95e3a4d7db8c332b31019e30d",
+  "kind": "car",
+  "length": 4.455,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024
+ },
+ {
+  "id": "honda_crv",
+  "uid": "91c6673859444597bf006a0ef8570005",
+  "kind": "car",
+  "length": 4.694,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024,
+  "paint": "^paintBlue$"
+ },
+ {
+  "id": "audi_a6",
+  "uid": "04925f2cea0c4090a58d13d88e3f16d9",
+  "kind": "car",
+  "length": 4.939,
+  "front": "-z",
+  "tris": 35000,
+  "texmax": 1024,
+  "wheel": "material_2",
+  "paint": "^Metallic$"
+ },
+ {
+  "id": "kia_k5",
+  "uid": "6fc788c08348419d92588f2f541c5b50",
+  "kind": "car",
+  "length": 4.905,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024,
+  "paint": "^insta_ua1k\\.006$"
+ },
+ {
+  "id": "merc_eclass",
+  "uid": "820387a848a8449eb6565ff35e74388a",
+  "kind": "car",
+  "length": 4.868,
+  "front": "-x",
+  "tris": 35000,
+  "texmax": 1024,
+  "wheel": "gum\\.006|M_013[1-5]|wheel1"
+ },
+ {
+  "id": "vw_golf8",
+  "uid": "e87d7c0f8937481db236529beb5ecab7",
+  "kind": "car",
+  "length": 4.287,
+  "front": "-z",
+  "tris": 35000,
+  "texmax": 1024,
+  "wheel": "uniqueid1056",
+  "paint": "uniqueid1500071M"
+ },
+ {
+  "id": "toyota_crown",
+  "uid": "6e357d856df44d98a615cac1d0c30b56",
+  "kind": "car",
+  "length": 4.695,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024
+ },
+ {
+  "id": "merc_sprinter",
+  "uid": "5788a290ddb5483fbbd5831aeef829a1",
+  "kind": "car",
+  "length": 5.932,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024
+ },
+ {
+  "id": "toyota_hiace",
+  "uid": "3873041cfdd0403b8c859b52523c2144",
+  "kind": "car",
+  "length": 4.695,
+  "front": "+z",
+  "tris": 35000,
+  "texmax": 1024,
+  "wheel": "(^| )(FL|FR|RL|RR)_3[5-8]",
+  "paint": "^__none__$"
+ }
+]

@@ -4,30 +4,49 @@ using System.Globalization;
 using UnityEngine;
 
 // =====================================================================
-// 车流系统 TrafficSystem (ai2-traffic, 2026-12-15) -- skeleton v1.
+// 车流系统 TrafficSystem (ai2-traffic, 2026-12-15) -- v2.
 //
 // Only runs on the 深城 map. Lanes come from
 // Resources/Shenzhen/sz_traffic_roads.txt (exported from the same
-// gen_layout.py road table the map is built from), right-hand traffic,
-// real lane widths. Cars are kinematic: they follow lane centre lines,
-// keep a following gap, stop at red lights, turn at intersections, stop
-// for the player, and only exist around the player (spawn 45-230 m,
-// despawn > 290 m), weighted so the roads closest to the player are the
-// densest. Nothing is spawned when no real car model is installed in
-// Resources/Traffic (see TrafficCatalog) -- no box placeholders.
+// gen_layout.py road table the map is built from): right-hand traffic,
+// real lane widths and urban speed limits (60/50/30/40/80 km/h).
 //
-// WIRING (Rabbit, GameMain): see TrafficSystem.Wire* comments below.
-//   1. After the 深城 map is built:  TrafficSystem.EnsureFor(playerTransform)
-//      and each time the player switches car/walk: TrafficSystem.SetPlayer(t)
-//   2. When leaving 深城:            TrafficSystem.Shutdown()
-//   3. Settings: toggle  TrafficSettings.Enabled  (bool, saved)
-//                slider  TrafficSettings.Count    (0..120, default 40, saved)
-//   4. 抢车: TrafficSystem.Instance.FindHijackable(playerPos, 4f) returns the
-//      nearest stopped/slow car; TrafficSystem.Instance.Hijack(car) removes it
-//      from traffic and hands back its GameObject (model at real size,
-//      origin on the ground, nose +Z) for GameMain to make drivable.
-//   5. Events for 通缉: TrafficSystem.OnCarHit(car, impulse) fires when the
-//      player rams a traffic car.
+// What a traffic car does, every frame:
+//  * follows its lane centre, keeps a 2.5 m + 1.4 s gap to the car ahead,
+//    accelerates/brakes at real passenger-car rates (2.2 / 5.5 m/s^2,
+//    8 m/s^2 emergency);
+//  * looks ahead with a box sweep the width of the car: anything solid in
+//    its lane -- a parked car, the player's car, a person standing in the
+//    road, a crashed car -- makes it brake and stop behind it, never drive
+//    through it;
+//  * stopped behind something that does not move for 3 s, it changes to a
+//    free neighbouring lane (signals, 3 s lateral move) and passes;
+//  * obeys timed signals at every major junction, slows to ~20 km/h to
+//    turn, picks straight/left/right from the lane it is in;
+//  * is a solid kinematic body while it drives. When the player rams it,
+//    GameMain's car-car impulse solver (ImpactFeedback) gets a real mass
+//    for it (TrafficSystem.TryGetPushable) and the car turns into a free
+//    rigid body that is shoved, spins and skids to a stop on tyre friction
+//    (0.8 g); 4 s after it settles it rejoins the lane if it is still on
+//    it, otherwise it stays where it ended up like a real crashed car.
+// Cars only exist around the player: spawned 45-230 m away (never in the
+// player's face), weighted so the roads closest to the player -- the four
+// around the block he is on -- are the densest, despawned beyond 290 m.
+// Models: CarLibrary (real cars), varied so neighbours never share a model
+// and colour; luxury cars mixed in rarely.
+//
+// WIRING (Rabbit, GameMain):
+//   1. after the 深城 map is built:  TrafficSystem.EnsureFor(playerTransform)
+//      each switch car/walk:          TrafficSystem.SetPlayer(t)
+//      leaving 深城:                  TrafficSystem.Shutdown()
+//   2. settings: toggle TrafficSettings.Enabled, slider TrafficSettings.Count (0..120, default 40)
+//   3. PushableCar(): before the fleet loop add
+//        if (TrafficSystem.TryGetPushable(c, out root, out mass, out body)) return true;
+//      (makes rams physical; Breakables.WakeCar then returns the car's own Rigidbody)
+//   4. 抢车: TrafficSystem.Instance.FindHijackable(pos, 4f) -> Hijack(car) returns the
+//      CarLibrary GameObject (root/visual/Body+Wheel_FL..RR, nose +Z, CarInfo with real
+//      size + spec) for GameMain to turn into a drivable Vehicle.
+//   5. OnCarHit(car, impulse) event fires for the wanted system.
 // =====================================================================
 
 public static class TrafficSettings
@@ -53,23 +72,25 @@ public class TrafficSystem : MonoBehaviour
     public static TrafficSystem Instance { get; private set; }
     public static event Action<TrafficCar, float> OnCarHit;
 
-    // ---- tuning (metres, seconds) ----
+    // ---- tuning (metres, seconds, SI) ----
     const float SpawnMin = 45f, SpawnMax = 230f, Despawn = 290f;
-    const float SpawnGap = 14f;           // no spawn this close to another car on the same path
-    const float StandGap = 2.5f;          // bumper gap when queued
-    const float TimeGap = 1.4f;           // following time headway
+    const float SpawnGap = 16f;
+    const float StandGap = 2.5f;
+    const float TimeGap = 1.4f;
     const float Accel = 2.2f, Brake = 5.5f, HardBrake = 8f;
     const float StopLineBack = 1.0f;
-    const int GroundLayer = 11;           // ShenzhenBuilder.LayerGround
+    const int GroundLayer = 11, FoliageLayer = 9, DebrisLayer = 13, BuildingLayer = 12;
     const float SignalGreen = 22f, SignalAmber = 3f, SignalAllRed = 2f;
+    const float TyreMu = 0.8f;                 // skid friction after a crash
+    internal const int SweepMask = ~((1 << GroundLayer) | (1 << FoliageLayer) | (1 << DebrisLayer) | (1 << BuildingLayer));
 
     Transform player;
     readonly List<TrafficPath> paths = new List<TrafficPath>();
-    readonly List<TrafficPath> lanePaths = new List<TrafficPath>();   // straight lane segments (spawnable)
+    readonly List<TrafficPath> lanePaths = new List<TrafficPath>();
     readonly Dictionary<long, TrafficNode> nodes = new Dictionary<long, TrafficNode>();
     readonly List<TrafficCar> cars = new List<TrafficCar>();
     readonly List<TrafficCar> toRemove = new List<TrafficCar>();
-    TrafficCatalog catalog;
+    readonly List<CarLibrary.Spec> trafficSpecs = new List<CarLibrary.Spec>();
     Transform root;
     float spawnTimer, lodTimer;
     bool built;
@@ -97,15 +118,29 @@ public class TrafficSystem : MonoBehaviour
     }
 
     public int ActiveCount { get { return cars.Count; } }
+    public IList<TrafficCar> Cars { get { return cars; } }
 
     void OnDestroy() { if (Instance == this) Instance = null; }
+
+    // GameMain PushableCar hook: a traffic car the player's car is about to hit.
+    public static bool TryGetPushable(Collider c, out Transform root, out float mass, out BoxCollider body)
+    {
+        root = null; mass = 0f; body = null;
+        if (c == null) return false;
+        var tc = c.GetComponentInParent<TrafficCar>();
+        if (tc == null) return false;
+        tc.MakeDynamic(true);
+        root = tc.transform; mass = tc.Mass; body = tc.GetComponent<BoxCollider>();
+        return body != null;
+    }
 
     // ================================================================ build
     void Build()
     {
         built = true;
         root = transform;
-        catalog = TrafficCatalog.Load();
+        foreach (var s in CarLibrary.All)
+            if (s.kind == CarLibrary.Kind.Car || s.kind == CarLibrary.Kind.Luxury) trafficSpecs.Add(s);
         var ta = Resources.Load<TextAsset>("Shenzhen/sz_traffic_roads");
         if (ta == null) { Debug.LogWarning("TRAFFIC no Resources/Shenzhen/sz_traffic_roads -- disabled"); return; }
         var roads = new List<RoadRec>();
@@ -121,7 +156,6 @@ public class TrafficSystem : MonoBehaviour
             r.oneway = int.Parse(p[8], CultureInfo.InvariantCulture);
             roads.Add(r);
         }
-        // crossing points along every road (same rule as gen_layout inters)
         foreach (var a in roads)
         {
             a.cuts.Add(a.a0); a.cuts.Add(a.a1);
@@ -139,9 +173,13 @@ public class TrafficSystem : MonoBehaviour
             a.cuts.Sort();
         }
         foreach (var r in roads) BuildLanes(r);
-        // connections at nodes
         foreach (var lp in lanePaths) Connect(lp);
-        Debug.Log($"TRAFFIC built roads={roads.Count} lanes={lanePaths.Count} paths={paths.Count} nodes={nodes.Count} models={catalog.Count}");
+        // neighbour lanes (same road segment, same direction) for lane changes
+        foreach (var a in lanePaths)
+            foreach (var b in lanePaths)
+                if (a != b && a.road == b.road && a.dir == b.dir && Mathf.Abs(a.startNodeOnRoad - b.startNodeOnRoad) < 0.5f && Mathf.Abs(a.lane - b.lane) == 1)
+                    a.neighbours.Add(b);
+        Debug.Log($"TRAFFIC built roads={roads.Count} lanes={lanePaths.Count} paths={paths.Count} nodes={nodes.Count} models={trafficSpecs.Count}");
     }
 
     static float F(string s) { return float.Parse(s, CultureInfo.InvariantCulture); }
@@ -160,7 +198,7 @@ public class TrafficSystem : MonoBehaviour
         TrafficNode n; nodes.TryGetValue(key, out n); return n;
     }
 
-    // lane centre offsets from road centre (right of travel direction)
+    // lane centre offsets from road centre, right of travel direction; k=0 innermost
     static float[] LaneOffsets(RoadRec r)
     {
         switch (r.kind)
@@ -169,7 +207,7 @@ public class TrafficSystem : MonoBehaviour
             case "SC": return new[] { 1.75f, 5.25f };
             case "LS": return new[] { 1.75f };
             case "EX": return new[] { 3.125f, 6.875f, 10.625f };          // 0.5 barrier + 0.75 + 3 x 3.75
-            case "FR": return new[] { -1.75f, 1.75f };                     // one-way, both lanes
+            case "FR": return new[] { -1.75f, 1.75f };                     // one-way, absolute offsets
         }
         return new[] { 1.75f };
     }
@@ -196,14 +234,13 @@ public class TrafficSystem : MonoBehaviour
             for (int k = 0; k < offs.Length; k++)
             {
                 float off = offs[k];
-                // right of travel: +x travel -> -z side; +z travel -> +x side
                 float lat = r.alongX ? r.c - dir * off : r.c + dir * off;
-                if (r.oneway != 0) lat = r.c + off;   // one-way: offsets are absolute
+                if (r.oneway != 0) lat = r.c + off;
                 for (int i = 0; i + 1 < r.cuts.Count; i++)
                 {
                     float u0 = r.cuts[i], u1 = r.cuts[i + 1];
                     if (u1 - u0 < 1f) continue;
-                    float t0 = Trim(r, u0, true), t1 = Trim(r, u1, false);
+                    float t0 = Trim(r, u0), t1 = Trim(r, u1);
                     float from = dir > 0 ? u0 + t0 : u1 - t1;
                     float to = dir > 0 ? u1 - t1 : u0 + t0;
                     if (Mathf.Abs(to - from) < 6f) continue;
@@ -218,22 +255,27 @@ public class TrafficSystem : MonoBehaviour
                     p.startNodeOnRoad = dir > 0 ? u0 : u1;
                     p.endNode = r.alongX ? FindNode(p.endNodeOnRoad, r.c) : FindNode(r.c, p.endNodeOnRoad);
                     p.startNode = r.alongX ? FindNode(p.startNodeOnRoad, r.c) : FindNode(r.c, p.startNodeOnRoad);
-                    // one-way roads: k=0 is the left lane when heading the road's way
-                    if (r.oneway != 0) p.lane = (r.alongX ? (dir > 0 ? (off > 0 ? 0 : 1) : (off > 0 ? 1 : 0)) : (dir > 0 ? (off < 0 ? 0 : 1) : (off < 0 ? 1 : 0)));
+                    if (r.oneway != 0)
+                    {
+                        // k=0 is the left lane in the direction of travel
+                        var fwd = (b - a).normalized; var right = new Vector3(fwd.z, 0f, -fwd.x);
+                        float side = Vector3.Dot(new Vector3(r.alongX ? 0f : lat - r.c, 0f, r.alongX ? lat - r.c : 0f), right);
+                        p.lane = side < 0 ? 0 : 1;
+                    }
                     paths.Add(p); lanePaths.Add(p);
                 }
             }
         }
     }
 
-    static float Trim(RoadRec r, float u, bool atStart)
+    static float Trim(RoadRec r, float u)
     {
         float hw;
         if (r.crossHw.TryGetValue(Mathf.RoundToInt(u * 10f), out hw)) return hw + 1.5f;
-        return 0.5f; // open road end
+        return 0.5f;
     }
 
-    Vector3 Dir(TrafficPath p) { return (p.pts[p.pts.Length - 1] - p.pts[0]).normalized; }
+    static Vector3 Dir(TrafficPath p) { return (p.pts[p.pts.Length - 1] - p.pts[0]).normalized; }
 
     void Connect(TrafficPath inc)
     {
@@ -247,20 +289,19 @@ public class TrafficSystem : MonoBehaviour
                 if (o.startNode != n || o == inc) continue;
                 var dout = Dir(o);
                 float dot = Vector3.Dot(din, dout);
-                if (dot < -0.5f) continue;                                   // no U-turn at junctions
-                float cross = din.x * dout.z - din.z * dout.x;                // >0 = left turn (y up, x east, z north)
+                if (dot < -0.5f) continue;
+                float cross = din.x * dout.z - din.z * dout.x;   // > 0: left turn
                 bool straight = dot > 0.5f;
                 bool left = !straight && cross > 0f;
                 bool right = !straight && cross < 0f;
                 int inOuter = inc.laneCount - 1, outOuter = o.laneCount - 1;
-                if (straight && o.lane != Mathf.Min(inc.lane, outOuter)) continue;
+                if (straight && Mathf.Abs(o.lane - Mathf.Min(inc.lane, outOuter)) > 0) continue;
                 if (right && !(inc.lane == inOuter && o.lane == outOuter)) continue;
                 if (left && !(inc.lane == 0 && o.lane == 0)) continue;
                 outs.Add(o);
             }
             if (outs.Count == 0)
             {
-                // T-junction / lane-count change: allow any non-U-turn exit, nearest lane
                 foreach (var o in lanePaths)
                 {
                     if (o.startNode != n || o == inc) continue;
@@ -271,7 +312,6 @@ public class TrafficSystem : MonoBehaviour
         }
         if (outs.Count == 0)
         {
-            // dead end (expressway ramp ends, map edge): U-turn into the inner lane back
             foreach (var o in lanePaths)
                 if (o.road == inc.road && o.dir == -inc.dir && o.lane == 0 && Mathf.Abs(o.startNodeOnRoad - inc.endNodeOnRoad) < 0.5f) outs.Add(o);
         }
@@ -290,8 +330,9 @@ public class TrafficSystem : MonoBehaviour
             }
             t.Finish();
             float bend = 1f - Mathf.Clamp01(Vector3.Dot(din, Dir(o)));
-            t.speed = Mathf.Lerp(Mathf.Min(inc.speed, o.speed), 20f / 3.6f, bend);   // ~20 km/h through turns
+            t.speed = Mathf.Lerp(Mathf.Min(inc.speed, o.speed), 20f / 3.6f, bend);
             t.next = new List<TrafficPath> { o };
+            t.from = inc;
             paths.Add(t);
             inc.next.Add(t);
         }
@@ -300,7 +341,7 @@ public class TrafficSystem : MonoBehaviour
     static Vector3 LineMeet(Vector3 a, Vector3 da, Vector3 b, Vector3 db)
     {
         float den = da.x * db.z - da.z * db.x;
-        if (Mathf.Abs(den) < 1e-3f) return (a + b) * 0.5f;   // straight / U-turn: midpoint
+        if (Mathf.Abs(den) < 1e-3f) return (a + b) * 0.5f;
         var d = b - a;
         float t = (d.x * db.z - d.z * db.x) / den;
         return a + da * t;
@@ -311,9 +352,8 @@ public class TrafficSystem : MonoBehaviour
     {
         var n = inc.endNode;
         if (n == null || !n.signalised) return true;
-        float cyc = 2f * (SignalGreen + SignalAmber + SignalAllRed);
-        float t = Mathf.Repeat(Time.time + n.phaseOffset, cyc);
         float half = SignalGreen + SignalAmber + SignalAllRed;
+        float t = Mathf.Repeat(Time.time + n.phaseOffset, 2f * half);
         bool xPhase = t < half;
         float tin = xPhase ? t : t - half;
         bool mine = inc.road.alongX == xPhase;
@@ -327,36 +367,39 @@ public class TrafficSystem : MonoBehaviour
         if (!TrafficSettings.Enabled) { if (cars.Count > 0) ClearAll(); return; }
         if (!built) Build();
         if (lanePaths.Count == 0) return;
-        if (catalog.Count == 0)
+        if (trafficSpecs.Count == 0)
         {
-            if (!warnedNoModels) { warnedNoModels = true; Debug.LogWarning("TRAFFIC no car models in Resources/Traffic -- nothing spawned"); }
+            if (!warnedNoModels) { warnedNoModels = true; Debug.LogWarning("TRAFFIC no car models -- nothing spawned"); }
             return;
         }
         float dt = Mathf.Min(Time.deltaTime, 0.05f);
         var pp = player.position;
 
-        // despawn far / trim to the slider
         int target = TrafficSettings.Count;
         toRemove.Clear();
         foreach (var c in cars)
         {
             if (c == null) { toRemove.Add(c); continue; }
-            float d = Flat(c.transform.position - pp);
-            if (d > Despawn) toRemove.Add(c);
+            if (Flat(c.transform.position - pp) > Despawn) toRemove.Add(c);
         }
-        for (int i = cars.Count - 1 - toRemove.Count; i >= target && cars.Count - toRemove.Count > target; i--)
-            if (!toRemove.Contains(cars[i])) toRemove.Add(cars[i]);
+        int excess = cars.Count - toRemove.Count - target;
+        for (int i = cars.Count - 1; i >= 0 && excess > 0; i--)
+        {
+            var c = cars[i];
+            if (c == null || toRemove.Contains(c)) continue;
+            if (Flat(c.transform.position - pp) < 60f) continue;   // never pop one in front of the player
+            toRemove.Add(c); excess--;
+        }
         foreach (var c in toRemove) Remove(c, true);
 
-        // spawn a few per frame until the target is met
         spawnTimer -= dt;
         if (spawnTimer <= 0f && cars.Count < target)
         {
             spawnTimer = 0.05f;
-            for (int i = 0; i < 3 && cars.Count < target; i++) TrySpawn(pp);
+            for (int i = 0; i < 2 && cars.Count < target; i++) TrySpawn(pp);
         }
 
-        foreach (var c in cars) Drive(c, dt, pp);
+        foreach (var c in cars) Drive(c, dt);
         for (int i = cars.Count - 1; i >= 0; i--) if (cars[i] != null && cars[i].dead) Remove(cars[i], true);
 
         lodTimer -= dt;
@@ -369,12 +412,12 @@ public class TrafficSystem : MonoBehaviour
 
     static float Flat(Vector3 v) { v.y = 0f; return v.magnitude; }
 
-    void Drive(TrafficCar c, float dt, Vector3 pp)
+    void Drive(TrafficCar c, float dt)
     {
-        if (c.wrecked || c.path == null) return;
+        if (c.dynamicMode) { Stunned(c, dt); return; }
+        if (c.path == null) return;
         var p = c.path;
         float vmax = p.speed * c.speedMul;
-        // look ahead: leader on this path or the next two
         float gapLimit = float.MaxValue;
         float leaderV = vmax;
         float dist = 0f;
@@ -389,23 +432,23 @@ public class TrafficSystem : MonoBehaviour
             }
             if (lead != null) { gapLimit = dist + (ls - sq) - (c.halfLen + lead.halfLen); leaderV = lead.v; break; }
             dist += q.length - sq;
-            // red light at the end of a lane segment
             if (q.isLane && !IsGreen(q)) { gapLimit = dist - StopLineBack - c.halfLen; leaderV = 0f; break; }
-            if (dist > 80f) break;
+            if (dist > 90f) break;
             var nq = hop == 0 ? nxt : (q.next.Count > 0 ? q.next[0] : null);
             q = nq; sq = 0f;
         }
-        // the player (car or on foot) ahead in our corridor
-        var fwd = c.transform.forward;
-        var rel = pp - c.transform.position; rel.y = 0f;
-        float ahead = Vector3.Dot(rel, fwd);
-        float side = Mathf.Abs(Vector3.Dot(rel, c.transform.right));
-        if (ahead > 0f && ahead < 40f && side < 2.2f)
+        // physical look-ahead: anything solid in the lane (player, people, parked or crashed cars)
+        c.sweepTimer -= dt;
+        if (c.sweepTimer <= 0f)
         {
-            float g = ahead - c.halfLen - 2.4f;
-            if (g < gapLimit) { gapLimit = g; leaderV = 0f; }
+            c.sweepTimer = 0.08f;
+            float range = 4f + c.v * 2.0f + 6f;
+            c.sweepGap = c.Sweep(range, out c.sweepStatic);
+            float ped = PedestrianSystem.BlockingAhead(c.transform.position + c.transform.forward * c.halfLen, c.transform.forward, c.halfWid, range);
+            if (ped < c.sweepGap) { c.sweepGap = ped; c.sweepStatic = false; }
         }
-        // speed control: desired gap = standstill + headway
+        if (c.sweepGap < gapLimit) { gapLimit = c.sweepGap; leaderV = 0f; }
+
         float desiredGap = StandGap + c.v * TimeGap;
         float vTarget = vmax;
         if (gapLimit < float.MaxValue)
@@ -414,7 +457,6 @@ public class TrafficSystem : MonoBehaviour
             float vStop = Mathf.Sqrt(Mathf.Max(0f, 2f * Brake * 0.8f * free));
             vTarget = Mathf.Min(vTarget, Mathf.Max(leaderV * Mathf.Clamp01(gapLimit / desiredGap), 0f), vStop);
         }
-        // slow before a tighter connector
         if (c.nextPath != null && c.nextPath.speed < c.v)
         {
             float left = p.length - c.s;
@@ -424,27 +466,67 @@ public class TrafficSystem : MonoBehaviour
         float a = vTarget > c.v ? Accel : -(gapLimit < 3f ? HardBrake : Brake);
         c.v = vTarget > c.v ? Mathf.Min(vTarget, c.v + a * dt) : Mathf.Max(vTarget, c.v + a * dt);
         c.v = Mathf.Max(0f, c.v);
+        c.braking = a < 0f && c.v > 0.1f || c.v < 0.1f;
+
+        // stuck behind something that is not traffic: change lane after 3 s
+        if (c.v < 0.3f && c.sweepGap < 12f && c.sweepStatic && p.isLane) c.stuckT += dt; else c.stuckT = 0f;
+        if (c.stuckT > 3f) { c.stuckT = 0f; TryLaneChange(c); }
+        if (c.lat != 0f)
+        {
+            float step = 3.5f / 3f * dt;     // 3 s for a full lane width
+            c.lat = Mathf.Abs(c.lat) <= step ? 0f : c.lat - Mathf.Sign(c.lat) * step;
+            if (c.lat == 0f) c.indicator = 0;
+        }
+
         c.s += c.v * dt;
-        // advance through paths
         int guard = 0;
         while (c.s > c.path.length && guard++ < 4)
         {
             float over = c.s - c.path.length;
             var np = c.nextPath;
-            if (np == null) { c.dead = true; return; }   // true dead end (one-way stub): leave the map quietly
+            if (np == null) { c.dead = true; return; }
             c.path.occupants.Remove(c);
             c.path = np; c.s = over;
             c.path.occupants.Add(c);
-            c.nextPath = ChooseNext(c.path, c);
+            c.nextPath = ChooseNext(c.path);
         }
-        Place(c);
+        Place(c, dt);
     }
 
-    TrafficPath ChooseNext(TrafficPath p, TrafficCar c)
+    void TryLaneChange(TrafficCar c)
+    {
+        var p = c.path;
+        foreach (var nb in p.neighbours)
+        {
+            float s = Mathf.Clamp(c.s, 0f, nb.length);
+            bool clear = true;
+            foreach (var o in nb.occupants) if (Mathf.Abs(o.s - s) < c.halfLen + o.halfLen + 6f) { clear = false; break; }
+            if (!clear) continue;
+            Vector3 pa, ta, pb, tb;
+            p.Eval(c.s, out pa, out ta); nb.Eval(s, out pb, out tb);
+            var right = new Vector3(ta.z, 0f, -ta.x);
+            // the box beside us must be free too
+            var centre = pb + Vector3.up * 0.9f;
+            if (Physics.CheckBox(centre, new Vector3(c.halfWid, 0.6f, c.halfLen + 1f), Quaternion.LookRotation(tb), SweepMask, QueryTriggerInteraction.Ignore))
+            {
+                bool selfOnly = true;
+                foreach (var h in Physics.OverlapBox(centre, new Vector3(c.halfWid, 0.6f, c.halfLen + 1f), Quaternion.LookRotation(tb), SweepMask, QueryTriggerInteraction.Ignore))
+                    if (!h.transform.IsChildOf(c.transform)) { selfOnly = false; break; }
+                if (!selfOnly) continue;
+            }
+            c.lat = Vector3.Dot(pa - pb, right);          // start where we are, glide over
+            c.indicator = c.lat > 0 ? -1 : 1;
+            p.occupants.Remove(c);
+            c.path = nb; c.s = s; nb.occupants.Add(c);
+            c.nextPath = ChooseNext(nb);
+            return;
+        }
+    }
+
+    TrafficPath ChooseNext(TrafficPath p)
     {
         if (p.next.Count == 0) return null;
         if (p.next.Count == 1) return p.next[0];
-        // bias straight on
         var d = Dir(p);
         float best = -1f; TrafficPath pick = null;
         foreach (var n in p.next)
@@ -456,11 +538,12 @@ public class TrafficSystem : MonoBehaviour
         return pick;
     }
 
-    void Place(TrafficCar c)
+    void Place(TrafficCar c, float dt)
     {
         Vector3 pos, tan;
         c.path.Eval(c.s, out pos, out tan);
-        c.groundTimer -= Time.deltaTime;
+        if (c.lat != 0f) pos += new Vector3(tan.z, 0f, -tan.x) * c.lat;
+        c.groundTimer -= dt;
         if (c.groundTimer <= 0f)
         {
             c.groundTimer = 0.25f;
@@ -469,10 +552,40 @@ public class TrafficSystem : MonoBehaviour
                 c.groundY = hit.point.y;
         }
         pos.y = c.groundY;
-        var rot = tan.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(tan, Vector3.up) : c.transform.rotation;
-        if (c.body != null) { c.body.MovePosition(pos); c.body.MoveRotation(rot); }
-        else c.transform.SetPositionAndRotation(pos, rot);
-        c.SpinWheels(c.v * Time.deltaTime);
+        // body yaw follows the path tangent with a little lag (no snapping at curve joints)
+        var want = tan.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(tan, Vector3.up) : c.transform.rotation;
+        var rot = Quaternion.RotateTowards(c.transform.rotation, want, 120f * dt);
+        c.transform.SetPositionAndRotation(pos, rot);
+        c.SpinWheels(c.v * dt, c.SteerAngle(tan));
+    }
+
+    // a rammed car: free rigid body, skids to a stop on its tyres, then rejoins traffic
+    void Stunned(TrafficCar c, float dt)
+    {
+        var rb = c.body;
+        var vel = rb.velocity; vel.y = 0f;
+        float sp = vel.magnitude;
+        if (sp > 0.01f)
+        {
+            float dv = Mathf.Min(sp, TyreMu * 9.81f * dt);
+            rb.velocity -= vel / sp * dv;
+        }
+        rb.angularVelocity *= Mathf.Max(0f, 1f - 2.5f * dt);
+        c.SpinWheels(sp * dt, 0f);
+        if (sp < 0.3f && rb.angularVelocity.magnitude < 0.2f) c.restT += dt; else c.restT = 0f;
+        if (c.restT < 4f || Flat(player.position - c.transform.position) < 6f) return;
+        // back on its lane? (within 1.2 m and 25 deg) -> rejoin, else it stays as a wreck
+        if (c.path != null)
+        {
+            float s = c.path.Project(c.transform.position);
+            Vector3 pos, tan; c.path.Eval(s, out pos, out tan);
+            if (Flat(pos - c.transform.position) < 1.2f && Vector3.Angle(tan, c.transform.forward) < 25f)
+            {
+                c.s = s; c.v = 0f; c.MakeDynamic(false);
+                return;
+            }
+        }
+        c.restT = -1e9f;   // wreck: stays put until despawned
     }
 
     // ================================================================ spawn
@@ -487,46 +600,82 @@ public class TrafficSystem : MonoBehaviour
         {
             float d = DistToSeg(pp, p.pts[0], p.pts[1]);
             if (d > SpawnMax) continue;
-            // the roads right around the player are the densest
-            float w = p.length / (1f + d / 70f);
+            float w = p.length / (1f + d / 60f);
             near.Add(p); nearW.Add(w); total += w;
         }
         if (near.Count == 0) return;
         float r = UnityEngine.Random.value * total;
         TrafficPath pick = near[near.Count - 1];
         for (int i = 0; i < near.Count; i++) { r -= nearW[i]; if (r <= 0f) { pick = near[i]; break; } }
-        // a point on it inside the spawn ring, out of the player's face
+        var cam = Camera.main;
         for (int tries = 0; tries < 6; tries++)
         {
-            float s = UnityEngine.Random.Range(c_margin, pick.length - c_margin);
+            float s = UnityEngine.Random.Range(6f, pick.length - 6f);
             Vector3 pos, tan; pick.Eval(s, out pos, out tan);
             float d = Flat(pos - pp);
             if (d < SpawnMin || d > SpawnMax) continue;
+            if (cam != null && d < 110f)
+            {
+                var vp = cam.WorldToViewportPoint(pos + Vector3.up);
+                if (vp.z > 0f && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f) continue;   // never pop in on screen
+            }
             bool clear = true;
             foreach (var o in pick.occupants) if (Mathf.Abs(o.s - s) < SpawnGap) { clear = false; break; }
             if (!clear) continue;
-            if (Physics.CheckSphere(pos + Vector3.up * 1f, 1.6f, ~(1 << GroundLayer), QueryTriggerInteraction.Ignore)) continue;
-            var model = catalog.PickVaried(NeighbourModels(pos));
-            var car = MakeCar(model);
-            if (car == null) return;
+            if (Physics.CheckBox(pos + Vector3.up * 1f, new Vector3(1.2f, 0.7f, 3.2f), Quaternion.LookRotation(tan), SweepMask, QueryTriggerInteraction.Ignore)) continue;
+            var spec = PickSpec(pos);
+            if (spec == null) return;
+            var go = CarLibrary.Build(spec.id, spec.paintable ? (Color?)PickColour(spec, pos) : null);
+            if (go == null) return;
+            go.transform.SetParent(root, false);
+            go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(tan));
+            var car = go.AddComponent<TrafficCar>();
+            car.Init(this, spec);
             car.path = pick; car.s = s; car.v = pick.speed * UnityEngine.Random.Range(0.6f, 0.9f);
-            car.speedMul = UnityEngine.Random.Range(0.85f, 1.08f);
+            car.speedMul = UnityEngine.Random.Range(0.88f, 1.06f);
             car.groundY = 0f; car.groundTimer = 0f;
             pick.occupants.Add(car);
-            car.nextPath = ChooseNext(pick, car);
+            car.nextPath = ChooseNext(pick);
             cars.Add(car);
-            Place(car);
+            Place(car, 0f);
             return;
         }
     }
-    const float c_margin = 6f;
 
-    readonly List<TrafficModel> neighbourBuf = new List<TrafficModel>();
-    List<TrafficModel> NeighbourModels(Vector3 pos)
+    // different model from the cars around the spawn point (real streets are mixed)
+    CarLibrary.Spec PickSpec(Vector3 pos)
     {
-        neighbourBuf.Clear();
-        foreach (var c in cars) if (c != null && Flat(c.transform.position - pos) < 40f) neighbourBuf.Add(c.model);
-        return neighbourBuf;
+        var nearIds = new HashSet<string>();
+        foreach (var c in cars) if (c != null && Flat(c.transform.position - pos) < 60f) nearIds.Add(c.spec.id);
+        CarLibrary.Spec pick = null;
+        for (int tries = 0; tries < 6; tries++)
+        {
+            float total = 0f;
+            foreach (var s in trafficSpecs) total += s.weight;
+            float r = UnityEngine.Random.value * total;
+            foreach (var s in trafficSpecs) { r -= s.weight; if (r <= 0f) { pick = s; break; } }
+            if (pick != null && !nearIds.Contains(pick.id)) return pick;
+        }
+        return pick;
+    }
+
+    Color PickColour(CarLibrary.Spec spec, Vector3 pos)
+    {
+        Color best = CarLibrary.RandomPaint(spec);
+        for (int tries = 0; tries < 5; tries++)
+        {
+            var c = CarLibrary.RandomPaint(spec);
+            bool clash = false;
+            foreach (var o in cars)
+            {
+                if (o == null || Flat(o.transform.position - pos) > 25f) continue;
+                var oi = o.GetComponent<CarInfo>();
+                if (oi != null && Mathf.Abs(oi.paint.r - c.r) + Mathf.Abs(oi.paint.g - c.g) + Mathf.Abs(oi.paint.b - c.b) < 0.15f) { clash = true; break; }
+            }
+            if (!clash) return c;
+            best = c;
+        }
+        return best;
     }
 
     static float DistToSeg(Vector3 p, Vector3 a, Vector3 b)
@@ -535,16 +684,6 @@ public class TrafficSystem : MonoBehaviour
         float t = Mathf.Clamp01(Vector3.Dot(ap, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
         var q = a + ab * t; q.y = p.y;
         return Flat(p - q);
-    }
-
-    TrafficCar MakeCar(TrafficModel m)
-    {
-        if (m == null) return null;
-        var go = m.Instantiate(root);
-        if (go == null) return null;
-        var car = go.AddComponent<TrafficCar>();
-        car.Init(this, m);
-        return car;
     }
 
     void Remove(TrafficCar c, bool destroy)
@@ -565,17 +704,6 @@ public class TrafficSystem : MonoBehaviour
     // ================================================================ hit / hijack
     internal void ReportHit(TrafficCar c, float impulse)
     {
-        if (c.wrecked) return;
-        if (impulse > 2500f)
-        {
-            // knocked out of traffic: becomes a normal physics body that coasts to a stop
-            c.wrecked = true;
-            if (c.path != null) c.path.occupants.Remove(c);
-            c.path = null;
-            if (c.body != null) { c.body.isKinematic = false; c.body.velocity = c.transform.forward * c.v; }
-            c.v = 0f;
-        }
-        else c.v *= 0.3f;
         var h = OnCarHit; if (h != null) h(c, impulse);
     }
 
@@ -584,7 +712,7 @@ public class TrafficSystem : MonoBehaviour
         TrafficCar best = null; float bd = radius;
         foreach (var c in cars)
         {
-            if (c == null || c.model.kind == "police" || c.model.kind == "swat") continue;
+            if (c == null || c.spec.kind == CarLibrary.Kind.Police || c.spec.kind == CarLibrary.Kind.Swat) continue;
             if (c.v > 3f) continue;
             float d = Flat(c.transform.position - pos);
             if (d < bd) { bd = d; best = c; }
@@ -601,6 +729,34 @@ public class TrafficSystem : MonoBehaviour
         Destroy(c);
         go.transform.SetParent(null, true);
         return go;
+    }
+
+    // a police / swat unit for the wanted system, placed on the nearest lane at pos
+    public TrafficCar SpawnUnit(string id, Vector3 nearPos)
+    {
+        if (!built) Build();
+        TrafficPath best = null; float bd = float.MaxValue;
+        foreach (var p in lanePaths)
+        {
+            float d = DistToSeg(nearPos, p.pts[0], p.pts[1]);
+            if (d < bd) { bd = d; best = p; }
+        }
+        if (best == null) return null;
+        var spec = CarLibrary.GetSpec(id);
+        if (spec == null) return null;
+        var go = CarLibrary.Build(id, null);
+        if (go == null) return null;
+        go.transform.SetParent(root, false);
+        float s = best.Project(nearPos);
+        Vector3 pos, tan; best.Eval(s, out pos, out tan);
+        go.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(tan));
+        var car = go.AddComponent<TrafficCar>();
+        car.Init(this, spec);
+        car.path = best; car.s = s; car.v = 0f;
+        best.occupants.Add(car);
+        car.nextPath = ChooseNext(best);
+        cars.Add(car);
+        return car;
     }
 
     // ================================================================ data
@@ -625,7 +781,9 @@ internal class TrafficPath
     public int lane, laneCount, dir;
     public float startNodeOnRoad, endNodeOnRoad;
     public TrafficSystem.TrafficNode startNode, endNode;
+    public TrafficPath from;
     public List<TrafficPath> next = new List<TrafficPath>();
+    public readonly List<TrafficPath> neighbours = new List<TrafficPath>();
     public readonly List<TrafficCar> occupants = new List<TrafficCar>();
 
     public void Finish()
@@ -645,50 +803,143 @@ internal class TrafficPath
         pos = Vector3.Lerp(pts[i - 1], pts[i], t);
         tan = (pts[i] - pts[i - 1]).normalized;
     }
+
+    public float Project(Vector3 p)
+    {
+        float best = 0f, bd = float.MaxValue;
+        for (int i = 1; i < pts.Length; i++)
+        {
+            var a = pts[i - 1]; var ab = pts[i] - a; ab.y = 0f;
+            var ap = p - a; ap.y = 0f;
+            float t = Mathf.Clamp01(Vector3.Dot(ap, ab) / Mathf.Max(1e-4f, ab.sqrMagnitude));
+            var q = a + ab * t; q.y = 0f; var pf = p; pf.y = 0f;
+            float d = (pf - q).sqrMagnitude;
+            if (d < bd) { bd = d; best = cum[i - 1] + t * (cum[i] - cum[i - 1]); }
+        }
+        return best;
+    }
 }
 
-// One traffic car. Kinematic body while it drives so the player can hit it.
+// One traffic car (a CarLibrary model). Kinematic while it drives so the
+// player's car meets a solid object; a free rigid body after a ram.
 public class TrafficCar : MonoBehaviour
 {
     internal TrafficSystem sys;
-    internal TrafficModel model;
+    internal CarLibrary.Spec spec;
+    internal CarInfo info;
     internal TrafficPath path, nextPath;
-    internal float s, v, speedMul = 1f, halfLen = 2.35f, groundY, groundTimer;
-    internal bool wrecked, dead;
+    internal float s, v, speedMul = 1f, halfLen = 2.35f, halfWid = 0.95f, groundY, groundTimer;
+    internal float sweepTimer, sweepGap = float.MaxValue, stuckT, lat, restT;
+    internal bool sweepStatic, dead, dynamicMode, braking;
+    internal int indicator;                 // -1 left / +1 right while changing lanes
     internal Rigidbody body;
     Renderer[] rends;
     Transform[] wheels;
-    float wheelR = 0.33f;
+    Transform wFL, wFR;
+    float wheelR = 0.33f, wheelbase = 2.8f, spinDeg;
     bool shadowsOn = true;
+    static readonly RaycastHit[] hits = new RaycastHit[12];
 
-    public string ModelName { get { return model != null ? model.res : ""; } }
-    public string Kind { get { return model != null ? model.kind : "car"; } }
-    public float Speed { get { return v; } }
+    public string ModelId { get { return spec != null ? spec.id : ""; } }
+    public CarLibrary.Kind Kind { get { return spec != null ? spec.kind : CarLibrary.Kind.Car; } }
+    public float Speed { get { return dynamicMode && body != null ? body.velocity.magnitude : v; } }
+    public float Mass { get { return spec != null ? spec.massKg : 1500f; } }
+    public bool IsBraking { get { return braking; } }
+    public int Indicator { get { return indicator; } }
 
-    internal void Init(TrafficSystem s_, TrafficModel m)
+    internal void Init(TrafficSystem s_, CarLibrary.Spec sp)
     {
-        sys = s_; model = m;
-        halfLen = m.length * 0.5f;
+        sys = s_; spec = sp;
+        info = GetComponent<CarInfo>();
+        halfLen = info.Length * 0.5f; halfWid = info.Width * 0.5f * 0.9f;
+        wheelR = Mathf.Max(0.2f, info.WheelRadius); wheelbase = Mathf.Max(1.8f, info.Wheelbase);
         body = gameObject.AddComponent<Rigidbody>();
         body.isKinematic = true;
-        body.mass = m.mass;
-        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.mass = sp.massKg;
+        body.interpolation = RigidbodyInterpolation.None;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         rends = GetComponentsInChildren<Renderer>();
-        var wl = new List<Transform>();
-        foreach (var t in GetComponentsInChildren<Transform>())
-        {
-            var n = t.name.ToLowerInvariant();
-            if ((n.Contains("wheel") || n.Contains("tire") || n.Contains("tyre")) && t.GetComponent<MeshFilter>() != null) wl.Add(t);
-        }
-        wheels = wl.ToArray();
+        wheels = CarLibrary.Wheels(gameObject);
+        var vis = transform.Find("visual");
+        if (vis != null) { wFL = vis.Find("Wheel_FL"); wFR = vis.Find("Wheel_FR"); }
     }
 
-    internal void SpinWheels(float dist)
+    // kinematic (driving) <-> free rigid body (rammed); matches Breakables.WakeCar's car setup
+    internal void MakeDynamic(bool on)
     {
-        if (wheels == null || wheels.Length == 0 || dist <= 0f) return;
-        float deg = dist / (2f * Mathf.PI * wheelR) * 360f;
-        foreach (var w in wheels) if (w != null) w.Rotate(deg, 0f, 0f, Space.Self);
+        if (body == null || dynamicMode == on) return;
+        dynamicMode = on;
+        if (on)
+        {
+            var vel = transform.forward * v;
+            body.isKinematic = false;
+            body.interpolation = RigidbodyInterpolation.Interpolate;
+            body.useGravity = false;
+            body.constraints = RigidbodyConstraints.FreezePositionY | RigidbodyConstraints.FreezeRotationX | RigidbodyConstraints.FreezeRotationZ;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+            body.maxDepenetrationVelocity = 2f;
+            var bc = GetComponent<BoxCollider>();
+            if (bc != null)
+            {
+                body.centerOfMass = new Vector3(bc.center.x, 0.5f, bc.center.z);
+                float iy = Mass * (bc.size.z * bc.size.z + bc.size.x * bc.size.x) / 12f;
+                body.inertiaTensor = new Vector3(iy, iy, iy);
+                body.inertiaTensorRotation = Quaternion.identity;
+            }
+            body.velocity = vel;
+            restT = 0f; braking = true;
+            if (sys != null) sys.ReportHit(this, Mass * v);
+        }
+        else
+        {
+            body.velocity = Vector3.zero; body.angularVelocity = Vector3.zero;
+            body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
+            body.interpolation = RigidbodyInterpolation.None;
+            body.isKinematic = true;
+        }
+    }
+
+    // free distance ahead along the car's own lane, in metres (MaxValue = clear)
+    internal float Sweep(float range, out bool isStatic)
+    {
+        isStatic = false;
+        var fwd = transform.forward;
+        var centre = transform.position + fwd * (halfLen - 0.3f) + Vector3.up * 0.85f;
+        var half = new Vector3(halfWid * 0.95f, 0.55f, 0.25f);
+        int n = Physics.BoxCastNonAlloc(centre, half, fwd, hits, transform.rotation, range, TrafficSystem.SweepMask, QueryTriggerInteraction.Ignore);
+        float best = float.MaxValue;
+        for (int i = 0; i < n; i++)
+        {
+            var h = hits[i];
+            if (h.collider == null || h.collider.transform.IsChildOf(transform)) continue;
+            float d = h.distance + 0.3f;
+            if (d < best)
+            {
+                best = d;
+                var oc = h.collider.GetComponentInParent<TrafficCar>();
+                isStatic = oc == null ? (h.rigidbody == null || h.rigidbody.velocity.sqrMagnitude < 0.25f) : oc.dynamicMode;
+            }
+        }
+        return best;
+    }
+
+    internal float SteerAngle(Vector3 tan)
+    {
+        // bicycle model from the path curvature the car is following
+        float yawErr = Vector3.SignedAngle(transform.forward, tan, Vector3.up);
+        return Mathf.Clamp(yawErr * 3f, -35f, 35f);
+    }
+
+    internal void SpinWheels(float dist, float steerDeg)
+    {
+        if (wheels == null || wheels.Length == 0) return;
+        spinDeg = (spinDeg + dist / (2f * Mathf.PI * wheelR) * 360f) % 360f;
+        foreach (var w in wheels)
+        {
+            if (w == null) continue;
+            float st = (w == wFL || w == wFR) ? steerDeg : 0f;
+            w.localRotation = Quaternion.Euler(0f, st, 0f) * Quaternion.Euler(spinDeg, 0f, 0f);
+        }
     }
 
     internal void UpdateLod(float dist)
@@ -702,177 +953,9 @@ public class TrafficCar : MonoBehaviour
 
     void OnCollisionEnter(Collision col)
     {
-        if (sys == null) return;
-        var rb = col.rigidbody;
-        if (rb == null || rb.isKinematic) return;         // only a dynamic body (the player's car) counts
-        if (rb.GetComponentInParent<TrafficCar>() != null) return;
-        sys.ReportHit(this, col.impulse.magnitude);
-    }
-}
-
-// ---------------------------------------------------------------------
-// Car models. Resources/Traffic/catalog.txt, one model per line:
-//   res  length_m  yaw_deg  kind  weight  paint_material_substring  [mass_kg]
-// kind: car | taxi | police | swat   (taxi/police/swat keep their livery)
-// Only real, free-licensed production cars; credits in ATTRIBUTION.txt.
-// ---------------------------------------------------------------------
-public class TrafficModel
-{
-    public string res, kind = "car", paintKey = "paint";
-    public float length = 4.7f, yaw, weight = 1f, mass = 1500f;
-    public GameObject prefab;
-    public bool recolor { get { return kind == "car"; } }
-
-    // real-world colour mix (China/US new-car surveys: white leads, then black, grey, silver)
-    static readonly Color[] Palette = {
-        new Color(0.92f,0.92f,0.90f), new Color(0.92f,0.92f,0.90f), new Color(0.90f,0.90f,0.88f),
-        new Color(0.05f,0.05f,0.06f), new Color(0.05f,0.05f,0.06f),
-        new Color(0.36f,0.37f,0.39f), new Color(0.62f,0.63f,0.65f), new Color(0.62f,0.63f,0.65f),
-        new Color(0.08f,0.14f,0.32f), new Color(0.45f,0.06f,0.06f), new Color(0.30f,0.27f,0.22f),
-    };
-    static readonly Dictionary<string, Material> matCache = new Dictionary<string, Material>();
-
-    public GameObject Instantiate(Transform parent)
-    {
-        if (prefab == null) return null;
-        var holder = new GameObject("Traffic_" + res);
-        holder.transform.SetParent(parent, false);
-        var go = UnityEngine.Object.Instantiate(prefab, holder.transform, false);
-        go.transform.localRotation = Quaternion.Euler(0f, yaw, 0f) * go.transform.localRotation;
-        // normalise to the real length, centre, wheels on y=0
-        var b = Bounds(go);
-        float s = length / Mathf.Max(0.01f, Mathf.Max(b.size.x, b.size.z));
-        go.transform.localScale *= s;
-        b = Bounds(go);
-        go.transform.localPosition -= new Vector3(b.center.x, b.min.y, b.center.z);
-        b = Bounds(go);
-        var bc = holder.AddComponent<BoxCollider>();
-        bc.center = b.center; bc.size = new Vector3(b.size.x * 0.96f, b.size.y * 0.9f, b.size.z * 0.98f);
-        foreach (var c in go.GetComponentsInChildren<Collider>()) UnityEngine.Object.Destroy(c);
-        if (recolor) Paint(go);
-        return holder;
-    }
-
-    void Paint(GameObject go)
-    {
-        var col = Palette[UnityEngine.Random.Range(0, Palette.Length)];
-        string ck = col.ToString();
-        foreach (var r in go.GetComponentsInChildren<Renderer>())
-        {
-            var mats = r.sharedMaterials;
-            bool changed = false;
-            for (int i = 0; i < mats.Length; i++)
-            {
-                var m = mats[i];
-                if (m == null || !m.name.ToLowerInvariant().Contains(paintKey)) continue;
-                string key = m.GetInstanceID() + "|" + ck;
-                Material inst;
-                if (!matCache.TryGetValue(key, out inst))
-                {
-                    inst = new Material(m) { name = m.name + "_" + ck };
-                    if (inst.HasProperty("_Color")) inst.color = col;
-                    matCache[key] = inst;
-                }
-                mats[i] = inst; changed = true;
-            }
-            if (changed) r.sharedMaterials = mats;
-        }
-    }
-
-    static Bounds Bounds(GameObject go)
-    {
-        var rs = go.GetComponentsInChildren<Renderer>();
-        if (rs.Length == 0) return new Bounds(go.transform.position, Vector3.one);
-        // MeshFilter local bounds -> parent space (renderer.bounds lags a frame after scaling)
-        var parent = go.transform.parent;
-        bool first = true; var b = new Bounds();
-        foreach (var mf in go.GetComponentsInChildren<MeshFilter>())
-        {
-            if (mf.sharedMesh == null) continue;
-            var lb = mf.sharedMesh.bounds;
-            var m = parent.worldToLocalMatrix * mf.transform.localToWorldMatrix;
-            for (int i = 0; i < 8; i++)
-            {
-                var c = new Vector3((i & 1) == 0 ? lb.min.x : lb.max.x, (i & 2) == 0 ? lb.min.y : lb.max.y, (i & 4) == 0 ? lb.min.z : lb.max.z);
-                var w = m.MultiplyPoint3x4(c);
-                if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w);
-            }
-        }
-        foreach (var sm in go.GetComponentsInChildren<SkinnedMeshRenderer>())
-        {
-            if (sm.sharedMesh == null) continue;
-            var lb = sm.sharedMesh.bounds;
-            var m = parent.worldToLocalMatrix * sm.transform.localToWorldMatrix;
-            for (int i = 0; i < 8; i++)
-            {
-                var c = new Vector3((i & 1) == 0 ? lb.min.x : lb.max.x, (i & 2) == 0 ? lb.min.y : lb.max.y, (i & 4) == 0 ? lb.min.z : lb.max.z);
-                var w = m.MultiplyPoint3x4(c);
-                if (first) { b = new Bounds(w, Vector3.zero); first = false; } else b.Encapsulate(w);
-            }
-        }
-        return b;
-    }
-}
-
-public class TrafficCatalog
-{
-    readonly List<TrafficModel> models = new List<TrafficModel>();
-    public int Count { get { return models.Count; } }
-    public IList<TrafficModel> Models { get { return models; } }
-
-    public static TrafficCatalog Load()
-    {
-        var cat = new TrafficCatalog();
-        var ta = Resources.Load<TextAsset>("Traffic/catalog");
-        if (ta == null) { Debug.Log("TRAFFIC catalog: Resources/Traffic/catalog.txt not found (no models yet)"); return cat; }
-        foreach (var raw in ta.text.Split('\n'))
-        {
-            var l = raw.Trim();
-            if (l.Length == 0 || l[0] == '#') continue;
-            var p = l.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
-            if (p.Length < 6) continue;
-            var m = new TrafficModel();
-            m.res = p[0];
-            m.length = float.Parse(p[1], CultureInfo.InvariantCulture);
-            m.yaw = float.Parse(p[2], CultureInfo.InvariantCulture);
-            m.kind = p[3];
-            m.weight = float.Parse(p[4], CultureInfo.InvariantCulture);
-            m.paintKey = p[5].ToLowerInvariant();
-            if (p.Length > 6) m.mass = float.Parse(p[6], CultureInfo.InvariantCulture);
-            m.prefab = Resources.Load<GameObject>("Traffic/" + m.res);
-            if (m.prefab == null) { Debug.LogWarning("TRAFFIC model missing Resources/Traffic/" + m.res); continue; }
-            cat.models.Add(m);
-        }
-        Debug.Log("TRAFFIC catalog models=" + cat.models.Count);
-        return cat;
-    }
-
-    // ordinary traffic only (police/swat are spawned by the wanted system);
-    // avoid the models already parked right next to the spawn point
-    public TrafficModel PickVaried(List<TrafficModel> avoid)
-    {
-        TrafficModel pick = null;
-        for (int tries = 0; tries < 4; tries++)
-        {
-            float total = 0f;
-            foreach (var m in models) if (m.kind == "car" || m.kind == "taxi") total += m.weight;
-            if (total <= 0f) return null;
-            float r = UnityEngine.Random.value * total;
-            foreach (var m in models)
-            {
-                if (m.kind != "car" && m.kind != "taxi") continue;
-                r -= m.weight;
-                if (r <= 0f) { pick = m; break; }
-            }
-            if (pick != null && !avoid.Contains(pick)) return pick;
-        }
-        return pick;
-    }
-
-    public TrafficModel ByKind(string kind)
-    {
-        TrafficModel best = null; float total = 0f;
-        foreach (var m in models) if (m.kind == kind) { total += m.weight; if (UnityEngine.Random.value * total <= m.weight) best = m; }
-        return best;
+        // car-to-car pile-ups between traffic cars after a ram
+        if (!dynamicMode) return;
+        var other = col.collider.GetComponentInParent<TrafficCar>();
+        if (other != null && !other.dynamicMode && col.impulse.magnitude > 1500f) other.MakeDynamic(true);
     }
 }
