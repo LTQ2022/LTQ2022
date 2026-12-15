@@ -282,8 +282,7 @@ public class CarLights
         // off/DRL/low/high logic (defect round; the moto low beam used
         // to stay dark). No tail PointLight for the moto.
         cl.BuildPhysicalLights();
-        // 2026-12-14 用户反馈: 车本身的灯已能闪，外置小方块多余 -- 不再生成
-        // cl.BuildIndicatorChips();
+        cl.BuildIndicatorChips();
         Debug.Log($"CARLIGHTS {v.id} chips={cl.chips.Count} active={cl.active} headMats={cl.headMats.Count} tailMats={cl.tailMats.Count} spots={cl.spots.Count} tailPoint={(cl.tailPoint != null)} plainSegs={cl.plainSegs.Count} sweepGroups={cl.sweep.Count}");
         return cl;
     }
@@ -1423,239 +1422,26 @@ public class CarLights
     }
 
     // =====================================================================
-    //  Dedicated indicator chips (2026-12-14 真机反馈: 左转/右转/双闪
-    //  pressed, nothing lit on the M4). The model-material route above
-    //  depends on runtime mesh splits that need Read/Write meshes
-    //  (m4.fbx / silvia.fbx import with isReadable 0, so on the APK the
-    //  M4 sweep and the Silvia signals split fall back) and on material
-    //  slots surviving later material reassignments. Every drivable
-    //  vehicle now also carries small amber lamp chips at the real
-    //  indicator positions -- front outer-lower corner of each headlamp
-    //  unit, outer edge of each tail lamp (cars); front stalks either
-    //  side of the headlamp and, if the model has no amber boxes, the
-    //  tail (moto) -- drawn with an unlit shader (always included), so
-    //  they render amber in any light, plus one small amber point light
-    //  per chip on the driven vehicle only (range 2 m, no shadows).
-    //  Chip renderers are disabled while dark, so the stock look is
-    //  unchanged between flashes and on parked cars.
+    //  Added outer indicator lamp blocks: REMOVED (2026-12-14 真机反馈).
+    //  A previous round added small amber chips outside every vehicle's
+    //  front/rear lamps; the user ruled them strange-looking next to the
+    //  stock lamps and ordered them deleted on ALL vehicles (M4 first,
+    //  then the rest of the fleet and the moto). Indicators/hazards now
+    //  light only the original lamp materials above. The chip API below
+    //  stays as an empty no-op so GameMain/bench callers keep compiling;
+    //  ChipCount is always 0.
     // =====================================================================
     class IndChip { public GameObject go; public Renderer r; public Light lt; public int side; public bool rear; }
     readonly List<IndChip> chips = new List<IndChip>();
-    static Material chipMat;
-    static Mesh chipMesh;
     public int ChipCount { get { return chips.Count; } }
     public int ChipsLit { get; private set; }
     public int ChipLightsOn { get; private set; }
     public const float ChipLightRange = 2.0f;
     public const float ChipLightIntensity = 1.1f;
 
-    static Material ChipMaterial()
-    {
-        if (chipMat != null) return chipMat;
-        var sh = Shader.Find("Custom/LampUnlit");
-        if (sh == null) sh = Shader.Find("Sprites/Default");
-        if (sh == null) sh = Shader.Find("Standard");
-        chipMat = new Material(sh) { name = "IndicatorChip" };
-        var amber = new Color(1.0f, 0.55f, 0.06f, 1f);   // LDR-saturated amber (ECE amber chromaticity)
-        if (chipMat.HasProperty("_Color")) chipMat.SetColor("_Color", amber);
-        if (chipMat.HasProperty("_EmissionColor"))
-        {
-            chipMat.EnableKeyword("_EMISSION");
-            chipMat.SetColor("_EmissionColor", amber * 1.5f);
-        }
-        return chipMat;
-    }
-
-    static Mesh ChipMesh()
-    {
-        if (chipMesh != null) return chipMesh;
-        // built-in 24-vertex unit cube (12 tris), scaled per chip
-        var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        chipMesh = go.GetComponent<MeshFilter>().sharedMesh;
-        Object.DestroyImmediate(go);   // its BoxCollider must not live a frame at the origin
-        return chipMesh;
-    }
-
-    // Root-local extents of a renderer set, projected on (right, up, fwd).
-    static bool ExtentsRoot(Transform root, IEnumerable<Renderer> rends, Vector3 rightRoot, Vector3 fwdRoot,
-                            out Vector3 mn, out Vector3 mx)
-    {
-        mn = new Vector3(float.MaxValue, float.MaxValue, float.MaxValue);
-        mx = new Vector3(float.MinValue, float.MinValue, float.MinValue);
-        bool any = false;
-        foreach (var r in rends)
-        {
-            if (r == null) continue;
-            var b = r.bounds;
-            if (b.size.sqrMagnitude < 1e-8f) continue;
-            for (int i = 0; i < 8; i++)
-            {
-                var c = new Vector3((i & 1) == 0 ? b.min.x : b.max.x, (i & 2) == 0 ? b.min.y : b.max.y, (i & 4) == 0 ? b.min.z : b.max.z);
-                var l = root.InverseTransformPoint(c);
-                var q = new Vector3(Vector3.Dot(l, rightRoot), l.y, Vector3.Dot(l, fwdRoot));
-                mn = Vector3.Min(mn, q); mx = Vector3.Max(mx, q);
-                any = true;
-            }
-        }
-        return any;
-    }
-
     void BuildIndicatorChips()
     {
-        if (veh == null || veh.visual == null || veh.root == null) return;
-        Vector3 fwdRoot = veh.root.InverseTransformDirection(veh.visual.TransformDirection(veh.noseLocal));
-        fwdRoot.y = 0f;
-        if (fwdRoot.sqrMagnitude < 1e-6f) fwdRoot = Vector3.forward; else fwdRoot.Normalize();
-        Vector3 rightRoot = Vector3.Cross(Vector3.up, fwdRoot).normalized;
-        bool moto = veh.isMoto || veh.id == "moto_ev";
-        // (side, rear, position (right, up, fwd) in root-local projected axes, size)
-        var specs = new List<KeyValuePair<Vector4, Vector3>>();   // x=right y=up z=fwd w=side ; value = size, rear in sign of size.z? kept separately
-        var rearFlags = new List<bool>();
-        void Add(int side, bool rear, Vector3 rufPos, Vector3 size)
-        {
-            specs.Add(new KeyValuePair<Vector4, Vector3>(new Vector4(rufPos.x, rufPos.y, rufPos.z, side), size));
-            rearFlags.Add(rear);
-        }
-        var all = veh.visual.GetComponentsInChildren<Renderer>();
-        ExtentsRoot(veh.root, all, rightRoot, fwdRoot, out var bodyMn, out var bodyMx);
-        if (moto)
-        {
-            var sz = new Vector3(0.07f, 0.045f, 0.05f);
-            // front: stalk lamps either side of the headlamp, a little lower
-            Vector3 head;
-            if (spotAnchorRoot.Count > 0)
-            {
-                var a = Vector3.zero; foreach (var p in spotAnchorRoot) a += p; a /= spotAnchorRoot.Count;
-                head = new Vector3(Vector3.Dot(a, rightRoot), a.y, Vector3.Dot(a, fwdRoot));
-            }
-            else head = new Vector3(0f, Mathf.Lerp(bodyMn.y, bodyMx.y, 0.6f), bodyMx.z - 0.05f);
-            for (int s = -1; s <= 1; s += 2)
-                Add(s, false, new Vector3(head.x + s * 0.17f, head.y - 0.06f, head.z - 0.04f), sz);
-            bool hasAmber = Vehicle.FindDeep(veh.visual, "amber_RL") != null || Vehicle.FindDeep(veh.visual, "amber_RR") != null;
-            if (!hasAmber)
-            {
-                var tail = FindNodesQuiet("taillight_L", "taillight_R", "tail_grad");
-                Vector3 tp;
-                if (tail.Count > 0 && ExtentsRoot(veh.root, RendsUnder(tail), rightRoot, fwdRoot, out var tmn, out var tmx))
-                    tp = new Vector3(0.5f * (tmn.x + tmx.x), 0.5f * (tmn.y + tmx.y), tmn.z + 0.02f);
-                else tp = new Vector3(0f, Mathf.Lerp(bodyMn.y, bodyMx.y, 0.55f), bodyMn.z + 0.05f);
-                for (int s = -1; s <= 1; s += 2)
-                    Add(s, true, new Vector3(tp.x + s * 0.14f, tp.y, tp.z), sz);
-            }
-        }
-        else
-        {
-            var sz = new Vector3(0.12f, 0.045f, 0.024f);
-            // FRONT sources
-            List<Transform> fNodes = veh.id == "m4" ? FindNodesQuiet("drl_L", "drl_R")
-                                   : veh.id == "silvia" ? new List<Transform>()
-                                   : FindNodesQuiet("headlight_L", "headlight_R");
-            var fCentre = new List<Renderer>();
-            if (veh.id == "silvia")
-            {
-                // S13: amber signal lamps in the bumper corners (signals_typex)
-                foreach (var r in all)
-                    foreach (var m in r.sharedMaterials)
-                        if (m != null && Vehicle.CleanMatName(m).Contains("signals")) { fCentre.Add(r); break; }
-                if (fCentre.Count == 0) fCentre.AddRange(RendsUnder(FindNodesQuiet("headlight_C")));
-            }
-            AddCornerChips(fNodes, fCentre, false, sz, rightRoot, fwdRoot, bodyMn, bodyMx, Add);
-            // REAR sources
-            var rNodes = FindNodesQuiet("taillight_L", "taillight_R");
-            AddCornerChips(rNodes, new List<Renderer>(), true, sz, rightRoot, fwdRoot, bodyMn, bodyMx, Add);
-        }
-        var mat = ChipMaterial(); var mesh = ChipMesh();
-        for (int i = 0; i < specs.Count; i++)
-        {
-            var q = specs[i].Key; var size = specs[i].Value; bool rear = rearFlags[i]; int side = (int)q.w;
-            Vector3 pRoot = rightRoot * q.x + Vector3.up * q.y + fwdRoot * q.z;
-            var go = new GameObject("IndChip_" + (side < 0 ? "L" : "R") + (rear ? "R" : "F"));
-            go.transform.SetParent(veh.visual, false);
-            go.transform.position = veh.root.TransformPoint(pRoot);
-            go.transform.rotation = veh.root.rotation * Quaternion.LookRotation(rear ? -fwdRoot : fwdRoot, Vector3.up);
-            var ls = veh.visual.lossyScale;
-            go.transform.localScale = new Vector3(size.x / Mathf.Max(1e-3f, ls.x), size.y / Mathf.Max(1e-3f, ls.y), size.z / Mathf.Max(1e-3f, ls.z));
-            go.AddComponent<MeshFilter>().sharedMesh = mesh;
-            var mr = go.AddComponent<MeshRenderer>();
-            mr.sharedMaterial = mat;
-            mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-            mr.receiveShadows = false;
-            mr.lightProbeUsage = UnityEngine.Rendering.LightProbeUsage.Off;
-            mr.reflectionProbeUsage = UnityEngine.Rendering.ReflectionProbeUsage.Off;
-            mr.enabled = false;
-            // amber glow on the body/ground next to the lamp
-            var lgo = new GameObject("IndChipLight");
-            lgo.transform.SetParent(veh.visual, false);
-            lgo.transform.position = veh.root.TransformPoint(pRoot + (rear ? -fwdRoot : fwdRoot) * 0.12f);
-            var lt = lgo.AddComponent<Light>();
-            lt.type = LightType.Point;
-            lt.color = new Color(1.0f, 0.55f, 0.10f);
-            lt.range = ChipLightRange;
-            lt.intensity = ChipLightIntensity;
-            lt.shadows = LightShadows.None;
-            lt.renderMode = LightRenderMode.Auto;
-            lt.enabled = false;
-            chips.Add(new IndChip { go = go, r = mr, lt = lt, side = side, rear = rear });
-            Debug.Log($"CARLIGHTS {veh.id}: indicator chip {go.name} rootLocal={pRoot} size={size}");
-        }
-    }
-
-    void AddCornerChips(List<Transform> sideNodes, List<Renderer> centreRends, bool rear, Vector3 sz,
-                        Vector3 rightRoot, Vector3 fwdRoot, Vector3 bodyMn, Vector3 bodyMx, System.Action<int, bool, Vector3, Vector3> add)
-    {
-        int made = 0;
-        // per-side lamp units: outer part of the unit, lower third (front)
-        foreach (var n in sideNodes)
-        {
-            int side = SideOfNode(n);
-            if (!ExtentsRoot(veh.root, n.GetComponentsInChildren<Renderer>(), rightRoot, fwdRoot, out var mn, out var mx)) continue;
-            if (side == 0) side = (mn.x + mx.x) < 0f ? -1 : 1;
-            float outer = side < 0 ? mn.x : mx.x;
-            float w = mx.x - mn.x;
-            float x = w > sz.x + 0.04f ? outer - side * (0.5f * sz.x + 0.02f) : 0.5f * (mn.x + mx.x);
-            float y = rear ? 0.5f * (mn.y + mx.y) : Mathf.Lerp(mn.y, mx.y, 0.30f);
-            float z = rear ? mn.z + 0.5f * sz.z - 0.004f : mx.z - 0.5f * sz.z + 0.004f;
-            add(side, rear, new Vector3(x, y, z), sz);
-            made++;
-        }
-        if (made == 0 && centreRends.Count > 0
-            && ExtentsRoot(veh.root, centreRends, rightRoot, fwdRoot, out var cmn, out var cmx))
-        {
-            // one assembly spanning both sides: a chip at each outer end
-            for (int s = -1; s <= 1; s += 2)
-            {
-                float outer = s < 0 ? cmn.x : cmx.x;
-                float y = 0.5f * (cmn.y + cmx.y);
-                float z = rear ? cmn.z + 0.5f * sz.z - 0.004f : cmx.z - 0.5f * sz.z + 0.004f;
-                add(s, rear, new Vector3(outer - s * (0.5f * sz.x + 0.03f), y, z), sz);
-                made++;
-            }
-        }
-        if (made == 0 && bodyMx.x > bodyMn.x)
-        {
-            // no lamp nodes: body-bounds corners at typical lamp heights
-            Debug.Log($"CARLIGHTS {veh.id}: no {(rear ? "tail" : "head")} lamp nodes -- indicator chips on body corners");
-            for (int s = -1; s <= 1; s += 2)
-            {
-                float outer = s < 0 ? bodyMn.x : bodyMx.x;
-                float y = bodyMn.y + (rear ? 0.85f : 0.65f);
-                float z = rear ? bodyMn.z + 0.5f * sz.z + 0.01f : bodyMx.z - 0.5f * sz.z - 0.01f;
-                add(s, rear, new Vector3(outer - s * 0.18f, y, z), sz);
-            }
-        }
-    }
-
-    List<Transform> FindNodesQuiet(params string[] names)
-    {
-        var outp = new List<Transform>();
-        foreach (var n in names) { var t = Vehicle.FindDeep(veh.visual, n); if (t != null) outp.Add(t); }
-        return outp;
-    }
-    static List<Renderer> RendsUnder(List<Transform> nodes)
-    {
-        var l = new List<Renderer>();
-        foreach (var n in nodes) l.AddRange(n.GetComponentsInChildren<Renderer>());
-        return l;
+        // Intentionally empty: no added outer lamp blocks on any vehicle.
     }
 
     // Every frame from GameMain.TickCarLights, independent of `active`

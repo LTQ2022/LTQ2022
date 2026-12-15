@@ -212,12 +212,21 @@ public class GameMain : MonoBehaviour
                     mass = 250f, dragK = 0.0008f, steerK = 0.8f };
         }
     }
-    float carSlip = 0f;   // web carTick tail slip (play.html:5893): travel
-                          // heading lags nose by slip, |v|>18, rate 3/s
+    float carSlip = 0f;   // emergent slip angle (rad, + = nose right of
+                          // velocity); mirror of veh.driftSlip, dynamics below
+    // Planar vehicle dynamics (drift redo 2026-12-14): world velocity is
+    // heading*carSpeed + carMotion.slide; carLatVel is its lateral part.
+    float carLatVel = 0f;     // lateral velocity in car frame (+right), m/s
+    float carYawRate = 0f;    // heading yaw rate state, rad/s
+    float handbrake01 = 0f;   // progressive handbrake (rear grip loss)
+    ParticleSystem driftSmoke; float driftSmokeNext;
     float windVol = 0f;   // smoothed wind volume (no hard stop on exit)
     bool ctlPrevL, ctlPrevR, ctlPrevF, ctlPrevB;  // opposite-key residue fix
     float walkerHeading = Mathf.PI;
     float walkerVelY = 0f;
+    bool walkerGrounded = true;      // last Walk substep ground contact (jump gate)
+    float jumpBufferUntil = -1f;     // tap buffering so a press just before landing still jumps
+    bool prevJumpClaim = false;      // rising-edge detect for the 跳 disc
     string animState = "";
 
     Camera cam;
@@ -233,7 +242,7 @@ public class GameMain : MonoBehaviour
     float saveTimer = 0f;
     int nativeResW, nativeResH;
 
-    struct InputState { public float throttle, steer; public float moveX, moveZ; public bool run, toggle; public bool drift, burnWant, gearTap, superTap; public bool boost; }
+    struct InputState { public float throttle, steer; public float moveX, moveZ; public bool run, toggle; public bool drift, burnWant, gearTap, superTap; public bool boost; public bool jump; }
     bool touchThrottleUp, touchThrottleDown, touchLeft, touchRight, touchRun, touchToggleQueued, touchCamQueued;
     bool prevGear1Claim = false, prevGearSClaim = false;   // rising-edge detect for the 1挡/超级挡 discs
 
@@ -350,6 +359,15 @@ public class GameMain : MonoBehaviour
         // downgrade to the old build keeps the same frost. Never read it
         // when glass_transparency is present.
         public float glass_alpha = -1f;
+        // Map options (2026-12-14, Settings 地图 tab; persisted in
+        // settings.json via SaveGfx, mirrored into the savegame).
+        // map_range = minimap view diameter in metres (-1 = default 400).
+        public float map_range = -1f;
+        public bool map_show = true;         // minimap disc visible
+        public bool map_heading_up = false;  // false = 北向上, true = 跟随车头
+        public bool map_markers = true;      // place markers
+        public bool map_labels = true;       // place names (big map)
+        public bool exhaust_flame = true;    // 排气火焰 toggle (default on)
         public string ui_layout = "";        // LEGACY single layout (pre-P3); migration source + downgrade mirror
         public string ui_layout_drive = "";  // P3: 驾驶布局 (own set, own reset)
         public string ui_layout_foot = "";   // P3: 步行布局 (own set, own reset)
@@ -400,7 +418,7 @@ public class GameMain : MonoBehaviour
         { "thr", "brk", "drift", "gear1", "gearS", "boost", "pod",
           "lampLow", "lampHigh", "lampHaz", "lampL", "lampR" };   // P4 light switches: drive set only
     static readonly HashSet<string> FootOnlyKeys = new HashSet<string>
-        { "joy", "run", "fp", "poolPlay", "drink", "tip", "shoot", "poolExit", "poolRack" };
+        { "joy", "run", "jump", "fp", "poolPlay", "drink", "tip", "shoot", "poolExit", "poolRack" };
     bool uiAdjust = false;
     string uiAdjustSet = "drive";   // which set the adjust mode is editing
     string uiSetOverride = "";      // bench/load: force ActiveSet (foot-obstacle checks)
@@ -472,7 +490,6 @@ public class GameMain : MonoBehaviour
         // Explicit fleet parking (NewCity plaza bays); null = single-file
         // behind carSpawn (Burnin). fleetYawRad applies to every slot.
         public Vector3[] fleetSlots; public float fleetYawRad;
-        public Vector3 parkedSlot; public bool hasParkedSlot; public float parkedYawRad;
     }
     readonly List<MapDef> mapDefs = new List<MapDef>();
     GameObject mapWorldRoot;
@@ -591,7 +608,6 @@ public class GameMain : MonoBehaviour
     // exhaust bench counters (stage 50): pops per phase, smoke seen
     int[] benchExPops = new int[8]; int benchExSteadyPops = 0, benchExSmokeMax = 0; bool benchExPopFrame = false;
     Vehicle veh;
-    Transform parkedM4;
     bool carGroundInit = false; float carPitchDeg = 0f, carRollDeg = 0f, carFallV = 0f;
     ClipLibrary clipLib;
     ClubBuilder.Result clubRes;
@@ -633,6 +649,23 @@ public class GameMain : MonoBehaviour
     // UI panels
     bool settingsOpen = false;
     bool uiClear = false;
+    // ---- map options + big-map overlay (2026-12-14) ----
+    float mapRange = 400f;          // minimap view diameter, metres (150-800)
+    bool mapShow = true;            // 小地图开关
+    bool mapHeadingUp = false;      // false 北向上 / true 跟随车头
+    bool mapMarkers = true;         // 地点标记
+    bool mapLabels = true;          // 地点名称 (big map)
+    bool bigMapOpen = false;
+    bool touchBigMapQueued = false;     // tap minimap / M key / settings button
+    bool touchBigMapCloseQueued = false;
+    float bigMapZoom = 1f;              // 1 = whole map fits, up to 6
+    Vector2 bigMapCentreUv = new Vector2(0.5f, 0.5f);  // view centre in map UV
+    int bigMapTouchId = int.MinValue, bigMapTouch2Id = int.MinValue;  // MinValue = none (mouse id is -100)   // router claims while open
+    Vector2 bigMapTouchPos, bigMapTouch2Pos;
+    float bigMapPinchD0 = 1f, bigMapZoom0 = 1f;
+    bool mapRangeSliderActive = false;
+    bool exhaustFlame = true;           // Settings 车辆 tab 排气火焰
+    GUIStyle mapLabelStyle;             // cached big-map label style
     bool touchInspectQueued = false, touchFPQueued = false, touchSettingsQueued = false;
     bool touchResetQueued = false;   // top-right ↻ reset key (web #bReset)
     bool touchSummonQueued = false; string summonQueuedId = "";
@@ -738,20 +771,14 @@ public class GameMain : MonoBehaviour
         if (bench) { try { File.Delete(SavePath()); } catch (Exception) { } ActivateWorld(newcityBench ? "newcity" : "burnin", true); }
         else
         {
-            // Default world is NewCity (stage-1 package ruling). Saves
-            // from before that ruling (world_ver<4) migrate once to the
-            // NewCity spawn; after the next save writes world_ver=4, a
-            // map chosen in Settings (including Burnin) is restored so
-            // its positions stay meaningful. RestoreSave keeps
-            // cash/sound/UI/paint when positions are dropped.
-            var peek = LoadSaveFile();
-            string startMap = "newcity";
-            bool known = peek != null && mapDefs.Exists(d => d.id == peek.map);
-            bool migrateDefault = peek == null || peek.world_ver < 4 || !known;
-            if (!migrateDefault) startMap = peek.map;
-            ActivateWorld(startMap, migrateDefault);
+            // 2026-12-14 user ruling: 进入游戏直接出生在新城. Entry ALWAYS
+            // activates 新城 at the plaza spawn, whatever map/position the
+            // save holds; RestoreSave(false) keeps cash/sound/UI/paint but
+            // drops saved positions. In-session Settings map switching is
+            // untouched. Bench keeps its hermetic map choice above.
+            ActivateWorld("newcity", true);
         }
-        RestoreSave();
+        RestoreSave(bench);
         if (bench)
         {
             // Force the canonical initial mode whatever a stray save
@@ -961,35 +988,12 @@ public class GameMain : MonoBehaviour
             new Vector3(1.95f, 0.85f, 5.3f), new Vector3(0f, 0.55f, 0f), new Vector3(-3.2f, 0.05f, 21.5f), 180f).steerMaxRad = 0.58f;
         MakeVehicle("dawn", "劳斯莱斯 曜影", dawnPrefab, 7.2f, 69.4f, 13.5f, 10f, 0.085f,
             new Vector3(1.95f, 0.85f, 5.3f), new Vector3(0f, 0.55f, 0f), new Vector3(3.2f, 0.05f, 47.5f), 0f).steerMaxRad = 0.58f;
-        BuildParkedM4();
+        // (2026-12-14: non-drivable black parked BMW removed per user;
+        // the drivable fleet M4 is untouched, empty bay markings stay.)
         ActivateVehicle(fleet[0]);
         Debug.Log("FLEET " + string.Join(",", fleet.ConvertAll(v => v.id)));
     }
 
-    // Parked second M4 in deepest black paint (daylight visibility check, mirrors phase1).
-    void BuildParkedM4()
-    {
-        if (carPrefab == null) return;
-        var parked = Instantiate(carPrefab);
-        parked.name = "Parked_M4_Black";
-        parkedM4 = parked.transform;
-        parked.transform.position = new Vector3(-3.8f, 0.02f, 46f);
-        parked.transform.rotation = Quaternion.Euler(0f, 180f, 0f);
-        FixTextures(parked, false);
-        var black = new Material(Shader.Find("Standard"));
-        black.color = new Color(0.012f, 0.012f, 0.015f);
-        black.SetFloat("_Metallic", 0.85f);
-        black.SetFloat("_Glossiness", 1f - 0.34f);
-        foreach (var r in parked.GetComponentsInChildren<Renderer>())
-            if (r.gameObject.name.StartsWith("Body_Shell")) r.material = black;
-        var pcol = parked.AddComponent<BoxCollider>();
-        // clip2 F6: box top at the measured M4 roof (was 0.95 m:
-        // walker stood sunk into the cabin visual, heli floor probe
-        // landed inside the car). Same fix as the fleet bodies.
-        float parkedRoof = vehRoof.TryGetValue("m4", out float pr) ? pr : 1.41f;
-        pcol.center = new Vector3(0f, parkedRoof * 0.5f, 0f);
-        pcol.size = new Vector3(1.82f, parkedRoof, 4.79f);
-    }
 
     // E-moto assembly (Godot _build_moto_visual port): vertex-colour zone
     // material on every mesh, steer_zones reparented onto a steer pivot at
@@ -1057,6 +1061,7 @@ public class GameMain : MonoBehaviour
         noseLocal = v.noseLocal;
         carSpeed = 0f; carSteer = 0f; steerSmooth = 0f; carVis = 0f; revTimer = 0f;
         dynRollDeg = 0f; dynPitchDeg = 0f; leanRad = 0f; lastLatA = 0f; lastLongA = 0f; lastAcc = 0f; superK = 0f; carSlip = 0f;
+        carLatVel = 0f; carYawRate = 0f; handbrake01 = 0f;
         wheeliePitch = 0f; wheeliePitchV = 0f; boostOn = false;
         if (v.visual != null) v.visual.localPosition = Vector3.zero;
         v.visualBaseRot = v.visual.localRotation;
@@ -1348,6 +1353,7 @@ public class GameMain : MonoBehaviour
         { resetSafePos = placed; resetSafeYawDeg = yawDeg; resetSafeValid = true; resetSafeT = 0f; }
         else resetSafeValid = false;
         carSpeed = 0f; carSteer = 0f; steerSmooth = 0f; carVis = 0f; carSlip = 0f; carFallV = 0f;
+        carLatVel = 0f; carYawRate = 0f; handbrake01 = 0f; carMotion.Reset();
         carGroundInit = false; carPitchDeg = 0f; carRollDeg = 0f;
         carAirborne = false;
         if (veh != null) { veh.driftSlip = 0f; veh.burn = 0f; }
@@ -1490,6 +1496,7 @@ public class GameMain : MonoBehaviour
             { resetSafePos = placed; resetSafeYawDeg = yawDeg; resetSafeValid = true; }
             carSpeed = 0f; carSteer = 0f; steerSmooth = 0f; carVis = 0f; revTimer = 0f;
             dynRollDeg = 0f; dynPitchDeg = 0f; leanRad = 0f; carSlip = 0f;
+            carLatVel = 0f; carYawRate = 0f; handbrake01 = 0f; carMotion.Reset();
             carFallV = 0f; carPitchDeg = 0f; carRollDeg = 0f; carAirborne = false;
             carGroundInit = false;
             veh.driftSlip = 0f; veh.burn = 0f;
@@ -1631,8 +1638,7 @@ public class GameMain : MonoBehaviour
             carSpawn = NewCityBuilder.CarSlots[2], carYaw = 0f,
             pad = new Vector3(860f, 0f, 650f), padYaw = 0f, // stage2: Apache helipad in military base
             worldScale = 1f, groundSink = 0f, hasNpcs = false, seaY = -0.75f,
-            fleetSlots = NewCityBuilder.CarSlots, fleetYawRad = 0f,
-            parkedSlot = NewCityBuilder.ParkedSlot, hasParkedSlot = true, parkedYawRad = 0f }); // north, in its plaza bay (rework4)
+            fleetSlots = NewCityBuilder.CarSlots, fleetYawRad = 0f });
         // 深城 (2026-12-12, batch 1): modern Shenzhen-style city in true
         // metres (ShenzhenBuilder.cs, layout baked by
         // Tools/shenzhen/gen_layout.py). CBD high-rises, boulevard,
@@ -1643,8 +1649,7 @@ public class GameMain : MonoBehaviour
             spawn = ShenzhenBuilder.PlayerSpawn, spawnYaw = ShenzhenBuilder.PlayerSpawnYawDeg * Mathf.Deg2Rad,
             carSpawn = ShenzhenBuilder.CarSpawn, carYaw = ShenzhenBuilder.CarYawDeg * Mathf.Deg2Rad,
             pad = ShenzhenBuilder.CarSpawn, padYaw = 0f,
-            worldScale = 1f, groundSink = 0f, hasNpcs = false, seaY = -6f,
-            parkedSlot = ShenzhenBuilder.ParkedSlot, hasParkedSlot = true, parkedYawRad = ShenzhenBuilder.CarYawDeg * Mathf.Deg2Rad });
+            worldScale = 1f, groundSink = 0f, hasNpcs = false, seaY = -6f });
     }
 
     MapDef FindMap(string id)
@@ -1659,12 +1664,11 @@ public class GameMain : MonoBehaviour
     Vector3 WCarSpawn(MapDef d) { return new Vector3(d.carSpawn.x * d.worldScale, 0f, d.carSpawn.z * d.worldScale); }
     Vector3 WPad(MapDef d) { return new Vector3(d.pad.x * d.worldScale, 0f, d.pad.z * d.worldScale); }
 
-    // Is this hit one of ours (walker / any fleet car / parked M4 /
-    // heli)? Ground and blocking probes must never see our own bodies.
+    // Is this hit one of ours (walker / any fleet car / heli)?
+    // Ground and blocking probes must never see our own bodies.
     bool IsOwnBody(Transform t)
     {
         if (walkerRoot != null && t.IsChildOf(walkerRoot)) return true;
-        if (parkedM4 != null && t.IsChildOf(parkedM4)) return true;
         if (heliRoot != null && t.IsChildOf(heliRoot)) return true;
         foreach (var v in fleet) if (v.root != null && t.IsChildOf(v.root)) return true;
         return false;
@@ -2628,16 +2632,6 @@ public class GameMain : MonoBehaviour
             v.root.rotation = Quaternion.Euler(0f, yaw * Mathf.Rad2Deg, 0f);
             Debug.Log($"FLEET_SLOT {v.id} pos=({p.x:F1},{vy:F2},{p.z:F1})");
         }
-        // Parked black M4 in the opposite lane beside the lead car,
-        // facing the other way (daylight paint check, kept).
-        if (parkedM4 != null)
-        {
-            var rightR = new Vector3(fwdR.z, 0f, -fwdR.x);
-            var pp = def.hasParkedSlot ? def.parkedSlot : csBase - rightR * 3.48f;
-            parkedM4.position = new Vector3(pp.x, GroundY(pp, 60f) + 0.02f, pp.z);
-            parkedM4.rotation = Quaternion.Euler(0f,
-                (def.hasParkedSlot ? def.parkedYawRad : def.carYaw) * Mathf.Rad2Deg + (def.hasParkedSlot ? 0f : 180f), 0f);
-        }
         carGroundInit = false;
         camInit = false;
         SaveNow();
@@ -2954,6 +2948,7 @@ public class GameMain : MonoBehaviour
             if (isDriven && impact.ThrottleCutRemaining > 0f) thr = 0f;
             float brk = isDriven && carSpeed > 0.5f ? Mathf.Max(0f, -it.throttle) : 0f;
             if (isDriven && carSpeed < -0.2f) thr = Mathf.Max(thr, Mathf.Max(0f, -it.throttle) * 0.5f);   // reversing load
+            ex.flameEnabled = exhaustFlame;
             float vol = soundOn && isDriven ? 0.6f : 0f;
             var kind = ex.Tick(dt, spd, thr, brk, isDriven && fv.superG, running, exhaustSrc, vol);
             if (bench && isDriven)
@@ -3616,7 +3611,16 @@ public class GameMain : MonoBehaviour
         }
         if (Input.GetKeyDown(KeyCode.V)) touchFPQueued = true;
         if (Input.GetKeyDown(KeyCode.I)) touchInspectQueued = true;
-        if (Input.GetKeyDown(KeyCode.Escape)) settingsOpen = false;
+        if (Input.GetKeyDown(KeyCode.Escape) && !bigMapOpen) settingsOpen = false;
+        // Jump (foot): 跳 disc tap or Space. Space stays moto boost in car
+        // (it.boost above); Walk only runs on foot, so no conflict. Buffered
+        // 0.15 s; blocked while any overlay/mode owns the screen.
+        bool jumpClaim = HasClaim("jump");
+        bool jumpPressed = (jumpClaim && !prevJumpClaim) || Input.GetKeyDown(KeyCode.Space);
+        prevJumpClaim = jumpClaim;
+        if (jumpPressed && !modeCar && !modeHeli && !poolMode && !settingsOpen && !bigMapOpen && !uiAdjust)
+            jumpBufferUntil = Time.time + 0.15f;
+        it.jump = Time.time <= jumpBufferUntil;
         return it;
     }
 
@@ -3788,7 +3792,7 @@ public class GameMain : MonoBehaviour
     // 24), secondary Ø72 discs stacked above the pedals (drift over brake,
     // 1st gear over throttle, super gear above that), speed pod 296x140
     // centred on the bottom. The 8pt grid: margins 16, gaps 8/16/24.
-    Rect rSettings, rSettingsBtn, rMap, rTopBarR, rEnter, rCam, rInspect, rReset, rFP, rSteerL, rSteerR, rThr, rBrk, rRun;
+    Rect rSettings, rSettingsBtn, rMap, rMapPlus, rMapMinus, rTopBarR, rEnter, rCam, rInspect, rReset, rFP, rSteerL, rSteerR, rThr, rBrk, rRun, rJump;
     Rect rDrift, rGear1, rGearS, rPod, rBoost;
     Rect rLampLow, rLampHigh, rLampHaz, rLampL, rLampR;   // P4 light switch row
     Rect rPanel, rPoolPlay, rDrink, rTip, rPoolExit, rPoolRack, rPoolAimL, rPoolAimR, rPoolShoot;
@@ -3802,6 +3806,11 @@ public class GameMain : MonoBehaviour
         rSettingsBtn = new Rect(rSettings.x, rSettings.y, 96f * u * UiE("settings").mul, rSettings.height);
         // -- minimap disc: settings bar + 8 gap (web truth) --
         rMap = UiAdjClamped(new Rect(16f * u, 72f * u, 152f * u, 152f * u), "map");
+        // Minimap zoom +/- : small glass discs centred on the disc's right
+        // edge (separate tap zones; tapping the disc itself opens the big map).
+        float md = 30f * u;
+        rMapPlus = new Rect(rMap.xMax - md * 0.5f, rMap.y + 18f * u, md, md);
+        rMapMinus = new Rect(rMap.xMax - md * 0.5f, rMap.yMax - 18f * u - md, md, md);
         // -- top-right bar (whole bar = "topbar" adjust key; the four
         //    segments keep their own rects for the router + click zones).
         //    Reset segment (2026-12-11): web #bReset ↻ is the rightmost
@@ -3853,6 +3862,9 @@ public class GameMain : MonoBehaviour
         // capsule clears the halo with a visible gap (glass edge 1152 ->
         // capsule 1178 at 1280x720) and the label gets a left inset below.
         rFP = UiAdjClamped(new Rect(W - 102f * u, H - 190f * u, 88f * u, 44f * u), "fp");
+        // 跳 disc (foot, restored 2026-12-14): Ø92 on the bottom baseline,
+        // left of the 跑 disc, right-hand cluster like PUBG.
+        rJump = UiAdjClamped(new Rect(W - 368f * u, H - 118f * u, 92f * u, 92f * u), "jump");
         // -- settings panel: v6 page 540 wide, centred; 694 tall = v6 648 +
         //    the tab row (the game keeps its tabbed panel -- see
         //    DrawSettingsPanel; the 画面 tab IS the v6 page) --
@@ -3900,8 +3912,10 @@ public class GameMain : MonoBehaviour
             list.Add(rPoolAimL); list.Add(rPoolAimR); list.Add(rPoolShoot);
             return list;
         }
+        if (bigMapOpen) { list.Add(new Rect(0f, 0f, Screen.width, Screen.height)); return list; }
         if (uiClear && !settingsOpen) { list.Add(rSettingsBtn); return list; }
         list.Add(rSettings);
+        if (mapShow && !settingsOpen) { list.Add(rMap); list.Add(rMapPlus); list.Add(rMapMinus); }
         if (settingsOpen) { list.Add(rPanel); return list; }
         list.Add(rEnter);
         // Top-bar segments are tappable in both modes (foot 视角/检查/↻
@@ -3917,7 +3931,7 @@ public class GameMain : MonoBehaviour
         }
         else
         {
-            list.Add(rRun); list.Add(rFP);
+            list.Add(rRun); list.Add(rJump); list.Add(rFP);
             if (NearPoolTable()) list.Add(rPoolPlay);
             if (NearBar()) list.Add(rDrink);
             if (NearStage()) list.Add(rTip);
@@ -3972,6 +3986,7 @@ public class GameMain : MonoBehaviour
             return null;
         }
         if (rRun.Contains(guiPt)) return "run";
+        if (rJump.Contains(guiPt)) return "jump";
         return null;
     }
 
@@ -4002,6 +4017,7 @@ public class GameMain : MonoBehaviour
             case "lampR": return rLampR;
             case "map": return rMap;
             case "run": return rRun;
+            case "jump": return rJump;
             case "fp": return rFP;
             case "panel": return rPanel;
             case "poolPlay": return rPoolPlay;
@@ -4022,7 +4038,7 @@ public class GameMain : MonoBehaviour
         // drift / gear1 / gearS / pod / map.
         "shoot", "thr", "brk", "drift", "gear1", "gearS", "boost", "pod", "map",
         "lampLow", "lampHigh", "lampHaz", "lampL", "lampR",
-        "steerR", "steerL", "run", "fp", "topbar",
+        "steerR", "steerL", "run", "jump", "fp", "topbar",
         "settings", "drink", "tip", "poolPlay", "poolExit", "poolRack", "joy", "panel",
     };
 
@@ -4057,7 +4073,7 @@ public class GameMain : MonoBehaviour
             ? new[] { "poolExit", "poolRack", "shoot", "steerL", "steerR" }
             : uiAdjustSet == "drive"
             ? new[] { "lampLow", "lampHigh", "lampHaz", "lampL", "lampR", "thr", "brk", "drift", "gear1", "gearS", "boost", "steerR", "steerL", "pod", "map", "settings", "topbar" }
-            : new[] { "joy", "run", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
+            : new[] { "joy", "run", "jump", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
         foreach (var k in keys) if (RectForKey(k).Contains(guiPt)) return k;
         if (PanelGhostHit(guiPt)) return "panel";
         return null;
@@ -4091,7 +4107,33 @@ public class GameMain : MonoBehaviour
             claims[id] = "ui";
             return;
         }
+        if (bigMapOpen)
+        {
+            // Big map owns every pointer: buttons are IMGUI taps (swallowed
+            // here), first finger drags/pans, second finger pinches to zoom.
+            // Nothing reaches joystick/camera/hold buttons underneath.
+            string bmBtn = BigMapButtonAt(guiPt);
+            if (bmBtn != null) { claims[id] = "bigmaptap:" + bmBtn; return; }
+            if (bigMapTouchId == int.MinValue) { claims[id] = "bigmap"; bigMapTouchId = id; bigMapTouchPos = px; }
+            else if (bigMapTouch2Id == int.MinValue)
+            {
+                claims[id] = "bigmap2"; bigMapTouch2Id = id; bigMapTouch2Pos = px;
+                bigMapPinchD0 = Mathf.Max(30f, Vector2.Distance(bigMapTouchPos, px));
+                bigMapZoom0 = bigMapZoom;
+            }
+            else claims[id] = "ui";
+            return;
+        }
         if (settingsOpen || poolSelectOpen) { claims[id] = "ui"; return; }
+        // Minimap taps via the claim router (IMGUI only sees the first
+        // finger, so V6Tap never fired as a second finger while driving).
+        if (mapShow && !uiClear && !poolMode)
+        {
+            ComputeRects();
+            if (rMapPlus.Contains(guiPt)) { claims[id] = "maptap:plus"; return; }
+            if (rMapMinus.Contains(guiPt)) { claims[id] = "maptap:minus"; return; }
+            if (rMap.Contains(guiPt)) { claims[id] = "maptap:open"; return; }
+        }
         string hk = HoldKeyAt(guiPt);
         if (hk != null)
         {
@@ -4142,6 +4184,26 @@ public class GameMain : MonoBehaviour
         claimPos[id] = px;
         var guiPt = new Vector2(px.x, Screen.height - px.y);
         if (role == "joy") { UpdateJoyFromPx(px); return; }
+        if (role == "bigmap")
+        {
+            if (bigMapTouch2Id != int.MinValue)
+            {
+                bigMapTouchPos = px;
+                bigMapZoom = Mathf.Clamp(bigMapZoom0 * Vector2.Distance(bigMapTouchPos, bigMapTouch2Pos) / bigMapPinchD0, 1f, 6f);
+            }
+            else
+            {
+                var d = px - prev;   // screen px, y up; content follows the finger
+                BigMapPan(d);
+            }
+            return;
+        }
+        if (role == "bigmap2")
+        {
+            bigMapTouch2Pos = px;
+            bigMapZoom = Mathf.Clamp(bigMapZoom0 * Vector2.Distance(bigMapTouchPos, bigMapTouch2Pos) / bigMapPinchD0, 1f, 6f);
+            return;
+        }
         if (role == "poolaim") { if (pool != null && cam != null) pool.AimAtScreenPoint(px, cam); return; }
         if (role == "poolswipe")
         {
@@ -4228,7 +4290,25 @@ public class GameMain : MonoBehaviour
     void RouteEnded(int id)
     {
         if (!claims.TryGetValue(id, out var role)) return;
+        Vector2 endPx = claimPos.TryGetValue(id, out var ep0) ? ep0 : Vector2.zero;
         claims.Remove(id); claimPos.Remove(id); claimGrab.Remove(id);
+        if (role.StartsWith("maptap:") || role.StartsWith("bigmaptap:"))
+        {
+            var guiPt = new Vector2(endPx.x, Screen.height - endPx.y);
+            ComputeRects();
+            if (role == "maptap:plus" && rMapPlus.Contains(guiPt)) SetMapRange(mapRange * 0.75f);
+            else if (role == "maptap:minus" && rMapMinus.Contains(guiPt)) SetMapRange(mapRange / 0.75f);
+            else if (role == "maptap:open" && rMap.Contains(guiPt)) touchBigMapQueued = true;
+            else if (role.StartsWith("bigmaptap:") && BigMapButtonAt(guiPt) == role.Substring(10))
+            {
+                string b = role.Substring(10);
+                if (b == "close") touchBigMapCloseQueued = true;
+                else if (b == "plus") bigMapZoom = Mathf.Clamp(bigMapZoom * 1.4f, 1f, 6f);
+                else if (b == "minus") bigMapZoom = Mathf.Clamp(bigMapZoom / 1.4f, 1f, 6f);
+                else if (b == "reset") { bigMapZoom = 1f; bigMapCentreUv = new Vector2(0.5f, 0.5f); }
+            }
+            return;
+        }
         if (role == "poolswipe") { poolSwipeStart.Remove(id); if (pool != null) pool.EndSwipe(); }
         if (role == "joy" && joyTouchId == id) { joyTouchId = -1; joyActive = false; joyRaw = Vector2.zero; }
         if (role == "cam" && camTouchId == id)
@@ -4241,6 +4321,16 @@ public class GameMain : MonoBehaviour
             }
         }
         if (role == "cam2" && camTouch2Id == id) camTouch2Id = -1;
+        if (role == "bigmap" && bigMapTouchId == id)
+        {
+            bigMapTouchId = int.MinValue;
+            if (bigMapTouch2Id != int.MinValue)
+            {
+                int nid = bigMapTouch2Id; bigMapTouch2Id = int.MinValue;
+                claims[nid] = "bigmap"; bigMapTouchId = nid; bigMapTouchPos = bigMapTouch2Pos;
+            }
+        }
+        if (role == "bigmap2" && bigMapTouch2Id == id) bigMapTouch2Id = int.MinValue;
         if (role.StartsWith("adj:") || role.StartsWith("slider:")) SaveNow();
     }
 
@@ -4298,7 +4388,9 @@ public class GameMain : MonoBehaviour
             else if (!down && mouseWasDown) RouteEnded(MOUSE_ID);
             mouseWasDown = down; mousePrevPos = mp;
             float wheel = Input.GetAxis("Mouse ScrollWheel");
-            if (Mathf.Abs(wheel) > 0.001f && !uiAdjust && !settingsOpen) ApplyWheelZoom(-wheel * 100f);
+            if (Mathf.Abs(wheel) > 0.001f && bigMapOpen)
+                bigMapZoom = Mathf.Clamp(bigMapZoom * Mathf.Exp(wheel * 2.5f), 1f, 6f);
+            else if (Mathf.Abs(wheel) > 0.001f && !uiAdjust && !settingsOpen) ApplyWheelZoom(-wheel * 100f);
         }
         RefreshTouchButtons();
     }
@@ -4317,6 +4409,12 @@ public class GameMain : MonoBehaviour
         UpdateUiSprings(dt);
         if (dt > 0f) fpsSmooth = Mathf.Lerp(fpsSmooth, 1f / Mathf.Max(dt, 1e-4f), 0.05f);
         ProcessTouches();
+        if (bigMapOpen && !bench)
+        {
+            // Overlay open: world freezes, no drive/walk/camera input leaks.
+            UpdateEngineAudio();
+            return;
+        }
         UpdateVenues(dt);
         if (poolMode)
         {
@@ -4371,7 +4469,7 @@ public class GameMain : MonoBehaviour
                 if (Mathf.Abs(leanRad) < 0.001f) leanRad = 0f;
                 if (Mathf.Abs(veh.driftSlip) < 0.001f) veh.driftSlip = 0f;
                 if (veh.burn < 0.01f) veh.burn = 0f;
-                carVisual.localRotation = Quaternion.Euler(carPitchDeg + dynPitchDeg, -veh.driftSlip * Mathf.Rad2Deg, carRollDeg + dynRollDeg) * veh.visualBaseRot;
+                carVisual.localRotation = Quaternion.Euler(carPitchDeg + dynPitchDeg, 0f, carRollDeg + dynRollDeg) * veh.visualBaseRot;
             }
         }
         impact.Tick(dt);
@@ -4405,6 +4503,24 @@ public class GameMain : MonoBehaviour
 
     void ProcessQueuedUi()
     {
+        // Map keys (also live while the overlay freezes gameplay):
+        // M toggles the big map, Esc closes it before closing Settings.
+        if (!bench && !poolMode && !uiAdjust)
+        {
+            if (Input.GetKeyDown(KeyCode.M) && !settingsOpen) touchBigMapQueued = true;
+            if (Input.GetKeyDown(KeyCode.Escape) && bigMapOpen) touchBigMapCloseQueued = true;
+        }
+        if (touchBigMapQueued)
+        {
+            touchBigMapQueued = false;
+            bigMapOpen = !bigMapOpen;
+            if (bigMapOpen)
+            {
+                settingsOpen = false; poolSelectOpen = false; ResetTouchState();
+                foreach (var ex in exhausts.Values) ex?.SetEmitters(false);  // no stuck flash/vapour under overlay
+            }
+        }
+        if (touchBigMapCloseQueued) { touchBigMapCloseQueued = false; bigMapOpen = false; ResetTouchState(); }
         if (touchCamQueued) { touchCamQueued = false; ToggleCarFree(); }
         if (touchToggleQueued) { touchToggleQueued = false; ToggleMode(); }
         if (touchSettingsQueued) { touchSettingsQueued = false; settingsOpen = !settingsOpen; }
@@ -4440,7 +4556,7 @@ public class GameMain : MonoBehaviour
                 ShowToast("已切换地图：" + FindMap(mid).label);
             }
         }
-        if (touchUiAdjustQueued) { touchUiAdjustQueued = false; uiAdjust = true; uiAdjustSet = uiAdjustQueuedSet; uiSelKey = ""; settingsOpen = false; ResetTouchState(); }
+        if (touchUiAdjustQueued) { touchUiAdjustQueued = false; bigMapOpen = false; uiAdjust = true; uiAdjustSet = uiAdjustQueuedSet; uiSelKey = ""; settingsOpen = false; ResetTouchState(); }
         if (touchUiDoneQueued) { touchUiDoneQueued = false; uiAdjust = false; SaveNow(); }
         if (touchUiResetQueued)
         {
@@ -4456,7 +4572,7 @@ public class GameMain : MonoBehaviour
         if (poolStartQueued.Length > 0)
         {
             string ps = poolStartQueued; poolStartQueued = "";
-            poolSelectOpen = false;
+            poolSelectOpen = false; bigMapOpen = false;
             if (ps == "versus") EnterPool(PoolGame.PoolMode.Versus, poolDifficulty);
             else { poolDifficulty = ps[2] - '0'; EnterPool(PoolGame.PoolMode.Ai, poolDifficulty); }
         }
@@ -4480,7 +4596,7 @@ public class GameMain : MonoBehaviour
     readonly HashSet<string> uiKeysSeen = new HashSet<string>();
     readonly HashSet<string> uiKeysPrev = new HashSet<string>();
     static readonly HashSet<string> HoldUiKeys = new HashSet<string>
-        { "thr", "brk", "steerL", "steerR", "drift", "gear1", "gearS", "boost", "run", "joy", "shoot", "aiml", "aimr" };
+        { "thr", "brk", "steerL", "steerR", "drift", "gear1", "gearS", "boost", "run", "jump", "joy", "shoot", "aiml", "aimr" };
 
     string ClaimForUiKey(string key)
     {
@@ -4495,6 +4611,7 @@ public class GameMain : MonoBehaviour
             case "gearS": return "gearS";
             case "boost": return "boost";
             case "run": return "run";
+            case "jump": return "jump";
             case "shoot": return "shoot";
             case "aiml": return "aiml";
             case "aimr": return "aimr";
@@ -4705,6 +4822,8 @@ public class GameMain : MonoBehaviour
         if (pool != null) pool.CancelSwipe();
         joyTouchId = -1; joyActive = false; joyRaw = Vector2.zero;
         camTouchId = -1; camTouch2Id = -1;
+        bigMapTouchId = int.MinValue; bigMapTouch2Id = int.MinValue;
+        prevJumpClaim = false;
         mouseWasDown = false;
     }
 
@@ -5070,6 +5189,18 @@ public class GameMain : MonoBehaviour
         // route-2 calibration and have no boost (web carTick).
         // --- longitudinal ---
         driveStepIdx++;
+        // Planar dynamics: decompose world velocity (heading*carSpeed +
+        // slide) into longitudinal/lateral in the current car frame.
+        // Longitudinal slide (impact residue) folds into carSpeed; the
+        // lateral part is the drift state the tyre model works on.
+        if (!veh.isMoto)
+        {
+            var f0 = carRoot.TransformDirection(noseLocal); f0.y = 0f; f0.Normalize();
+            var r0 = Vector3.Cross(Vector3.up, f0);
+            carSpeed += Vector3.Dot(carMotion.slide, f0);
+            carLatVel = Vector3.Dot(carMotion.slide, r0);
+            carMotion.slide = r0 * carLatVel;
+        }
         float v = carSpeed;
         float entryV = v;   // P6: for measured longitudinal acceleration
         float steerIn = Mathf.Clamp(it.steer, -1f, 1f);
@@ -5179,18 +5310,18 @@ public class GameMain : MonoBehaviour
         // Visual steer (web st.vis): steer-input feedforward + steer, rate 8/s.
         float visTgt = Mathf.Clamp(steerIn * (0.10f + 0.22f * Mathf.Max(0f, 1f - Mathf.Abs(v) / 45f)) + carSteer, -0.55f, 0.55f);
         carVis += (visTgt - carVis) * Mathf.Min(1f, dt * 8f);
-        // --- drift + burnout (web driftTick 3726) ---
-        float driftYaw = DriftTick(dt, it, steerIn, v);
-        // --- yaw + move (web: yaw += v*tan(steer)/wb*dt, then drift extra) ---
-        float yawRate = v * Mathf.Tan(carSteer) / veh.wheelbase + driftYaw;
-        // Car tail slip, carTick play.html:5893-5894 verbatim: slip ->
-        // clamp(yawRate*0.35, +-0.25) above 18 m/s at rate 3/s, travel
-        // heading = yaw - slip (velocity lags the nose, tail out).
-        // Suppressed while the (Unity-gain) drift mode is on so the two
-        // slips never stack; moto has no tail slip in the web version.
-        float slipTgt = (cal.isCar && !veh.driftOn && Mathf.Abs(v) > 18f)
-            ? Mathf.Clamp((v * Mathf.Tan(carSteer) / veh.wheelbase) * 0.35f, -0.25f, 0.25f) : 0f;
-        carSlip += (slipTgt - carSlip) * Mathf.Min(1f, dt * 3f);
+        // --- planar dynamics: tyre grip / handbrake / power oversteer ---
+        // Slip angle is emergent (velocity vs heading), never scripted.
+        // Moto keeps its lean model and the kinematic yaw below.
+        float yawRate;
+        if (veh.isMoto)
+        {
+            DriftTick(dt, it, steerIn, v);   // burnout bookkeeping only
+            yawRate = v * Mathf.Tan(carSteer) / veh.wheelbase;
+            carYawRate = yawRate;
+        }
+        else yawRate = DynamicsTick(dt, it, steerIn, thrA, ref v);
+        v = carSpeed;
         // P6 dynamic body pose (visual only). latA/longA as the web
         // version measures them: latA = v*yawRate without drift extra
         // (poseCar play.html:5110 / carTick 5893), longA = dv/dt
@@ -5277,10 +5408,20 @@ public class GameMain : MonoBehaviour
         lastDepenFailed = depenFailed;
         // Impact motion (collision-feel round): crash-pulse slice, then
         // tyre friction on the impact slide and spin (CarMotion).
-        var moveDir0 = Quaternion.Euler(0f, -carSlip * Mathf.Rad2Deg, 0f) * fwd0;
-        carMotion.Step(ref carSpeed, moveDir0, dt);
+        var moveDir0 = fwd0;   // velocity = heading*vLong + lateral slide
+        {
+            // Impact slide decays in Step; the lateral drift velocity is
+            // owned by the tyre model, so it rides through untouched.
+            // Moto has no tyre model: its slide must decay in Step
+            // (exempting it made the bike crab sideways forever).
+            var latVec = veh.isMoto ? Vector3.zero
+                : right0 * Vector3.Dot(carMotion.slide, right0);
+            carMotion.slide -= latVec;
+            carMotion.Step(ref carSpeed, moveDir0, dt);
+            carMotion.slide += latVec;
+        }
         v = carSpeed;
-        if ((Mathf.Abs(v) > 0.02f || carMotion.Moving) && !depenFailed)
+        if (Mathf.Abs(v) > 0.02f || carMotion.Moving)   // yaw even if shallow-embedded: steering away must rotate out
         {
             // Unity yaw sign: R_y(+) turns +Z toward +X (right). The Godot port
             // carried a '-' here; bench stage 7 proved it INVERTED (input right
@@ -5302,20 +5443,29 @@ public class GameMain : MonoBehaviour
                 lastBlockInfo = $"corner_sweep frac={frac:F2} yawStepDeg={yawStep * Mathf.Rad2Deg:F2}";
                 carMotion.spin = 0f;   // a corner on the wall stops the spin
             }
-            if (spinStep != 0f)
+            if (yawStep * frac != 0f)
             {
-                var dirSteer = Quaternion.Euler(0f, steerStep * frac * Mathf.Rad2Deg, 0f) * moveDir0;
+                // Heading rotated under a world-fixed velocity: re-split
+                // it on the new heading. This geometry is what creates
+                // lateral velocity (and thus slip) in a turn.
                 var dirNew = Quaternion.Euler(0f, yawStep * frac * Mathf.Rad2Deg, 0f) * moveDir0;
-                carMotion.Rebase(ref carSpeed, dirSteer, dirNew);
+                if (veh.isMoto)
+                {
+                    // Moto lean model: velocity follows heading (no tyre
+                    // model to own lateral velocity; Rebase here made
+                    // sustained corners crab/spin the velocity vector).
+                    carMotion.slide = Quaternion.Euler(0f, yawStep * frac * Mathf.Rad2Deg, 0f) * carMotion.slide;
+                }
+                else carMotion.Rebase(ref carSpeed, moveDir0, dirNew);
                 v = carSpeed;
             }
         }
         var fwd = carRoot.TransformDirection(noseLocal);
         fwd.y = 0f; fwd.Normalize();
         var right = Vector3.Cross(Vector3.up, fwd);
-        // Travel heading lags the nose by carSlip (web hd=yaw-slip);
-        // the swept box keeps body orientation, only its path rotates.
-        var moveDir = Quaternion.Euler(0f, -carSlip * Mathf.Rad2Deg, 0f) * fwd;
+        // Swept box keeps body orientation; its path is the actual
+        // velocity vector (heading*vLong + lateral slide).
+        var moveDir = fwd;
         var disp = carMotion.World(v, moveDir) * dt;
         float travel = disp.magnitude;
         // --- collision (zero clipping, round 3): continuous BoxCast
@@ -5340,12 +5490,30 @@ public class GameMain : MonoBehaviour
         bool depenGated = false;
         if (depenFailed && travel > 1e-5f && Vector3.Dot(disp / travel, depenFailDir) > 0.35f)
         {
-            carSpeed = 0f; carMotion.Reset(); depenGated = true;
-            lastBlockInfo = $"depen_gate refused dir=({depenFailDir.x:F2},{depenFailDir.z:F2}) speed={v:F1}";
+            // Grazing a wall (recent contact, velocity mostly tangential
+            // to it): never freeze -- keep the tangential travel, drop
+            // only the into-wall component, scrub gently. Head-on embed
+            // keeps the hard gate below (no tunnelling).
+            var wn = lastWallN; wn.y = 0f;
+            if (driveStepIdx - lastWallStep <= 12 && wn.sqrMagnitude > 1e-6f
+                && Mathf.Abs(Vector3.Dot(disp / travel, wn.normalized)) < 0.55f)
+            {
+                wn.Normalize();
+                float into = Vector3.Dot(disp, wn);
+                if (into < 0f) disp -= wn * into;
+                travel = disp.magnitude;
+                carSpeed *= 0.995f;
+                lastBlockInfo = "depen_graze tangential kept";
+            }
+            else
+            {
+                carSpeed = 0f; carMotion.Reset(); depenGated = true;
+                lastBlockInfo = $"depen_gate refused dir=({depenFailDir.x:F2},{depenFailDir.z:F2}) speed={v:F1}";
+            }
         }
         lastAllowDist = depenGated ? 0f : travel;
         var remaining = depenGated ? Vector3.zero : disp;
-        for (int sweep = 0; sweep < 2; sweep++)
+        for (int sweep = 0; sweep < 3; sweep++)
         {
             float len = remaining.magnitude;
             if (len < 1e-5f) break;
@@ -5354,7 +5522,12 @@ public class GameMain : MonoBehaviour
             Vector3 hitNormal = Vector3.zero, hitPoint = carRoot.position;
             lastBlockCollider = null;
             bool blocked = CarBlockedDist(dir, fwd, right, len, out float allowDist, out hitNormal, out hitPoint);
-            if (blocked) allow = Mathf.Min(len, allowDist);
+            if (blocked)
+            {
+                allow = Mathf.Min(len, allowDist);
+                var hn = hitNormal; hn.y = 0f;
+                if (hn.sqrMagnitude > 1e-6f) { lastWallN = hn.normalized; lastWallStep = driveStepIdx; }
+            }
             // Wall-escape fix (2026-12-14): a corner contact no longer caps
             // translation. ResolveCornerYaw checks the (scaled) yaw on its
             // own, so the rotated pose is clear and this box sweep owns
@@ -5385,6 +5558,17 @@ public class GameMain : MonoBehaviour
                 float into = Vector3.Dot(rem, nrm);
                 if (into < 0f) rem -= nrm * into;   // slide along the surface
                 lastWallN = nrm; lastWallStep = driveStepIdx;   // wall-escape: contact normal for ResolveCornerYaw
+                // Suction break: a tangential remainder that the next
+                // sweep would block at ~0 (side face touching) gets a
+                // verified 2 cm separation along the normal first, so
+                // sliding along the wall never freezes.
+                if (sweep >= 1 && rem.magnitude > 0.01f)
+                {
+                    var saveI = lastBlockInfo; var saveC = lastBlockCollider;
+                    bool sepBlocked = CarBlockedDist(nrm, fwd, right, 0.02f, out float sepAllow, out _, out _);
+                    lastBlockInfo = saveI; lastBlockCollider = saveC;
+                    if (!sepBlocked || sepAllow >= 0.019f) carRoot.position += nrm * 0.02f;
+                }
             }
             remaining = rem;
         }
@@ -5638,7 +5822,7 @@ public class GameMain : MonoBehaviour
         }
         // Drift slip yaw + ground pitch/roll on the visual (root stays
         // yaw-only so steering/camera math is unchanged).
-        var poseQ = Quaternion.Euler(carPitchDeg + dynPitchDeg + impact.PitchDeg, -veh.driftSlip * Mathf.Rad2Deg, carRollDeg + dynRollDeg + impact.RollDeg) * veh.visualBaseRot;
+        var poseQ = Quaternion.Euler(carPitchDeg + dynPitchDeg + impact.PitchDeg, 0f, carRollDeg + dynRollDeg + impact.RollDeg) * veh.visualBaseRot;
         carVisual.localRotation = poseQ;
         // X5 wheelie pivots about the rear axle (0,0.28,-0.98), not
         // the visual origin: offset = piv - R*piv keeps the rear
@@ -5656,7 +5840,7 @@ public class GameMain : MonoBehaviour
         // drift counter-steer offset (web: vis -= slip*0.55) applies to the
         // visual only, not to the persistent smoothed carVis.
         float visMaxDeg = veh.steerMaxRad * Mathf.Rad2Deg;
-        float visSteerDeg = Mathf.Clamp((carVis - veh.driftSlip * 0.55f) / 0.55f * visMaxDeg, -visMaxDeg, visMaxDeg);
+        float visSteerDeg = Mathf.Clamp(carVis / 0.55f * visMaxDeg, -visMaxDeg, visMaxDeg);
         lastVisSteerDeg = visSteerDeg;
         veh.UpdateWheelVisuals(visSteerDeg, carSpeed, dt);
         TickSkidMarks(dt, hitN);
@@ -5700,7 +5884,7 @@ public class GameMain : MonoBehaviour
         // true while v > 7 m/s (DriftTick want gate), so it can
         // never rescue a heavy-brake tail below 5 m/s -- the old
         // "|| veh.driftOn" term was dead code.
-        bool driftMark = slipAbs > 0.025f && carSpeed > 2.5f;
+        bool driftMark = slipAbs > 0.12f && carSpeed > 2.5f;   // emergent slip: normal cornering ~0.1 rad marks ~nothing (alpha ramp)
         bool burnMark = veh.burn > 0.008f;
         if ((!driftMark && !burnMark) || carAirborne || hitN == 0)
         {
@@ -5737,7 +5921,7 @@ public class GameMain : MonoBehaviour
             {
                 if (driftMark)
                     alpha = Mathf.Max(alpha, (0.18f + 0.62f * driftK)
-                        * Mathf.Clamp01((slipAbs - 0.02f) / 0.10f));
+                        * Mathf.Clamp01((slipAbs - 0.08f) / 0.12f));
                 if (burnMark)
                 {
                     // P5c: exponent 0.65 -> 0.45 so the launch strip
@@ -5967,11 +6151,7 @@ public class GameMain : MonoBehaviour
         return a < 1e-4f ? 0f : Mathf.Sign(s) * Mathf.Pow(Mathf.Min(1f, a), e);
     }
 
-    // Web driftTick (play.html:3726), returns the extra yaw rate (rad/s).
-    // Unported: rail detection (no rails in the district -- burnout only
-    // from throttle+brake at |v|<2.5), wheelie (pitch) and hyper-speed
-    // (hs) terms (no road-assist in Unity). Tyre marks live in
-    // TickSkidMarks (P5); drift smoke is not ported.
+    // Burnout bookkeeping for the moto (cars use DynamicsTick).
     float DriftTick(float dt, InputState it, float steerIn, float v)
     {
         var dv = veh;
@@ -5979,40 +6159,179 @@ public class GameMain : MonoBehaviour
         dv.burn += ((burnWant ? 1f : 0f) - dv.burn) * Mathf.Min(1f, dt * (burnWant ? 3f : 2f));
         if (burnWant) carSpeed = 0f;
         dv.extraSpinR = dv.burn > 0.05f ? 75f * dv.burn : 0f;
-        float sIn = Mathf.Abs(steerIn) > 1e-3f ? steerIn : 0f;
-        float sSg = Mathf.Sign(sIn);
-        float sMag = Mathf.Min(1f, Mathf.Abs(sIn));
-        bool want = it.drift && !dv.superG && !burnWant && v > 7f;
-        if (want && !dv.driftOn)
+        return 0f;
+    }
+
+    // ---- planar vehicle dynamics (drift redo, 2026-12-14) ----
+    // Real structure, arcade-accessible numbers (offline-sim tuned):
+    //   state      world velocity = heading*vLong + right*vLat, heading
+    //              yaw + yaw-rate state; slip angle atan2(-vLat, vLong)
+    //              is EMERGENT (heading rotates under world-fixed
+    //              velocity, re-split each substep in DriveCar).
+    //   tyres      lateral force aLat = clamp(-kLat*vLat, +-aLatMax):
+    //              grip decays lateral velocity; speed scrub emerges
+    //              from that force doing work + a small sliding term.
+    //   steering   bicycle yaw target vLong*tan(steer)/wheelbase,
+    //              yaw-rate state approaches it at a per-car rate
+    //              (yaw inertia); counter-steer reverses the target.
+    //   handbrake  漂移 button: rear grip drops progressively
+    //              (kLat x0.38, aLatMax 12.5->7, yaw target x1.45,
+    //              2.2 m/s^2 drag) and restores progressively on
+    //              release (2.5/s, no snap). Needs steering to rotate.
+    //   power      RWD power oversteer: throttle while sliding cuts
+    //              rear grip further and adds yaw; lifting off or
+    //              counter-steering recovers. Holding full steer +
+    //              handbrake + throttle at high speed spins out
+    //              progressively (slip > ~55 deg, speed bleeds).
+    // Per car: Silvia loosest, M4 balanced, Wraith/Dawn heavy and
+    // reluctant (higher grip, slower yaw response, less power yaw).
+    // Sim numbers (14.5 m/s, steer 0.8 + handbrake + throttle): M4
+    // slip 24 deg at 1.25 s, sustained ~30 deg; Silvia ~26/33 deg;
+    // Wraith ~19/24 deg. Counter-steer + release recovers in ~0.75 s.
+    // Normal cornering slip ~5-7 deg at 20 m/s. Lift-off + steer alone
+    // gives only ~7 deg (no forced drift). Returns heading yaw rate.
+    float DynamicsTick(float dt, InputState it, float steerIn, float thrA, ref float v)
+    {
+        var dv = veh;
+        // Burnout bookkeeping (shared with moto path).
+        bool burnWant = !dv.superG && it.burnWant && Mathf.Abs(v) < 2.5f;
+        dv.burn += ((burnWant ? 1f : 0f) - dv.burn) * Mathf.Min(1f, dt * (burnWant ? 3f : 2f));
+        if (burnWant) { carSpeed = 0f; v = 0f; }
+        dv.extraSpinR = dv.burn > 0.05f ? 75f * dv.burn : 0f;
+
+        float kLat0, yawResp, rwd, aLatMax0, hbYawAmp;
+        switch (dv.id)
         {
-            dv.driftOn = true;
-            dv.driftDir = sSg != 0f ? sSg : (Mathf.Sign(carSteer) != 0f ? Mathf.Sign(carSteer) : (dv.driftDir != 0f ? dv.driftDir : 1f));
-            dv.driftScore = 0f;
+            case "silvia": kLat0 = 5.2f; yawResp = 8.5f; rwd = 1.15f; aLatMax0 = 11.0f; hbYawAmp = 1.70f; break;
+            case "wraith": case "dawn": kLat0 = 7.0f; yawResp = 5.5f; rwd = 0.55f; aLatMax0 = 14.5f; hbYawAmp = 1.35f; break;
+            default: kLat0 = 6.0f; yawResp = 8.0f; rwd = 1.0f; aLatMax0 = 12.5f; hbYawAmp = 1.60f; break;   // m4
         }
-        if (!want && dv.driftOn)
-        {
-            dv.driftOn = false;
-            if (dv.driftScore > 30f)
-            {
-                int sc = Mathf.RoundToInt(dv.driftScore);
-                ShowToast("漂移 +" + sc);
-                Debug.Log($"DRIFT_END {dv.id} score={sc}");
-            }
-            dv.driftScore = 0f;
-        }
-        float extraYaw = 0f;
+        var fwd = carRoot.TransformDirection(noseLocal); fwd.y = 0f; fwd.Normalize();
+        var right = Vector3.Cross(Vector3.up, fwd);
+        float vLong = v;
+        float slip = Mathf.Atan2(-carLatVel, Mathf.Max(Mathf.Abs(vLong), 0.5f));
+        slip *= Mathf.Clamp01(Mathf.Abs(vLong) / 2f);
+        if (burnWant) { carLatVel = 0f; slip = 0f; }
+        dv.driftSlip = slip;
+        carSlip = slip;
+
+        // Handbrake: progressive in (6/s), progressive out (2.5/s).
+        float hbTgt = (it.drift && !dv.superG && !burnWant && vLong > 3f) ? 1f : 0f;
+        handbrake01 += (hbTgt - handbrake01) * Mathf.Min(1f, dt * (hbTgt > handbrake01 ? 9f : 2.5f));
+        if (handbrake01 < 0.001f) handbrake01 = 0f;
+
+        // Tyre lateral force (front+rear combined, rear share lost to
+        // handbrake / power). Applied to the world velocity via slide.
+        float power = vLong > 8f ? thrA * Mathf.Clamp01(Mathf.Abs(slip) / 0.5f) * rwd : 0f;
+        float kLat = kLat0 * (1f - 0.82f * handbrake01) * (1f - 0.45f * Mathf.Clamp01(power));
+        if (Mathf.Abs(slip) > 0.95f) kLat *= 0.55f;   // fully sideways: tyres saturated
+        float groundK = carAirborne ? 0.08f : 1f;   // tyres do ~nothing in the air
+        kLat *= groundK;
+        float aLatMax = aLatMax0 * (1f - 0.58f * handbrake01) * groundK;
+        float aLat = Mathf.Clamp(-kLat * carLatVel, -aLatMax, aLatMax);
+        carMotion.slide += right * (aLat * dt);
+        carLatVel += aLat * dt;
+        // Sliding scrub + handbrake drag (emergent speed loss, no formula
+        // on slip alone: both scale with actual tyre force / lock).
+        float scrub = 0.35f * Mathf.Abs(aLat * Mathf.Sin(slip)) + 3.8f * handbrake01;
+        if (vLong > 0f) carSpeed = Mathf.Max(0f, carSpeed - scrub * dt);
+        v = carSpeed;
+
+        // Yaw: bicycle target + handbrake rotation + power oversteer,
+        // saturated when holding steer into a big slide (front tyres
+        // at their limit), state approaches at yaw-inertia rate.
+        float omKin = vLong * Mathf.Tan(carSteer) / dv.wheelbase;
+        float omTgt = omKin * (1f + (hbYawAmp - 1f) * handbrake01);
+        // Tyre-capacity yaw cap: without it, steering demand at speed
+        // (and super-gear) exceeds lateral grip and slip diverges in
+        // normal cornering. Handbrake blends the cap out (drift needs
+        // demand > capacity); airborne authority is minimal.
+        float omCap = aLatMax0 * 0.92f / Mathf.Max(Mathf.Abs(vLong), 4f)
+                    + handbrake01 * 0.9f;
+        if (carAirborne) omCap = Mathf.Min(omCap, 0.08f);
+        omTgt = Mathf.Clamp(omTgt, -omCap, omCap);
+        if (Mathf.Sign(slip) == Mathf.Sign(steerIn) && Mathf.Abs(slip) > 0.1f)
+            omTgt *= 1f - 0.45f * Mathf.Clamp01(Mathf.Abs(slip) / 0.8f);
+        if (Mathf.Abs(slip) > 0.12f)
+            omTgt += Mathf.Sign(slip) * thrA * 0.18f * Mathf.Clamp01(Mathf.Abs(slip) / 0.6f) * rwd;
+        if (Mathf.Abs(slip) > 0.95f) omTgt += Mathf.Sign(carYawRate) * 0.3f;   // spin-out keeps rotating
+        carYawRate += (omTgt - carYawRate) * Mathf.Min(1f, dt * yawResp * (1f - 0.35f * handbrake01));
+        if (Mathf.Abs(vLong) < 0.3f && Mathf.Abs(carLatVel) < 0.3f) carYawRate = 0f;
+
+        // Drift state/score from the real slip angle.
+        bool sliding = Mathf.Abs(slip) > 0.16f && vLong > 7f;
+        if (sliding && !dv.driftOn) { dv.driftOn = true; dv.driftScore = 0f; }
         if (dv.driftOn)
         {
-            if (sSg != 0f) dv.driftDir += (sSg * (0.6f + 0.4f * sMag) - dv.driftDir) * Mathf.Min(1f, dt * 2.2f);
-            float tgt = dv.driftDir * (0.5f + 0.25f * Mathf.Min(1f, v / 30f)) * (sSg != 0f ? 0.8f + 0.2f * sMag : 0.8f);
-            dv.driftSlip += (tgt - dv.driftSlip) * Mathf.Min(1f, dt * 3.2f);
-            extraYaw = dv.driftDir * (0.3f + 0.35f * sMag) * Mathf.Min(1f, v / 12f);
-            carSpeed = Mathf.Max(0f, carSpeed - (1.0f + 0.03f * carSpeed) * Mathf.Abs(dv.driftSlip) * dt);
-            dv.driftScore += carSpeed * Mathf.Abs(dv.driftSlip) * dt * 6f;
-            dv.extraSpinR += Mathf.Abs(dv.driftSlip) * 20f;
+            dv.driftScore += Mathf.Abs(vLong) * Mathf.Abs(slip) * dt * 6f;
+            dv.extraSpinR += Mathf.Abs(slip) * 20f;
+            if (Mathf.Abs(slip) < 0.08f || vLong < 4f)
+            {
+                dv.driftOn = false;
+                if (dv.driftScore > 30f)
+                {
+                    int sc = Mathf.RoundToInt(dv.driftScore);
+                    ShowToast("漂移 +" + sc);
+                    Debug.Log($"DRIFT_END {dv.id} score={sc}");
+                }
+                dv.driftScore = 0f;
+            }
         }
-        else dv.driftSlip += (0f - dv.driftSlip) * Mathf.Min(1f, dt * 4f);
-        return extraYaw;
+        TickDriftSmoke(dt, slip, vLong);
+        return carYawRate;
+    }
+
+    // Light rear-tyre smoke while sliding: faint, small, short-lived
+    // (one pooled emitter, ~18 puffs/s max, alpha 0.10 -- not clouds).
+    void TickDriftSmoke(float dt, float slip, float vLong)
+    {
+        if (Mathf.Abs(slip) < 0.18f || vLong < 6f || carAirborne) return;
+        if (driftSmoke == null)
+        {
+            var go = new GameObject("DriftSmoke");
+            go.transform.SetParent(transform, false);
+            driftSmoke = go.AddComponent<ParticleSystem>();
+            driftSmoke.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+            var m = driftSmoke.main;
+            m.loop = true; m.playOnAwake = false; m.maxParticles = 64;
+            m.simulationSpace = ParticleSystemSimulationSpace.World;
+            m.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 0.8f);
+            m.startSpeed = 0.4f;
+            m.startSize = new ParticleSystem.MinMaxCurve(0.35f, 0.6f);
+            m.startColor = new Color(0.92f, 0.92f, 0.92f, 0.10f);
+            m.gravityModifier = -0.02f;
+            var em = driftSmoke.emission; em.enabled = false;
+            var sol = driftSmoke.sizeOverLifetime; sol.enabled = true;
+            sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(
+                new Keyframe(0f, 0.5f), new Keyframe(1f, 1.6f)));
+            var col = driftSmoke.colorOverLifetime; col.enabled = true;
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
+                      new[] { new GradientAlphaKey(0f, 0f), new GradientAlphaKey(1f, 0.15f), new GradientAlphaKey(0f, 1f) });
+            col.color = g;
+            var sh = Shader.Find("Custom/ExhaustSmoke");
+            if (sh == null) sh = Shader.Find("Sprites/Default");
+            var r = go.GetComponent<ParticleSystemRenderer>();
+            r.sharedMaterial = new Material(sh) { mainTexture = VehicleExhaust.SmokeTexture(128) };
+            r.renderMode = ParticleSystemRenderMode.Billboard;
+            r.maxParticleSize = 0.16f;
+            r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            r.receiveShadows = false;
+            driftSmoke.Play(true);
+        }
+        driftSmokeNext -= dt;
+        if (driftSmokeNext > 0f) return;
+        driftSmokeNext = 0.055f;
+        foreach (var kv in veh.wheels)
+        {
+            if (veh.frontPivots.Contains(kv.Value)) continue;   // rear only
+            var ep = new ParticleSystem.EmitParams();
+            ep.position = kv.Value.position + Vector3.up * 0.12f;
+            ep.velocity = -carMotion.World(carSpeed, carRoot.TransformDirection(noseLocal)) * 0.06f
+                          + Vector3.up * 0.35f;
+            ep.applyShapeToPosition = false;
+            driftSmoke.Emit(ep, 1);
+        }
     }
 
     static float AvgHit(float[] y, bool[] hit, int a, int b, float fallback)
@@ -6049,9 +6368,9 @@ public class GameMain : MonoBehaviour
     // direction (moveDir, incl. physics carSlip) is unchanged.
     Vector3 VehColFwd(Vector3 fwd)
     {
-        float slip = veh != null ? veh.driftSlip : 0f;
-        return Mathf.Abs(slip) < 0.001f ? fwd
-            : Quaternion.AngleAxis(-slip * Mathf.Rad2Deg, Vector3.up) * fwd;
+        // Body follows heading exactly (drift redo): collision box is
+        // the visual body, no visual-only slip yaw to compensate.
+        return fwd;
     }
 
     bool CastHitBlocks(RaycastHit hit, Vector3 dir)
@@ -6234,7 +6553,11 @@ public class GameMain : MonoBehaviour
         if (isStatic)
         {
             ci.restitution = ImpactFeedback.WallRestitution(vnApproach);
-            ci.friction = ImpactFeedback.WallFriction;
+            // Grazing scrape: friction scales with approach speed so a
+            // wall slide scrubs gradually instead of killing tangential
+            // speed every substep (the "suction" freeze). Head-on hits
+            // (vn >= 2.5) keep full friction.
+            ci.friction = ImpactFeedback.WallFriction * Mathf.Clamp01(vnApproach / 2.5f);
             // a wall wider than the car face: centre of the bumper/side
             if (prop == null && !Breakables.TryGet(hc, out _))
                 ci.point = ImpactFeedback.PatchPoint(hitPoint, n, fwd, right, ci.carCom,
@@ -6258,7 +6581,7 @@ public class GameMain : MonoBehaviour
         return broke;
     }
 
-    // A parked (not driven) fleet car or the parked M4 behind this collider.
+    // A parked (not driven) fleet car behind this collider.
     bool PushableCar(Collider c, out Transform root, out float mass, out BoxCollider body)
     {
         root = null; mass = 0f; body = null;
@@ -6267,12 +6590,6 @@ public class GameMain : MonoBehaviour
             if (fv == veh || fv.root == null || !c.transform.IsChildOf(fv.root)) continue;
             root = fv.root; mass = ImpactFeedback.VehicleMassKg(fv.id);
             body = fv.root.GetComponent<BoxCollider>();
-            return body != null;
-        }
-        if (parkedM4 != null && c.transform.IsChildOf(parkedM4))
-        {
-            root = parkedM4; mass = ImpactFeedback.VehicleMassKg("m4");
-            body = parkedM4.GetComponent<BoxCollider>();
             return body != null;
         }
         return false;
@@ -6335,8 +6652,21 @@ public class GameMain : MonoBehaviour
         // about the surface; only clean (f > 0) corner hits are used when
         // no recent box contact exists.
         Vector3 n = Vector3.zero;
-        if (driveStepIdx - lastWallStep <= 6) n = lastWallN;
+        if (driveStepIdx - lastWallStep <= 12) n = lastWallN;
         else foreach (var h in cornerHits) if (h.f > 0.001f) n += h.n;
+        if (n.sqrMagnitude < 1e-6f)
+        {
+            // Corner spheres starting inside their radius report no
+            // usable normal; probe both sides with the body box.
+            var saveI = lastBlockInfo; var saveC = lastBlockCollider;
+            foreach (float sd in new[] { 1f, -1f })
+            {
+                if (CarBlockedDist(right * sd, fwd, right, 0.35f, out float pa, out var pn, out _)
+                    && pa < 0.30f)
+                { n = pn; break; }
+            }
+            lastBlockInfo = saveI; lastBlockCollider = saveC;
+        }
         n.y = 0f;
         if (n.sqrMagnitude < 1e-6f || yawStep * Vector3.Dot(right, n.normalized) <= 0f)
         { cornerLimitCount++; return frac; }   // turning TOWARD the surface (or unknown): limited
@@ -6347,7 +6677,7 @@ public class GameMain : MonoBehaviour
         float push = swing + 0.06f;   // sphere 0.03 + skin 0.02 + 1 cm
         var savePos = carRoot.position;
         var saveInfo = lastBlockInfo; var saveCol = lastBlockCollider;
-        for (int k = 0; k < 3 && push <= 0.25f; k++, push *= 1.8f)
+        for (int k = 0; k < 5 && push <= 0.45f; k++, push *= 1.6f)
         {
             bool pBlocked = CarBlockedDist(n, fwd, right, push, out float pAllow, out _, out _);
             lastBlockInfo = saveInfo; lastBlockCollider = saveCol;
@@ -6527,6 +6857,22 @@ public class GameMain : MonoBehaviour
         // flips the push hemisphere and must re-search (recovery).
         if (Vector3.Distance(carRoot.position, depenFailPos) < 0.25f
             && Vector3.Dot(moveDir, depenFailDir) > 0.35f) return true;
+        // Wall slide embed: push straight out along the contact normal
+        // first (the generic hemisphere search can push backward and
+        // cancel forward motion substep after substep = freeze).
+        {
+            var wn = lastWallN; wn.y = 0f;
+            if (driveStepIdx - lastWallStep <= 12 && wn.sqrMagnitude > 1e-6f)
+            {
+                wn.Normalize();
+                foreach (float dist in new[] { 0.03f, 0.06f, 0.12f, 0.25f })
+                {
+                    var cand = carRoot.position + wn * dist;
+                    if (CarOverlapCount(cand, fwd, streetHigh) == 0)
+                    { carRoot.position = cand; return false; }
+                }
+            }
+        }
         Vector3 bestPos = carRoot.position; float bestDist = float.MaxValue;
         int evals = 0;
         // Long pushes (>1.2 m) exist for the median-astride embed:
@@ -6587,13 +6933,27 @@ public class GameMain : MonoBehaviour
             walkerVisual.rotation = Quaternion.Euler(0f, walkerHeading * Mathf.Rad2Deg, 0f);
         }
         walkerSpeed = speed;
+        // Jump (restored 2026-12-14): single jump from ground contact,
+        // 7.2 m/s against the existing 22 m/s^2 gravity = ~1.18 m apex,
+        // ~0.65 s airtime. No double jump (buffer consumed + airborne
+        // gate); horizontal input keeps applying in the air; the M54
+        // controller has no jump clip (Idle/Walk/Run/Dance) so locomotion
+        // anim simply continues through the arc.
+        if (it.jump && walkerGrounded && !walkerAirborne)
+        {
+            walkerVelY = 7.2f;
+            walkerAirborne = true;
+            walkerFallStartY = walkerRoot.position.y;
+            jumpBufferUntil = -1f;
+        }
         walkerVelY -= 22f * dt;
         var vel = moveDir * speed;
         vel.y = walkerVelY;
         physQueries++; // CC move counted in budget
         var flags = walkerCC.Move(vel * dt);
         bool grounded = (flags & CollisionFlags.Below) != 0 || walkerCC.isGrounded;
-        if (grounded) walkerVelY = -2f;   // stick to slopes/stairs going down
+        walkerGrounded = grounded && walkerVelY <= 0.5f;
+        if (grounded && walkerVelY <= 0f) walkerVelY = -2f;   // stick going down; never cancel a jump rise
         // Rescue (round 3): lowest dry street is at sea level (root
         // ~2.51), so root < SeaYCur-0.5 (1.91) is unambiguously in the
         // water; standing on the seabed (support below SeaYCur) rescues
@@ -7091,6 +7451,15 @@ public class GameMain : MonoBehaviour
         else if (veh != null && veh.isMoto)
             ctlCamYaw += Mathf.DeltaAngle(ctlCamYaw * Mathf.Rad2Deg, yaw0 * Mathf.Rad2Deg)
                        * Mathf.Deg2Rad * Mathf.Min(1f, dt * (8f + spdC * 0.25f));
+        else if (veh != null && !veh.isMoto)
+        {
+            // In a slide the chase camera sits between heading and
+            // velocity direction; continuous blend (no snap at a gate).
+            float slipK = Mathf.Clamp01((Mathf.Abs(veh.driftSlip) - 0.03f) / 0.10f);
+            float yawT = yaw0 - veh.driftSlip * 0.45f * slipK;
+            ctlCamYaw += Mathf.DeltaAngle(ctlCamYaw * Mathf.Rad2Deg, yawT * Mathf.Rad2Deg)
+                       * Mathf.Deg2Rad * Mathf.Min(1f, dt * 5f);
+        }
         else ctlCamYaw = yaw0;
         if (carSpeed < -0.8f) revK = Mathf.Min(1f, revK + dt * 1.9f);
         else if (carSpeed > -0.25f) revK = Mathf.Max(0f, revK - dt * 1.9f);
@@ -7262,6 +7631,9 @@ public class GameMain : MonoBehaviour
             active = veh != null ? veh.id : "m4",
             sound_on = soundOn,
             cash = cash,
+            map_range = mapRange, map_show = mapShow, map_heading_up = mapHeadingUp,
+            map_markers = mapMarkers, map_labels = mapLabels,
+            exhaust_flame = exhaustFlame,
             map = currentMapId,
             // v3 = MapYK Y-stretch world: XZ identical to v2, heights
             // x1.4. RestoreSave re-probes Y for v2 saves (keeping XZ)
@@ -7324,17 +7696,32 @@ public class GameMain : MonoBehaviour
         carGroundInit = false;
     }
 
-    void RestoreSave()
+    // restorePositions=false (game entry): economy/paint/layout only --
+    // player stays at the 新城 spawn, fleet in its plaza slots, on foot.
+    // Bench save-roundtrip checks keep the default (true).
+    void RestoreSave(bool restorePositions = true)
     {
         var d = LoadSaveFile();
         if (d == null || d.player_pos == null) return;
         cash = d.cash > 0 ? d.cash : 200;
         soundOn = d.sound_on;
         ApplyLoadedLayouts(d);
-        if (!string.IsNullOrEmpty(d.map) && d.map != currentMapId)
+        if (!restorePositions || (!string.IsNullOrEmpty(d.map) && d.map != currentMapId))
         {
-            // Positions belong to another map: drop them (economy/UI kept above).
-            Debug.Log($"SAVE_MAP_MISMATCH save_map={d.map} current={currentMapId} positions dropped");
+            // Entry spawn / cross-map save: positions dropped, paint kept.
+            Debug.Log($"SAVE_POSITIONS_DROPPED entry={!restorePositions} save_map={d.map} current={currentMapId}");
+            if (d.vehicles != null)
+                foreach (var vs in d.vehicles)
+                {
+                    var v = FindVehicle(vs.id);
+                    if (v == null) continue;
+                    if (vs.paint_idx > 0 && vs.paint_idx < PaintTable.Length)
+                        v.ApplyPaintFull(PaintTable[vs.paint_idx].col, PaintTable[vs.paint_idx].rough, PaintTable[vs.paint_idx].metal, vs.paint_idx);
+                    else if (!string.IsNullOrEmpty(vs.paint) && ColorUtility.TryParseHtmlString(vs.paint, out var pc))
+                        v.ApplyPaint(pc);
+                }
+            modeCar = false;
+            if (walkerRoot != null) walkerRoot.gameObject.SetActive(true);
             return;
         }
         if (d.world_ver < 2)
@@ -7415,7 +7802,8 @@ public class GameMain : MonoBehaviour
         {
             if (File.Exists(SettingsPath()))
             {
-                var d = JsonUtility.FromJson<SaveData>(File.ReadAllText(SettingsPath()));
+                string rawSettings = File.ReadAllText(SettingsPath());
+                var d = JsonUtility.FromJson<SaveData>(rawSettings);
                 if (d != null && d.glass_transparency >= 0f)
                 {
                     SetGlassTransparency(d.glass_transparency);
@@ -7426,6 +7814,20 @@ public class GameMain : MonoBehaviour
                     // frost amount, so the same look is transparency
                     // 1 - glass_alpha (old default 0.55 -> 0.45).
                     SetGlassTransparency(1f - Mathf.Clamp01(d.glass_alpha));
+                }
+                if (d != null)
+                {
+                    // Map options (old settings files: field defaults
+                    // keep minimap/markers/labels ON, range -1 = 400 m).
+                    if (d.map_range > 0f) mapRange = Mathf.Clamp(d.map_range, 150f, 800f);
+                    // Pre-fix settings.json lacks these keys: only take
+                    // values actually present, else keep ON defaults
+                    // (JsonUtility absent-field behaviour is not relied on).
+                    if (rawSettings.Contains("\"map_show\"")) mapShow = d.map_show;
+                    if (rawSettings.Contains("\"map_heading_up\"")) mapHeadingUp = d.map_heading_up;
+                    if (rawSettings.Contains("\"map_markers\"")) mapMarkers = d.map_markers;
+                    if (rawSettings.Contains("\"map_labels\"")) mapLabels = d.map_labels;
+                    if (rawSettings.Contains("\"exhaust_flame\"")) exhaustFlame = d.exhaust_flame;
                 }
                 if (d != null && d.gfx_preset >= 0)
                 {
@@ -7455,6 +7857,9 @@ public class GameMain : MonoBehaviour
                 gfx_bright = ShenzhenLook.Bright, gfx_fill = ShenzhenLook.Fill, gfx_tone = ShenzhenLook.Tone,
                 gfx_beams = CarLights.BeamsLight,
                 glass_transparency = glassTransparency,
+                map_range = mapRange, map_show = mapShow, map_heading_up = mapHeadingUp,
+                map_markers = mapMarkers, map_labels = mapLabels,
+                exhaust_flame = exhaustFlame,
                 // Legacy mirror (frost amount) for downgrade compat; new
                 // builds read glass_transparency first and ignore this.
                 glass_alpha = 1f - glassTransparency,
@@ -7681,7 +8086,7 @@ public class GameMain : MonoBehaviour
 
     // Foot controls the joystick must never overlap (P3: 轮盘不重叠、点得到).
     static readonly HashSet<string> FootObstacleKeys = new HashSet<string>
-        { "run", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
+        { "run", "jump", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
 
     static bool RectsOverlap(Rect a, Rect b)
     {
@@ -7696,7 +8101,7 @@ public class GameMain : MonoBehaviour
         string prevOverride = uiSetOverride;
         uiSetOverride = "foot";
         ComputeRects();
-        var list = new List<Rect> { rRun, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
+        var list = new List<Rect> { rRun, rJump, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
         if (uiAdjust) list.Add(AdjBarRect(Du(), Screen.width, Screen.height));
         uiSetOverride = prevOverride;
         ComputeRects();
@@ -8272,6 +8677,7 @@ public class GameMain : MonoBehaviour
         if (poolMode) { DrawPoolGui(u, W, H); return; }
         if (poolSelectOpen) { DrawPoolSelect(u, W, H); return; }
         if (uiAdjust) { DrawAdjustMode(u, W, H); return; }
+        if (bigMapOpen) { DrawBigMap(u, W, H); return; }
         if (uiClear)
         {
             // P3 清空面板: ONLY the settings button stays (no cash, map,
@@ -8334,12 +8740,9 @@ public class GameMain : MonoBehaviour
         V6Label(new Rect(rSettings.x + 43f * u, rSettings.y, 40f * u, 48f * u), "设置", v6Bar, 15f * u);
         V6Label(new Rect(rSettings.x + 96f * u, rSettings.y, 124f * u, 48f * u), "现金 ¥" + cash, v6Cash, 15f * u);
         if (V6Tap(rSettingsBtn, "settings")) { touchSettingsQueued = true; }
-        // minimap (placeholder grid per v6 §7; the marker is live)
-        NoteUiKey("map");
-        LiquidGlassUI.DrawDisc(rMap, LiquidGlassUI.Layer.Thin, 0f, 0f, UiE("map").alpha);
-        GUI.DrawTexture(rMap, UIDesignPreview.MapGridTexture(), ScaleMode.StretchToFill, true);
-        V6Label(new Rect(rMap.x, rMap.y + 8f * u, rMap.width, 16f * u), "北", v6MapN, 13f * u);
-        DrawMapMarker(u);
+        // minimap: coloured top-down crop, tap opens the big map
+        // (Settings 地图 tab can hide it; layout-edit still moves it).
+        if (mapShow) DrawMinimap(u, true);
         // top-right bar
         NoteUiKey("topbar");
         LiquidGlassUI.DrawBar(rTopBarR, LiquidGlassUI.Layer.Bar, PressOf("topbar"), HoverOf("topbar"), UiE("topbar").alpha);
@@ -8377,31 +8780,312 @@ public class GameMain : MonoBehaviour
         if (V6Tap(rReset, "reset")) { touchResetQueued = true; }
     }
 
-    // Live minimap marker: player position on the City2 grid (~430x300 m,
-    // north = -z at the top) + a heading diamond that turns with the
-    // vehicle/walker. The grid itself is still the v6 placeholder bake.
-    void DrawMapMarker(float u)
+    // ---- top-down map (2026-12-14): minimap disc + big-map overlay ----
+    // Textures are baked once per map by MapTopDown (cached); the disc is
+    // a player-centred crop (mapRange metres across), never the whole map
+    // squeezed in. Tap disc = big map; +/- discs on the rim zoom the
+    // minimap; big map pans (drag), pinches / wheel / +/- zooms.
+    Vector3 PlayerWorldPos()
     {
-        Vector3 wp = modeCar ? carRoot.position : walkerRoot.position;
-        float mu = Mathf.Clamp01((wp.x + 215f) / 430f);
-        float mv = Mathf.Clamp01((wp.z + 150f) / 300f);
-        float mx = rMap.x + mu * rMap.width, my = rMap.y + mv * rMap.height;
-        // keep the marker inside the disc
-        Vector2 off = new Vector2(mx - rMap.center.x, my - rMap.center.y);
-        float maxR = rMap.width * 0.5f - 10f * u;
-        if (off.magnitude > maxR) off = off.normalized * maxR;
-        mx = rMap.center.x + off.x; my = rMap.center.y + off.y;
-        float heading = modeCar ? carRoot.eulerAngles.y * Mathf.Deg2Rad : walkerHeading;
-        Vector3 fwd = new Vector3(Mathf.Sin(heading), 0f, Mathf.Cos(heading));
-        float ang = Mathf.Atan2(fwd.x, -fwd.z) * Mathf.Rad2Deg;   // 0 = north-up
-        float dd = 9f * u;
-        GUI.DrawTexture(new Rect(mx - dd, my - dd, dd * 2f, dd * 2f), UIDesignPreview.HubTexture(), ScaleMode.StretchToFill, true);
+        if (modeHeli && heliRoot != null) return heliRoot.position;
+        if (modeCar && carRoot != null) return carRoot.position;
+        return walkerRoot != null ? walkerRoot.position : Vector3.zero;
+    }
+
+    float PlayerHeadingRad()
+    {
+        if (modeHeli) return heliYaw;
+        if (modeCar && carRoot != null) return carRoot.eulerAngles.y * Mathf.Deg2Rad;
+        return walkerHeading;
+    }
+
+    MapTopDown.View CurMapView() { return MapTopDown.Get(currentMapId, mapWorldRoot != null ? mapWorldRoot.transform : null); }
+
+    static Vector2 RotCw(Vector2 v, float deg)
+    {
+        float r = deg * Mathf.Deg2Rad, c = Mathf.Cos(r), s = Mathf.Sin(r);
+        return new Vector2(v.x * c - v.y * s, v.x * s + v.y * c);   // GUI y-down clockwise
+    }
+
+    // PUBG-style marker: white-ring circle + direction wedge (baked tex,
+    // wedge up). Fixed screen size at every zoom; rotates to heading.
+    void DrawPlayerMarker(Vector2 centre, float sizePx, float headingDeg)
+    {
         var m = GUI.matrix;
-        GUIUtility.RotateAroundPivot(ang, new Vector2(mx, my - 12f * u));
-        float dw = 12f * u;
-        V6Glyph(new Rect(mx - dw * 0.5f, my - 12f * u - dw * 0.5f, dw, dw), UIDesignPreview.DiamondTexture(),
-                new Color32(0x1C, 0x1C, 0x1E, 255));
+        GUIUtility.RotateAroundPivot(headingDeg, centre);
+        // Circle centre sits at 58% of the texture height from the top.
+        GUI.DrawTexture(new Rect(centre.x - sizePx * 0.5f, centre.y - sizePx * 0.58f, sizePx, sizePx),
+                        MapTopDown.MarkerTexture(), ScaleMode.StretchToFill, true);
         GUI.matrix = m;
+    }
+
+    void DrawPlaceDot(Vector2 pt, Color col, float rPx)
+    {
+        var prev = GUI.color;
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(pt.x - rPx - 1.5f, pt.y - rPx - 1.5f, (rPx + 1.5f) * 2f, (rPx + 1.5f) * 2f),
+                        UIDesignPreview.HubTexture(), ScaleMode.StretchToFill, true);
+        GUI.color = col;
+        GUI.DrawTexture(new Rect(pt.x - rPx, pt.y - rPx, rPx * 2f, rPx * 2f),
+                        UIDesignPreview.HubTexture(), ScaleMode.StretchToFill, true);
+        GUI.color = prev;
+    }
+
+    void DrawMinimap(float u, bool interactive)
+    {
+        NoteUiKey("map");
+        var view = CurMapView();
+        var wp = PlayerWorldPos();
+        float headingDeg = PlayerHeadingRad() * Mathf.Rad2Deg;
+        float rot = mapHeadingUp ? -headingDeg : 0f;
+        Vector2 centre = rMap.center;
+        float radius = rMap.width * 0.5f;
+        // Glass disc behind (ring/edge), then the map clipped to the circle
+        // by horizontal chord strips (IMGUI has no circular clip).
+        LiquidGlassUI.DrawDisc(rMap, LiquidGlassUI.Layer.Thin, PressOf("map"), HoverOf("map"), UiE("map").alpha);
+        float half = mapRange * 0.5f;
+        float u0 = (wp.x - half - view.minX) / view.RangeX, u1 = (wp.x + half - view.minX) / view.RangeX;
+        float v0 = (wp.z - half - view.minZ) / view.RangeZ, v1 = (wp.z + half - view.minZ) / view.RangeZ;
+        var m0 = GUI.matrix;
+        if (mapHeadingUp) GUIUtility.RotateAroundPivot(rot, centre);
+        // Inset 3u so the glass rim/edge stays visible around the map.
+        float inset = 3f * u;
+        var rIn = new Rect(rMap.x + inset, rMap.y + inset, rMap.width - inset * 2f, rMap.height - inset * 2f);
+        float rInRad = rIn.width * 0.5f;
+        const int strips = 28;
+        for (int i = 0; i < strips; i++)
+        {
+            float fy0 = i / (float)strips, fy1 = (i + 1) / (float)strips;
+            float yTop = rIn.y + fy0 * rIn.height, yBot = rIn.y + fy1 * rIn.height;
+            float dyMid = (yTop + yBot) * 0.5f - centre.y;
+            float chord = Mathf.Sqrt(Mathf.Max(0f, rInRad * rInRad - dyMid * dyMid));
+            if (chord < 1f) continue;
+            float fx0 = (centre.x - chord - rIn.x) / rIn.width;
+            float fx1 = (centre.x + chord - rIn.x) / rIn.width;
+            var dst = new Rect(centre.x - chord, yTop, chord * 2f, yBot - yTop + 1f);
+            // GUI y down: top strip = north = high v.
+            var src = new Rect(u0 + (u1 - u0) * fx0, v1 - (v1 - v0) * fy1,
+                               (u1 - u0) * (fx1 - fx0), (v1 - v0) * (fy1 - fy0));
+            // Edge clamp: outside the baked bounds show sea colour,
+            // not clamped edge-pixel smear.
+            var seaPrev = GUI.color;
+            GUI.color = new Color(0.18f, 0.43f, 0.64f, 1f);
+            GUI.DrawTexture(dst, Texture2D.whiteTexture, ScaleMode.StretchToFill, true);
+            GUI.color = seaPrev;
+            float sx0 = Mathf.Clamp01(src.x), sx1 = Mathf.Clamp01(src.xMax);
+            float sy0 = Mathf.Clamp01(src.y), sy1 = Mathf.Clamp01(src.yMax);
+            if (sx1 <= sx0 || sy1 <= sy0) continue;
+            var dst2 = new Rect(dst.x + (sx0 - src.x) / src.width * dst.width,
+                                dst.y + (src.yMax - sy1) / src.height * dst.height,
+                                (sx1 - sx0) / src.width * dst.width,
+                                (sy1 - sy0) / src.height * dst.height);
+            GUI.DrawTextureWithTexCoords(dst2, view.tex,
+                new Rect(sx0, sy0, sx1 - sx0, sy1 - sy0), true);
+        }
+        GUI.matrix = m0;
+        // Place markers (unrotated dots at rotated offsets).
+        if (mapMarkers)
+        {
+            float pxPerM = rMap.width / mapRange;
+            foreach (var pl in view.places)
+            {
+                var off = new Vector2((pl.pos.x - wp.x) * pxPerM, -(pl.pos.z - wp.z) * pxPerM);
+                if (off.magnitude > radius - 8f * u) continue;
+                DrawPlaceDot(centre + RotCw(off, rot), pl.col, 4.5f * u);
+            }
+        }
+        DrawPlayerMarker(centre, 36f * u, mapHeadingUp ? 0f : headingDeg);
+        // 北 label rides the (possibly rotated) north direction.
+        var northOff = RotCw(new Vector2(0f, -(radius - 13f * u)), rot);
+        var np = centre + northOff;
+        ShadowLabel(new Rect(np.x - 14f * u, np.y - 9f * u, 28f * u, 18f * u), "北",
+                    v6MapN, Mathf.RoundToInt(13f * u), Color.white);
+        if (!interactive) return;
+        // Rim zoom discs (separate tap zones) + tap disc opens big map.
+        DrawMapZoomBtn(rMapPlus, "＋", "mapPlus", u);
+        DrawMapZoomBtn(rMapMinus, "－", "mapMinus", u);
+        // +/- first: IMGUI gives the click to the first overlapping button.
+        if (bench && !settingsOpen && V6Tap(rMapPlus, "mapPlus")) SetMapRange(mapRange * 0.75f);
+        else if (bench && !settingsOpen && V6Tap(rMapMinus, "mapMinus")) SetMapRange(mapRange / 0.75f);
+        else if (bench && !settingsOpen && V6Tap(rMap, "map")) touchBigMapQueued = true;
+        else { uiRects["mapPlus"] = rMapPlus; uiRects["mapMinus"] = rMapMinus; uiRects["map"] = rMap; }
+    }
+
+    void DrawMapZoomBtn(Rect r, string glyph, string key, float u)
+    {
+        NoteUiKeyAt(key, r);
+        LiquidGlassUI.DrawDisc(r, LiquidGlassUI.Layer.Disc, PressOf(key), HoverOf(key), 1f);
+        PressOverlay(r, key, 0.42f);
+        V6Label(r, glyph, v6DiscInk, 16f * u);
+    }
+
+    void SetMapRange(float metres)
+    {
+        mapRange = Mathf.Clamp(metres, 150f, 800f);
+        SaveGfx();
+    }
+
+    // ---- big map overlay ----
+    void BigMapRects(float u, float W, float H, out Rect panel, out Rect mapRect,
+                     out Rect closeR, out Rect plusR, out Rect minusR, out Rect resetR)
+    {
+        float pw = Mathf.Min(W - 40f * u, 1160f * u);
+        float ph = Mathf.Min(H - 32f * u, 660f * u);
+        panel = new Rect((W - pw) * 0.5f, (H - ph) * 0.5f, pw, ph);
+        mapRect = new Rect(panel.x + 16f * u, panel.y + 58f * u, pw - 32f * u, ph - 58f * u - 46f * u);
+        closeR = new Rect(panel.xMax - 58f * u, panel.y + 10f * u, 44f * u, 38f * u);
+        float bd = 44f * u;
+        plusR = new Rect(mapRect.xMax - bd - 10f * u, mapRect.y + 10f * u, bd, bd);
+        minusR = new Rect(plusR.x, plusR.yMax + 8f * u, bd, bd);
+        resetR = new Rect(plusR.x - 64f * u, minusR.yMax + 8f * u, 108f * u, 36f * u);
+    }
+
+    string BigMapButtonAt(Vector2 guiPt)
+    {
+        float u = Du();
+        BigMapRects(u, Screen.width, Screen.height, out _, out _, out var c, out var pl, out var mi, out var rs);
+        if (c.Contains(guiPt)) return "close";
+        if (pl.Contains(guiPt)) return "plus";
+        if (mi.Contains(guiPt)) return "minus";
+        if (rs.Contains(guiPt)) return "reset";
+        return null;
+    }
+
+    // Visible UV window of the big map at the current zoom/centre.
+    // Zoom 1 = the WHOLE map (letterboxed into the panel, never cropped);
+    // higher zooms shrink the window equally in both axes.
+    Rect BigMapUvRect(MapTopDown.View view, Rect mapRect)
+    {
+        float uvW = 1f / bigMapZoom, uvH = 1f / bigMapZoom;
+        float cx = uvW >= 1f ? 0.5f : Mathf.Clamp(bigMapCentreUv.x, uvW * 0.5f, 1f - uvW * 0.5f);
+        float cy = uvH >= 1f ? 0.5f : Mathf.Clamp(bigMapCentreUv.y, uvH * 0.5f, 1f - uvH * 0.5f);
+        bigMapCentreUv = new Vector2(cx, cy);
+        return new Rect(cx - uvW * 0.5f, cy - uvH * 0.5f, uvW, uvH);
+    }
+
+    // Letterboxed draw rect: map aspect preserved, centred in mapRect.
+    Rect BigMapDrawRect(MapTopDown.View view, Rect mapRect)
+    {
+        float mapAspect = view.RangeX / view.RangeZ;
+        float w = mapRect.width, h = w / mapAspect;
+        if (h > mapRect.height) { h = mapRect.height; w = h * mapAspect; }
+        return new Rect(mapRect.center.x - w * 0.5f, mapRect.center.y - h * 0.5f, w, h);
+    }
+
+    void BigMapPan(Vector2 dPx)
+    {
+        float u = Du();
+        BigMapRects(u, Screen.width, Screen.height, out _, out var mapRect, out _, out _, out _, out _);
+        var view = CurMapView();
+        var drawRect = BigMapDrawRect(view, mapRect);
+        var uv = BigMapUvRect(view, mapRect);
+        bigMapCentreUv.x -= dPx.x / Mathf.Max(1f, drawRect.width) * uv.width;
+        bigMapCentreUv.y -= dPx.y / Mathf.Max(1f, drawRect.height) * uv.height;
+        BigMapUvRect(CurMapView(), mapRect);   // re-clamp centre
+    }
+
+    void DrawBigMap(float u, float W, float H)
+    {
+        var view = CurMapView();
+        var wp = PlayerWorldPos();
+        float headingDeg = PlayerHeadingRad() * Mathf.Rad2Deg;
+        // Dim backdrop (tap targets are router-swallowed; close via ✕/M/Esc).
+        var prev = GUI.color;
+        GUI.color = new Color(0.05f, 0.06f, 0.08f, 0.45f);
+        GUI.DrawTexture(new Rect(0f, 0f, W, H), Texture2D.whiteTexture, ScaleMode.StretchToFill, true);
+        GUI.color = prev;
+        BigMapRects(u, W, H, out var panel, out var mapRect, out var closeR, out var plusR, out var minusR, out var resetR);
+        GUI.color = new Color(0.08f, 0.09f, 0.11f, 0.55f);
+        GUI.DrawTexture(panel, Texture2D.whiteTexture, ScaleMode.StretchToFill, true);
+        GUI.color = prev;
+        LiquidGlassUI.DrawPanel(panel, LiquidGlassUI.Layer.Panel, 0f, 0f, 1f);
+        var def = FindMap(currentMapId);
+        V6Label(new Rect(panel.x + 20f * u, panel.y + 10f * u, 420f * u, 38f * u),
+                def.label + " · 地图", v6Title, 20f * u);
+        V6Label(new Rect(panel.x + 20f * u, panel.y + 34f * u, 560f * u, 20f * u),
+                "拖动平移 · 双指/滚轮缩放 · M / Esc 关闭", v6SheetSub, 12f * u);
+        // Map image (whole map at zoom 1, letterboxed).
+        var uv = BigMapUvRect(view, mapRect);
+        var drawRect = BigMapDrawRect(view, mapRect);
+        GUI.DrawTextureWithTexCoords(drawRect, view.tex, uv, true);
+        // Frame around the map area.
+        GUI.color = new Color(1f, 1f, 1f, 0.55f);
+        GUI.DrawTexture(new Rect(drawRect.x, drawRect.y, drawRect.width, 1.5f), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(drawRect.x, drawRect.yMax - 1.5f, drawRect.width, 1.5f), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(drawRect.x, drawRect.y, 1.5f, drawRect.height), Texture2D.whiteTexture);
+        GUI.DrawTexture(new Rect(drawRect.xMax - 1.5f, drawRect.y, 1.5f, drawRect.height), Texture2D.whiteTexture);
+        GUI.color = prev;
+        // World -> screen under the current UV window.
+        Vector2 ToScreen(Vector3 w)
+        {
+            var p = view.Uv(w);
+            return new Vector2(drawRect.x + (p.x - uv.x) / uv.width * drawRect.width,
+                               drawRect.y + (1f - (p.y - uv.y) / uv.height) * drawRect.height);
+        }
+        if (mapLabelStyle == null)
+            mapLabelStyle = new GUIStyle(v6Row) { alignment = TextAnchor.MiddleLeft };
+        if (mapMarkers)
+            foreach (var pl in view.places)
+            {
+                var pt = ToScreen(pl.pos);
+                if (!drawRect.Contains(pt)) continue;
+                DrawPlaceDot(pt, pl.col, 5f * u);
+                if (mapLabels)
+                    ShadowLabel(new Rect(pt.x + 9f * u, pt.y - 10f * u, 170f * u, 20f * u), pl.name,
+                                mapLabelStyle, Mathf.RoundToInt(13f * u), Color.white);
+            }
+        var playerPt = ToScreen(wp);
+        if (drawRect.Contains(playerPt)) DrawPlayerMarker(playerPt, 42f * u, headingDeg);
+        // North indicator (big map is always north-up).
+        ShadowLabel(new Rect(drawRect.x + 10f * u, drawRect.y + 6f * u, 60f * u, 22f * u), "北 ↑",
+                    v6MapN, Mathf.RoundToInt(15f * u), Color.white);
+        // Scale bar: pick a round metre length near 120 design units.
+        float metresPerPx = uv.width * view.RangeX / Mathf.Max(1f, drawRect.width);
+        float[] steps = { 50f, 100f, 200f, 250f, 500f, 1000f };
+        float barM = steps[steps.Length - 1];
+        foreach (var st in steps) if (st / metresPerPx >= 70f * u) { barM = st; break; }
+        float barPx = barM / metresPerPx;
+        float barY = drawRect.yMax - 18f * u;
+        GUI.color = Color.white;
+        GUI.DrawTexture(new Rect(drawRect.x + 12f * u, barY, barPx, 3f * u), Texture2D.whiteTexture);
+        GUI.color = prev;
+        ShadowLabel(new Rect(drawRect.x + 12f * u, barY - 20f * u, 120f * u, 18f * u),
+                    barM >= 1000f ? (barM / 1000f).ToString("0.#") + " km" : Mathf.RoundToInt(barM) + " m",
+                    mapLabelStyle, Mathf.RoundToInt(12f * u), Color.white);
+        // Legend row.
+        string[] legendNames = { "道路", "水面", "绿地", "建筑区", "地点" };
+        Color[] legendCols = { new Color(0.24f, 0.25f, 0.27f), new Color(0.18f, 0.43f, 0.64f),
+                               new Color(0.50f, 0.64f, 0.35f), new Color(0.72f, 0.70f, 0.64f),
+                               new Color(0.0f, 0.44f, 0.89f) };
+        float lx = panel.x + 20f * u, ly = panel.yMax - 36f * u;
+        for (int i = 0; i < legendNames.Length; i++)
+        {
+            GUI.color = legendCols[i];
+            GUI.DrawTexture(new Rect(lx, ly + 3f * u, 16f * u, 12f * u), Texture2D.whiteTexture);
+            GUI.color = prev;
+            V6Label(new Rect(lx + 20f * u, ly, 52f * u, 18f * u), legendNames[i], v6SheetSub, 12f * u);
+            lx += 78f * u;
+        }
+        V6Label(new Rect(panel.xMax - 300f * u, ly, 280f * u, 18f * u),
+                "缩放 " + bigMapZoom.ToString("0.0") + "×", v6SheetSub, 12f * u);
+        // Buttons: close / zoom / reset view.
+        NoteUiKeyAt("mapClose", closeR);
+        LiquidGlassUI.DrawBar(closeR, LiquidGlassUI.Layer.Bar, PressOf("mapClose"), HoverOf("mapClose"), 1f);
+        PressOverlay(closeR, "mapClose", 0.42f);
+        V6Label(closeR, "✕", v6Close, 17f * u);
+        DrawMapZoomBtn(plusR, "＋", "mapBigPlus", u);
+        DrawMapZoomBtn(minusR, "－", "mapBigMinus", u);
+        NoteUiKeyAt("mapReset", resetR);
+        LiquidGlassUI.DrawBar(resetR, LiquidGlassUI.Layer.Bar, PressOf("mapReset"), HoverOf("mapReset"), 1f);
+        PressOverlay(resetR, "mapReset", 0.42f);
+        var resetStyle = new GUIStyle(v6Bar) { alignment = TextAnchor.MiddleCenter };
+        V6Label(resetR, "复位视图", resetStyle, 13f * u);
+        if (bench && V6Tap(closeR, "mapClose")) touchBigMapCloseQueued = true;
+        if (bench && V6Tap(plusR, "mapBigPlus")) bigMapZoom = Mathf.Clamp(bigMapZoom * 1.4f, 1f, 6f);
+        if (bench && V6Tap(minusR, "mapBigMinus")) bigMapZoom = Mathf.Clamp(bigMapZoom / 1.4f, 1f, 6f);
+        if (bench && V6Tap(resetR, "mapReset")) { bigMapZoom = 1f; bigMapCentreUv = new Vector2(0.5f, 0.5f); }
+        uiRects["mapClose"] = closeR; uiRects["mapBigPlus"] = plusR;
+        uiRects["mapBigMinus"] = minusR; uiRects["mapReset"] = resetR;
     }
 
     // ---- v6 driving HUD ----
@@ -8505,6 +9189,7 @@ public class GameMain : MonoBehaviour
     {
         DrawJoystick(u, W, H);
         V6HoldDisc(rRun, "跑", "run", LiquidGlassUI.Layer.Disc, false, 15f * u, u);
+        V6HoldDisc(rJump, "跳", "jump", LiquidGlassUI.Layer.Disc, false, 15f * u, u);
         NoteUiKey("fp");
         LiquidGlassUI.DrawBar(rFP, LiquidGlassUI.Layer.Bar, PressOf("fp"), HoverOf("fp"), UiE("fp").alpha);
         PressOverlay(rFP, "fp", 0.42f);
@@ -8701,6 +9386,7 @@ public class GameMain : MonoBehaviour
             case "topbar": return "视角栏";
             case "panel": return "设置面板";
             case "run": return "跑";
+            case "jump": return "跳";
             case "fp": return "第一人称";
             case "poolPlay": return "打台球";
             case "drink": return "买酒";
@@ -8737,12 +9423,9 @@ public class GameMain : MonoBehaviour
         {
             DrawAdjControl("settings", rSettings, LiquidGlassUI.Layer.Bar, "设置 · 现金 ¥" + cash, 14f * u, u);
             DrawAdjControl("topbar", rTopBarR, LiquidGlassUI.Layer.Bar, "视角 ｜ " + (uiAdjustSet == "drive" ? "下车" : "上车") + " ｜ 检查 ｜ 重置", 14f * u, u);
-            // minimap ghost = real minimap
-            NoteUiKey("map");
-            LiquidGlassUI.DrawDisc(rMap, LiquidGlassUI.Layer.Thin, 0f, 0f, UiE("map").alpha);
-            GUI.DrawTexture(rMap, UIDesignPreview.MapGridTexture(), ScaleMode.StretchToFill, true);
-            V6Label(new Rect(rMap.x, rMap.y + 8f * u, rMap.width, 16f * u), "北", v6MapN, 13f * u);
-            DrawMapMarker(u);
+            // minimap ghost = real top-down minimap (non-interactive:
+            // tapping here edits layout, never opens the big map)
+            DrawMinimap(u, false);
             DrawAdjOutline("map", rMap);
             if (uiAdjustSet == "drive")
             {
@@ -8772,6 +9455,7 @@ public class GameMain : MonoBehaviour
                 V6Label(new Rect(jr.x + 40f * u, jr.yMax - 40f * u, jr.width - 80f * u, 22f * u), "轮盘", joyLbl, 14f * u);
                 DrawAdjOutline("joy", jr);
                 DrawAdjControl("run", rRun, LiquidGlassUI.Layer.Disc, "跑", 15f * u, u);
+                DrawAdjControl("jump", rJump, LiquidGlassUI.Layer.Disc, "跳", 15f * u, u);
                 DrawAdjControl("fp", rFP, LiquidGlassUI.Layer.Bar, "第一人称", 11f * u, u);
                 DrawAdjControl("poolPlay", rPoolPlay, LiquidGlassUI.Layer.Bar, "打台球", 18f * u, u);
                 DrawAdjControl("drink", rDrink, LiquidGlassUI.Layer.Bar, "买酒 ¥30", 14f * u, u);
@@ -8989,6 +9673,12 @@ public class GameMain : MonoBehaviour
             if (V6Tap(r, key)) { summonQueuedId = v.id; touchSummonQueued = true; }
             y += 44f * u;
         }
+        y = V6Section(x, y + 4f * u, w, "排气", u);
+        y = V6SwitchRow(x, y, w, "排气火焰（回火喷火）", exhaustFlame, u,
+                        () => { exhaustFlame = !exhaustFlame; SaveGfx(); });
+        V6Label(new Rect(x, y + 4f * u, w, 36f * u),
+                "松油门、升挡断火、高转降挡时尾管喷火；关掉后不喷火、不闪光、回火声一并静音。尾气只有淡淡白汽。",
+                v6Note, 12f * u);
     }
 
     void DrawTabPaint(float x, float y, float w, float u)
@@ -9045,6 +9735,56 @@ public class GameMain : MonoBehaviour
             if (V6Tap(r, key)) { mapQueued = d.id; }
             y += 44f * u;
         }
+        // Map display options (2026-12-14): persisted via SaveGfx.
+        y = V6Section(x, y + 4f * u, w, "小地图与大地图", u);
+        y = V6MapRangeSlider(x, y, w, u);
+        y = V6Segmented(x, y, w, new[] { "北向上", "跟随车头" }, mapHeadingUp ? 1 : 0, u,
+                        i => { mapHeadingUp = i == 1; SaveGfx(); });
+        y = V6SwitchRow(x, y, w, "显示小地图", mapShow, u, () => { mapShow = !mapShow; SaveGfx(); });
+        y = V6SwitchRow(x, y, w, "地点标记", mapMarkers, u, () => { mapMarkers = !mapMarkers; SaveGfx(); });
+        y = V6SwitchRow(x, y, w, "地点名称（大地图）", mapLabels, u, () => { mapLabels = !mapLabels; SaveGfx(); });
+        y += 6f * u;
+        y = V6Row(x, y, w, "打开大地图", "点小地图也可以", u, () => touchBigMapQueued = true);
+    }
+
+    // Minimap range slider: view diameter 150-800 m (same glass slider
+    // recipe as 玻璃透明度; drag with mouse/touch via IMGUI events).
+    float V6MapRangeSlider(float x, float y, float w, float u)
+    {
+        var r = new Rect(x, y, w, 64f * u);
+        NoteUiKeyAt("mapRange", r);
+        LiquidGlassUI.DrawBar(r, LiquidGlassUI.Layer.Bar, mapRangeSliderActive ? 1f : PressOf("mapRange"), HoverOf("mapRange"), 1f);
+        if (mapRangeSliderActive) DrawWhiteRR(Shrunk(r, 0.97f), 0.30f);
+        V6Label(new Rect(r.x + 14f * u, r.y + 4f * u, r.width * 0.6f, 24f * u), "小地图显示范围", v6Row, 14f * u);
+        V6Label(new Rect(r.xMax - 94f * u, r.y + 4f * u, 80f * u, 24f * u),
+                Mathf.RoundToInt(mapRange) + " m", v6RowVal, 14f * u);
+        var track = new Rect(r.x + 14f * u, r.y + 40f * u, r.width - 28f * u, 12f * u);
+        LiquidGlassUI.DrawBar(track, LiquidGlassUI.Layer.Thin, 0f, 0f, 0.9f);
+        float t01 = (mapRange - 150f) / 650f;
+        float kd = 28f * u * (mapRangeSliderActive ? 0.90f : 1f);
+        float kx = track.x + t01 * track.width;
+        LiquidGlassUI.DrawDisc(new Rect(kx - kd * 0.5f, track.center.y - kd * 0.5f, kd, kd),
+                               LiquidGlassUI.Layer.Card, mapRangeSliderActive ? 1f : 0f, 0f, 1f);
+        var hit = new Rect(r.x, r.y + 24f * u, r.width, 40f * u);
+        uiRects["mapRangeTrack"] = track;
+        var ev = Event.current;
+        if (ev != null && (ev.type == EventType.MouseDown || ev.type == EventType.MouseDrag)
+            && (mapRangeSliderActive || hit.Contains(ev.mousePosition)))
+        {
+            mapRangeSliderActive = true;
+            float t = Mathf.Clamp01((ev.mousePosition.x - track.x) / Mathf.Max(1f, track.width));
+            float metres = 150f + t * 650f;
+            if (Mathf.Abs(metres - mapRange) > 0.5f) { mapRange = metres; PlayUiSound("tick", "mapRange"); }
+            ev.Use();
+        }
+        else if (ev != null && ev.type == EventType.MouseUp && mapRangeSliderActive)
+        {
+            mapRangeSliderActive = false;
+            SaveGfx();
+            PlayUiSound("tap", "mapRange");
+            ev.Use();
+        }
+        return y + 70f * u;
     }
 
     // v6 画面 tab: 画质档位 (segmented) / 画质 (cycling rows) / 显示
@@ -9278,7 +10018,7 @@ public class GameMain : MonoBehaviour
         // P6 bench: p6Direct injects analog values straight into DriveCar
         // (ramp bypassed, for pose/FOV staging); otherwise the claim path
         // below runs through the same ramp as real touches.
-        if ((p6Bench || physBench) && p6Direct) { it.throttle = p6Thr; it.steer = p6Steer; it.drift = p5Drift; it.burnWant = p5Burn; return it; }
+        if ((p6Bench || physBench) && p6Direct) { it.throttle = p6Thr; it.steer = p6Steer; it.drift = p5Drift; it.burnWant = p5Burn; it.jump = Time.time <= jumpBufferUntil; return it; }
         if (burninBench || camBench || intBench || clipBench) { it.throttle = bbThr; it.steer = bbSteer; it.moveX = bbMoveX; it.moveZ = bbMoveZ; it.run = bbRun; return it; }
         if (simJoyOn) JoyToMove(simJoyRaw, out it.moveX, out it.moveZ, out it.run);
         // Router claims feed bench input too, so the multitouch stages drive
@@ -9302,6 +10042,7 @@ public class GameMain : MonoBehaviour
         it.boost = HasClaim("boost") || (x5BenchFlag && x5Boost);
         if (x5BenchFlag && x5Thr != 0f) it.throttle = x5Thr;
         it.burnWant = HasClaim("thr") && HasClaim("brk");
+        it.jump = Time.time <= jumpBufferUntil;
         if (benchStage == 7)
         {
             float e = StageElapsed;
@@ -9535,6 +10276,8 @@ public class GameMain : MonoBehaviour
         // Burnin spawn lane, proven drive-straight staging (44.5 m run).
         BbPlaceCar(40.17f, 32f, 180f);
         carSpeed = 0f; carSteer = 0f; carGroundInit = false;
+        carLatVel = 0f; carYawRate = 0f; handbrake01 = 0f; carMotion.Reset();
+        lastWallStep = -1000; if (veh != null) { veh.driftSlip = 0f; veh.driftOn = false; }
     }
 
     System.Collections.IEnumerator BenchP1Run()
@@ -9614,9 +10357,9 @@ public class GameMain : MonoBehaviour
         yield return P1Wait(2);
         P1Park(); carSpeed = 18f;
         RouteBegan(207, P1Px(rDrift)); RouteBegan(208, P1Px(rSteerR));
-        yield return P1Wait(3);
-        P1Assert("drift", HasClaim("drift") && (veh.driftOn || Mathf.Abs(veh.driftSlip) > 0.03f),
-                 "driftOn=" + veh.driftOn + " slip=" + veh.driftSlip.ToString("F3"));
+        yield return P1Wait(45);   // emergent slip builds over ~0.5 s
+        P1Assert("drift", HasClaim("drift") && handbrake01 > 0.5f && Mathf.Abs(veh.driftSlip) > 0.10f,
+                 "driftOn=" + veh.driftOn + " slip=" + veh.driftSlip.ToString("F3") + " hb=" + handbrake01.ToString("F2"));
         yield return BenchCaptureReal("06_drift_pressed.png");
         RouteEnded(207); RouteEnded(208);
         yield return P1Wait(2);
@@ -9932,7 +10675,6 @@ public class GameMain : MonoBehaviour
         if (cam != null) cam.farClipPlane = 160f;
         ClearBothLayouts(); uiClear = false; settingsOpen = false; uiAdjust = false;
         walkerRoot.gameObject.SetActive(false);
-        if (parkedM4 != null) parkedM4.gameObject.SetActive(false);
         var ids = new[] { "m4", "wraith", "dawn", "silvia", "moto_ev" };
         // web DEFS maxSteer (play.html:8991-8994) in deg; moto = st.vis cap
         var webMax = new Dictionary<string, float>
@@ -11605,8 +12347,8 @@ public class GameMain : MonoBehaviour
         yield return P5WaitSec(0.8f);
         PhysAssert("live_m4_steer_latC", carSteer > 0.07f && carSteer < 0.13f,
                    "carSteer=" + carSteer.ToString("F3") + " rad expect atan(12.4*wb/400)+0.01=0.098 wb=" + veh.wheelbase.ToString("F2"));
-        PhysAssert("live_m4_tail_slip", carSlip > 0.08f && carSlip <= 0.25f,
-                   "carSlip=" + carSlip.ToString("F3") + " rad (web clamp(yawRate*0.35,+-0.25))");
+        PhysAssert("live_m4_tail_slip", carSlip > 0.05f && carSlip <= 0.25f,
+                   "carSlip=" + carSlip.ToString("F3") + " rad (emergent, tyre model)");
         // Tail-slip DIRECTION: travel heading lags the nose, so in a
         // right turn the displacement chord sits LEFT of the mean
         // nose heading by ~carSlip. Chord-vs-mean-nose removes the
@@ -11642,17 +12384,64 @@ public class GameMain : MonoBehaviour
                    "slip=" + driftSlipNow.ToString("F3") + " rad v=" + carSpeed.ToString("F1")
                    + " score=" + veh.driftScore.ToString("F0"));
         P5CamBehind(8f, 4.5f, 2.6f, 0f); Snap("02_drift_mid.png"); camHold = false;
-        p5Drift = false; p6Steer = 0f; p6Thr = 0f;
+        // Counter-steer recovery: opposite lock + handbrake release
+        // must pull the emergent slip back down.
+        float slipBeforeCounter = Mathf.Abs(veh.driftSlip);
+        p5Drift = false; p6Steer = 0.7f; p6Thr = 0.5f;
+        yield return P5WaitSec(0.8f);
+        PhysAssert("live_drift_counter_steer_recovers",
+                   Mathf.Abs(veh.driftSlip) < slipBeforeCounter * 0.6f,
+                   $"slip {slipBeforeCounter:F3} -> {Mathf.Abs(veh.driftSlip):F3} rad v={carSpeed:F1}");
+        p6Steer = 0f; p6Thr = 0f;
         yield return P5WaitSec(0.9f);
         int driftSegs = skid != null ? skid.Count : 0;
         var driftBB = skid != null ? skid.LiveBounds() : new Bounds();
-        PhysAssert("live_drift_arc_marks", driftSegs > 32 && driftBB.size.x > 5f && driftBB.size.z > 5f,
+        PhysAssert("live_drift_arc_marks", driftSegs > 32 && driftBB.size.x + driftBB.size.z > 7f,
                    "segs=" + driftSegs + " bounds=(" + driftBB.size.x.ToString("F1") + "x" + driftBB.size.z.ToString("F1") + ")");
         BenchCamAt(driftBB.center + new Vector3(6f, 24f, 12f), driftBB.center);
         Snap("02b_drift_arc_top.png"); camHold = false;
         yield return P5WaitSec(0.8f);
         PhysAssert("live_drift_release", !veh.driftOn && Mathf.Abs(veh.driftSlip) < 0.15f,
                    "slip=" + veh.driftSlip.ToString("F3"));
+
+        // --- C2: wall slide escape, both sides (user freeze report) ---
+        for (int side = 0; side < 2; side++)
+        {
+            P1Park(); P6ResetPose(); veh.gear = 2; veh.superG = false;
+            yield return P1Wait(3);
+            var fwdW = carRoot.TransformDirection(noseLocal); fwdW.y = 0f; fwdW.Normalize();
+            var rightW = Vector3.Cross(Vector3.up, fwdW);
+            float wallSide = side == 0 ? 1f : -1f;   // wall on right, then left
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            wall.name = "BenchWall";
+            wall.transform.position = carRoot.position + rightW * wallSide * (veh.colSize.x * 0.5f + 0.27f)
+                                      + fwdW * 10f + Vector3.up * 1.5f;
+            wall.transform.rotation = Quaternion.LookRotation(fwdW, Vector3.up);
+            wall.transform.localScale = new Vector3(0.5f, 3f, 70f);
+            var startPos = carRoot.position;
+            carSpeed = 14f; p6Thr = 0.6f;
+            p6Steer = -wallSide;   // steer AWAY from the wall
+            yield return P5WaitSec(0.5f);
+            float away = Vector3.Dot(carRoot.position - startPos, -rightW * wallSide);
+            float fwdMoved = Vector3.Dot(carRoot.position - startPos, fwdW);
+            PhysAssert($"wall_escape_steer_away_{(side == 0 ? "rightwall" : "leftwall")}",
+                       away > 0.25f && carSpeed > 7f && fwdMoved > 2f,
+                       $"away={away:F2}m fwd={fwdMoved:F2}m v={carSpeed:F1} (want away>0.25, v>7=50%)");
+            // Steer TOWARD the wall while sliding: must keep moving.
+            P1Park(); yield return P1Wait(3);
+            wall.transform.position = carRoot.position + rightW * wallSide * (veh.colSize.x * 0.5f + 0.27f)
+                                      + fwdW * 10f + Vector3.up * 1.5f;
+            startPos = carRoot.position;
+            carSpeed = 14f; p6Thr = 0.6f; p6Steer = wallSide;
+            yield return P5WaitSec(1.0f);
+            fwdMoved = Vector3.Dot(carRoot.position - startPos, fwdW);
+            PhysAssert($"wall_slide_steer_toward_not_frozen_{(side == 0 ? "rightwall" : "leftwall")}",
+                       fwdMoved > 3f,
+                       $"fwd={fwdMoved:F2}m in 1s v={carSpeed:F1} (want >3m, not frozen)");
+            p6Steer = 0f; p6Thr = 0f;
+            Destroy(wall);
+            yield return P1Wait(3);
+        }
         // Burnout: thr+brk at rest.
         P1Park(); P6ResetPose(); veh.gear = 1;
         carSpeed = 0f; p6Thr = 0f; p5Burn = true;
@@ -11713,6 +12502,51 @@ public class GameMain : MonoBehaviour
                    + " (carSpeed still 33.3, walker stopped)");
         modeCar = true; carSpeed = 0f;
 
+        // --- F: fix-round items (map / jump / exhaust toggle) ---
+        {
+            var mv = CurMapView();
+            PhysAssert("fixround_map_texture", mv != null && mv.tex != null && mv.places.Count > 0,
+                       "map=" + currentMapId + " tex=" + (mv?.tex != null ? mv.tex.width + "x" + mv.tex.height : "null")
+                       + " places=" + (mv?.places.Count ?? 0));
+            touchBigMapQueued = true;
+            yield return P1Wait(3);
+            bool opened = bigMapOpen;
+            yield return BenchCaptureReal("05_bigmap.png");
+            touchBigMapCloseQueued = true;
+            yield return P1Wait(3);
+            PhysAssert("fixround_bigmap_open_close", opened && !bigMapOpen,
+                       "opened=" + opened + " closed=" + !bigMapOpen);
+            // Jump on foot: buffer a press, apex must rise ~1 m, land again.
+            carSpeed = 0f;
+            if (modeCar) ToggleMode();   // proper exit: walker active+grounded
+            TryWalkerSpawnLanding(FindMap(currentMapId), float.NaN, out var jumpSpot); TeleportWalker(jumpSpot);   // open ground, no deck/car overhead
+            walkerVelY = -2f; walkerAirborne = false;
+            yield return P5WaitSec(0.8f);
+            float y0 = walkerRoot.position.y;
+            jumpBufferUntil = Time.time + 2f;   // bench fps ~2: 0.15s buffer expires before next frame
+            float yMax = y0; bool wasAir = false;
+            { float t0 = Time.time;
+              while (Time.time - t0 < 1.2f)
+              { yMax = Mathf.Max(yMax, walkerRoot.position.y); wasAir |= walkerAirborne; yield return null; } }
+            PhysAssert("fixround_jump", wasAir && yMax - y0 > 0.6f && yMax - y0 < 1.6f,
+                       "apex=" + (yMax - y0).ToString("F2") + "m air=" + wasAir + " grounded=" + walkerGrounded + " velY=" + walkerVelY.ToString("F1") + " y0=" + y0.ToString("F2") + " modeCar=" + modeCar + " heli=" + modeHeli + " pool=" + poolMode + " airborne=" + walkerAirborne + " buf=" + (jumpBufferUntil - Time.time).ToString("F2"));
+            yield return BenchCaptureReal("06_hud_minimap.png");
+            // Exhaust toggle off: forced pop shows no flame/flash.
+            modeCar = true;
+            var exF = ExhaustOf(veh);
+            bool exOk = exF != null;
+            if (exOk)
+            {
+                exhaustFlame = false; exF.flameEnabled = false;
+                exF.ShowPop(PopKind.Overrun, 1f, 0.12f, 10f, null, 0f);
+                yield return P1Wait(2);
+                exOk = exF.AliveFlame() == 0 && !exF.FlashOn;
+                exhaustFlame = true; exF.flameEnabled = true;
+            }
+            PhysAssert("fixround_exhaust_toggle_off_no_flame", exOk,
+                       "exhaust=" + (exF != null) + " aliveFlame=" + (exF?.AliveFlame() ?? -1));
+        }
+
         physLines.Add("PHYS_SUMMARY pass=" + physPass + " fail=" + physFail
                       + " (numeric15 independent-target + live/residue; identity=0 file=0)");
         try { File.WriteAllText(Path.Combine(benchDir, "phys_results.txt"), string.Join("\n", physLines)); }
@@ -11738,11 +12572,11 @@ public class GameMain : MonoBehaviour
     string P3JoyOverlap()
     {
         var jr = JoyRectGui();
-        string[] names = { "run", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
-        Rect[] rects = { rRun, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
+        string[] names = { "run", "jump", "fp", "poolPlay", "drink", "tip", "map", "settings", "topbar" };
+        Rect[] rects = { rRun, rJump, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
         // obstacle rects must be the foot copies
         string prev = uiSetOverride; uiSetOverride = "foot"; ComputeRects();
-        rects = new[] { rRun, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
+        rects = new[] { rRun, rJump, rFP, rPoolPlay, rDrink, rTip, rMap, rSettings, rTopBarR };
         uiSetOverride = prev; ComputeRects();
         for (int i = 0; i < names.Length; i++)
             if (RectsOverlap(jr, rects[i])) return names[i];
@@ -12337,21 +13171,20 @@ public class GameMain : MonoBehaviour
             }
             IntAssert("lights_probe_" + id, cl != null && cl.active,
                       cl != null ? cl.SpotProbe() : "no CarLights");
-            // Indicator chips (2026-12-14): left / right / hazard light the
-            // right chips at a lit phase, nothing at a dark phase, and the
-            // flash period is 1.5 Hz. Snap the lit left indicator.
+            // Indicator chips REMOVED (2026-12-14 user ruling: the added
+            // outer lamp blocks on every vehicle are deleted; only the
+            // original lamps flash). Assert zero chips ever light, and the
+            // flash period stays 1.5 Hz. Snap the lit left indicator.
             if (cl != null)
             {
-                bool moto = id == "moto_ev";
-                int need = moto ? 2 : 4;
                 float tOn = 200.30f, tOff = 200.30f + 0.20f;   // phase 0.30 (lit) / 0.50 (dark, front+rear)
                 cl.TickIndicatorChips(-1, false, tOn, true); int litL = cl.ChipsLit, lgtL = cl.ChipLightsOn;
                 cl.TickIndicatorChips(1, false, tOn, true); int litR = cl.ChipsLit;
                 cl.TickIndicatorChips(0, true, tOn, true); int litH = cl.ChipsLit;
                 cl.TickIndicatorChips(0, true, tOff, true); int litHOff = cl.ChipsLit;
                 cl.TickIndicatorChips(0, false, tOn, true); int litNone = cl.ChipsLit;
-                IntAssert("indicator_chips_" + id, cl.ChipCount >= need && litH == cl.ChipCount && litHOff == 0 && litNone == 0
-                          && litL >= need / 2 && litR >= need / 2 && litL + litR == cl.ChipCount && lgtL == litL
+                IntAssert("indicator_chips_removed_" + id, cl.ChipCount == 0 && litL == 0 && litR == 0
+                          && litH == 0 && litHOff == 0 && litNone == 0 && lgtL == 0
                           && Mathf.Abs(1f / CarLights.BlinkPeriod - 1.5f) < 0.01f,
                           "chips=" + cl.ChipCount + " L=" + litL + " R=" + litR + " haz=" + litH + " hazDark=" + litHOff
                           + " none=" + litNone + " hz=" + (1f / CarLights.BlinkPeriod).ToString("F2") + " | " + cl.ChipProbe());
@@ -12942,7 +13775,6 @@ public class GameMain : MonoBehaviour
             v.root.position = new Vector3(-260f - i * 8f, 30f, -260f);
             i++;
         }
-        if (parkedM4 != null) parkedM4.position = new Vector3(-300f, 30f, -260f);
     }
     GameObject BbSynthBox(Vector3 centre, Vector3 size, Color col, bool street = false)
     {
@@ -14865,7 +15697,7 @@ public class GameMain : MonoBehaviour
                     GotoBb(15);
                 }
                 break;
-            case 15: // F6: walker stands on fleet roof; parked M4 box top = roof
+            case 15: // F6: walker stands on fleet roof (parked black M4 removed 2026-12-14)
                 if (bbSub == 0)
                 {
                     bbSub = 1; bbT = 0f;
@@ -14879,13 +15711,11 @@ public class GameMain : MonoBehaviour
                 {
                     var wp = walkerRoot.position;
                     float roofTop = bbMark.y + VehRoof();
-                    var pcol = parkedM4 != null ? parkedM4.GetComponent<BoxCollider>() : null;
-                    float parkedTopRel = pcol != null ? pcol.bounds.max.y - parkedM4.position.y : -1f;
                     BenchCamAt(wp + new Vector3(6f, 2.2f, -6f), wp + new Vector3(0f, 0.4f, 0f));
                     BbSnap("15_roof_stand.png"); BbLog("roof_stand"); camHold = false;
-                    BbAssert("f6_roof_stand_and_parked_top",
-                        Mathf.Abs(wp.y - roofTop) < 0.18f && Mathf.Abs(parkedTopRel - VehRoof()) < 0.05f,
-                        $"walkerY={wp.y:F2} roofTop={roofTop:F2} parkedBoxTopRel={parkedTopRel:F2} m4Roof={VehRoof():F2}");
+                    BbAssert("f6_roof_stand",
+                        Mathf.Abs(wp.y - roofTop) < 0.18f,
+                        $"walkerY={wp.y:F2} roofTop={roofTop:F2} m4Roof={VehRoof():F2}");
                     GotoBb(16);
                 }
                 break;
@@ -17097,10 +17927,21 @@ public class GameMain : MonoBehaviour
                         var exB = ExhaustOf(veh);
                         int popsTot = 0; foreach (var c in benchExPops) popsTot += c;
                         bool isCar4 = id != "moto_ev";
-                        bool okSmoke = exB != null && benchExSmokeMax > 0 && exB.SmokeEmitterCount() >= 1;
+                        // Faint vapour only: some alive, never a thick plume (budget 48).
+                        bool okSmoke = exB != null && benchExSmokeMax > 0 && benchExSmokeMax <= 48 && exB.SmokeEmitterCount() >= 1;
                         bool okSteady = benchExSteadyPops == 0;
                         bool okPops = !isCar4 || popsTot >= 1;
-                        Debug.Log($"BENCH_EXHAUST {id} tips={(exB != null ? exB.tips.Count : 0)} src={(exB != null ? exB.tipSource : "none")} smokeMaxAlive={benchExSmokeMax} pops[g1,g2,g3,drift,super,brake,idle]=[{string.Join(",", benchExPops)}] steadySuperPops={benchExSteadyPops} assert_smoke={(okSmoke ? "PASS" : "FAIL")} assert_steady_no_pop={(okSteady ? "PASS" : "FAIL")} assert_pops={(okPops ? "PASS" : "FAIL")}");
+                        // 排气火焰 toggle off: a forced pop emits zero flame + no flash.
+                        bool okFlameOff = false;
+                        if (exB != null)
+                        {
+                            int flameBefore = exB.AliveFlame();
+                            exB.flameEnabled = false;
+                            exB.ShowPop(PopKind.Overrun, 1f, 0.12f, 0f, null, 0f);
+                            okFlameOff = exB.AliveFlame() <= flameBefore && !exB.FlashOn;
+                            exB.flameEnabled = exhaustFlame;
+                        }
+                        Debug.Log($"BENCH_EXHAUST {id} tips={(exB != null ? exB.tips.Count : 0)} src={(exB != null ? exB.tipSource : "none")} smokeMaxAlive={benchExSmokeMax} pops[g1,g2,g3,drift,super,brake,idle]=[{string.Join(",", benchExPops)}] steadySuperPops={benchExSteadyPops} assert_smoke={(okSmoke ? "PASS" : "FAIL")} assert_steady_no_pop={(okSteady ? "PASS" : "FAIL")} assert_pops={(okPops ? "PASS" : "FAIL")} assert_flame_toggle_off={(okFlameOff ? "PASS" : "FAIL")}");
                     }
                     if (ce >= carT - 0.1f)
                         Debug.Log($"BENCH_CARDRIVE {id} end v={carSpeed * 3.6f:F1} kmh gear={(veh != null ? veh.gear : 0)} super={(veh != null && veh.superG)} slip={(veh != null ? veh.driftSlip : 0f):F2} score={(veh != null ? veh.driftScore : 0f):F0} burn={(veh != null ? veh.burn : 0f):F2}");

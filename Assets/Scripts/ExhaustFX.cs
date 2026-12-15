@@ -15,25 +15,31 @@ using UnityEngine;
 //           right-side low outlet behind the rear axle (user brief)
 // with per-car estimates as fallback when a node is missing / implausible.
 //
-// Vapour: world-space puffs left in the air (the car drives away from
-// them, so the plume stretches out behind at speed and is torn up sooner
-// by the airflow), soft noise texture, lit by sun + ambient, faint white
-// "cold air" bias at idle, denser/darker and longer under load.
-// Flames: EngineSim decides WHEN (transitions only, see EngineSim.cs);
-// this file draws the 35-150 ms tongue (local space, blue core -> orange
-// -> dull red, stretched back more at speed), a puff of darker smoke, a
-// short orange point-light flash and a synthesised bang.
+// Vapour (2026-12-14 redo, user rejected the thick plume as fake): a
+// warm engine is almost invisible. Only a faint thin white vapour at
+// idle/low load (small puffs, alpha <= 0.08, life <= ~1.1 s, torn up
+// quickly by airflow); under load at most a very faint wisp, plus a
+// faint dark puff on pops. No big grey plume at any speed.
+// Flames: EngineSim decides WHEN (transitions only -- lift-off overrun,
+// upshift ignition cut, high-rpm downshift; never steady cruising).
+// This file draws the 35-150 ms layered tongue per tip (bright
+// blue-white core, blue mid, orange outer, ragged noise edge, length
+// 0.3-0.8 m scaling with intensity and stretched back by airflow), a
+// brief point-light flash on road/bumper and a synthesised bang.
+// Settings toggle 排气火焰 (default on): off = no flame particles, no
+// flash light, pop sound muted with it (vapour unaffected).
 //
 // Budget (phone): emitters exist only on the driven vehicle and on the
 // last-driven vehicle while it idles within 50 m; max alive particles
-// per vehicle: vapour 120 (split over its tips), flames 24. Renderer max
-// screen size 0.22 caps overdraw when the camera sits in the plume.
+// per vehicle: vapour 48 (was 120), flames 40 (was 24 -- three colour
+// layers per tip, but only in 35-150 ms bursts). Renderer max screen
+// size caps overdraw when the camera sits in the plume.
 // =====================================================================
 public class VehicleExhaust
 {
     public const float ActiveRadius = 50f;
-    const int SmokeBudgetPerCar = 120;
-    const int FlameBudgetPerCar = 48;
+    const int SmokeBudgetPerCar = 48;
+    const int FlameBudgetPerCar = 40;
 
     public Vehicle v;
     public EngineSim eng;
@@ -45,6 +51,8 @@ public class VehicleExhaust
     float flashT = -1f, flashDur, flashPeak;
     float emberNext;
     public bool emittersOn;
+    public bool flameEnabled = true;   // Settings 排气火焰 (GameMain drives this)
+    public bool FlashOn { get { return flash != null && flash.enabled; } }
     public string tipSource = "";
     public int popsShown;
     public PopKind lastPop = PopKind.None;
@@ -82,8 +90,8 @@ public class VehicleExhaust
         // pipes point back and ~6 deg down (typical tip angle)
         Vector3 outDir = (back + Vector3.down * 0.10f).normalized;
         int n = Mathf.Max(1, pts.Count);
-        int smokePer = Mathf.Max(18, SmokeBudgetPerCar / n);
-        int flamePer = Mathf.Max(5, FlameBudgetPerCar / n);
+        int smokePer = Mathf.Max(8, SmokeBudgetPerCar / n);
+        int flamePer = Mathf.Max(14, FlameBudgetPerCar / n);
         Vector3 centroid = Vector3.zero;
         for (int i = 0; i < pts.Count; i++)
         {
@@ -104,8 +112,8 @@ public class VehicleExhaust
         lgo.transform.position = centroid + back * 0.35f + Vector3.up * 0.05f;
         ex.flash = lgo.AddComponent<Light>();
         ex.flash.type = LightType.Point;
-        ex.flash.range = 4.0f;
-        ex.flash.color = new Color(1f, 0.55f, 0.22f);
+        ex.flash.range = 5.0f;
+        ex.flash.color = new Color(1f, 0.62f, 0.30f);
         ex.flash.shadows = LightShadows.None;
         ex.flash.intensity = 0f;
         ex.flash.enabled = false;
@@ -199,20 +207,20 @@ public class VehicleExhaust
         m.maxParticles = maxP;
         m.simulationSpace = ParticleSystemSimulationSpace.World;
         m.scalingMode = ParticleSystemScalingMode.Hierarchy;
-        m.startLifetime = new ParticleSystem.MinMaxCurve(1.2f, 1.8f);
-        m.startSpeed = new ParticleSystem.MinMaxCurve(1.0f, 1.6f);
-        m.startSize = new ParticleSystem.MinMaxCurve(0.45f, 0.65f);
+        m.startLifetime = new ParticleSystem.MinMaxCurve(0.7f, 1.1f);
+        m.startSpeed = new ParticleSystem.MinMaxCurve(0.7f, 1.1f);
+        m.startSize = new ParticleSystem.MinMaxCurve(0.18f, 0.26f);
         m.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
-        m.startColor = new Color(0.9f, 0.9f, 0.9f, 0.12f);
+        m.startColor = new Color(0.96f, 0.96f, 0.96f, 0.05f);
         m.gravityModifier = -0.025f;                      // hot gas rises a little
-        var em = ps.emission; em.rateOverTime = 6f;
+        var em = ps.emission; em.rateOverTime = 3f;
         var sh = ps.shape;
         sh.shapeType = ParticleSystemShapeType.Cone;
         sh.angle = 7f; sh.radius = 0.035f;
         var inh = ps.inheritVelocity; inh.enabled = true; inh.mode = ParticleSystemInheritVelocityMode.Initial; inh.curveMultiplier = 0.12f;
         var lim = ps.limitVelocityOverLifetime; lim.enabled = true; lim.limit = 0.3f; lim.dampen = 0.08f;   // air drag
         var sol = ps.sizeOverLifetime; sol.enabled = true;
-        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.10f), new Keyframe(0.3f, 0.45f), new Keyframe(1f, 1.6f)));
+        sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.14f), new Keyframe(0.25f, 0.5f), new Keyframe(1f, 1f)));
         var col = ps.colorOverLifetime; col.enabled = true;
         var g = new Gradient();
         g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) },
@@ -230,7 +238,7 @@ public class VehicleExhaust
         r.sharedMaterial = s_smokeMat;
         r.renderMode = ParticleSystemRenderMode.Billboard;
         r.sortMode = ParticleSystemSortMode.OldestInFront;
-        r.maxParticleSize = 0.5f;
+        r.maxParticleSize = 0.14f;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         return ps;
@@ -247,7 +255,7 @@ public class VehicleExhaust
         m.maxParticles = maxP;
         m.simulationSpace = ParticleSystemSimulationSpace.Local;   // tongue stays on the pipe
         m.scalingMode = ParticleSystemScalingMode.Hierarchy;
-        m.startLifetime = 0.14f; m.startSpeed = 8f; m.startSize = 0.28f;
+        m.startLifetime = 0.08f; m.startSpeed = 8f; m.startSize = 0.12f;
         m.startColor = Color.white;
         var em = ps.emission; em.enabled = false;                    // Emit() only
         var sh = ps.shape; sh.shapeType = ParticleSystemShapeType.Cone; sh.angle = 4f; sh.radius = 0.02f;
@@ -255,16 +263,22 @@ public class VehicleExhaust
         sol.size = new ParticleSystem.MinMaxCurve(1f, new AnimationCurve(new Keyframe(0f, 0.55f), new Keyframe(0.3f, 1f), new Keyframe(1f, 0.35f)));
         var col = ps.colorOverLifetime; col.enabled = true;
         var g = new Gradient();
-        g.SetKeys(new[] { new GradientColorKey(new Color(0.55f, 0.70f, 1f), 0f), new GradientColorKey(new Color(1f, 0.92f, 0.70f), 0.18f),
-                          new GradientColorKey(new Color(1f, 0.52f, 0.12f), 0.5f), new GradientColorKey(new Color(0.75f, 0.16f, 0.04f), 1f) },
-                  new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.45f), new GradientAlphaKey(0f, 1f) });
+        // Layer colour (EmitParams.startColor: blue-white core / blue mid /
+        // orange outer) dominates; the lifetime gradient only warms and
+        // fades the tail so the tongue reads hot at the tip, ragged at
+        // the end.
+        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 0.35f),
+                          new GradientColorKey(new Color(1f, 0.85f, 0.65f), 0.7f), new GradientColorKey(new Color(1f, 0.55f, 0.30f), 1f) },
+                  new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(1f, 0.4f), new GradientAlphaKey(0f, 1f) });
         col.color = g;
+        var nz = ps.noise; nz.enabled = true; nz.quality = ParticleSystemNoiseQuality.Low; nz.octaveCount = 1;
+        nz.strength = 0.55f; nz.frequency = 2.2f; nz.scrollSpeed = 2.5f; nz.damping = true;
         var r = go.GetComponent<ParticleSystemRenderer>();
         r.sharedMaterial = s_flameMat;
         r.renderMode = ParticleSystemRenderMode.Stretch;
-        r.lengthScale = 2.2f; r.velocityScale = 0.06f;
+        r.lengthScale = 1.6f; r.velocityScale = 0.035f;
         r.sortMode = ParticleSystemSortMode.None;
-        r.maxParticleSize = 1.2f;
+        r.maxParticleSize = 0.3f;
         r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
         r.receiveShadows = false;
         return ps;
@@ -298,16 +312,16 @@ public class VehicleExhaust
         float vAbs = Mathf.Abs(speed);
         float rpm01 = Mathf.Clamp01(eng.rpm / eng.spec.redline);
         float ld = Mathf.Clamp01(eng.load);
-        // ---- vapour: idle wisps -> dense, long plume under load ----
+        // ---- vapour: faint thin white wisps only (warm engine ~invisible) ----
         float n = Mathf.Max(1, smoke.Count);
         float perTipNorm = 1f / Mathf.Sqrt(n);
-        float rate = (8f + 40f * ld * (0.4f + 0.6f * rpm01)) * perTipNorm * 1.6f;
+        float rate = (3f + 6f * ld * (0.3f + 0.7f * rpm01)) * perTipNorm;
         float v01 = Mathf.Clamp01(vAbs / 30f);
-        float life = Mathf.Lerp(1.9f, 0.75f, v01) * Mathf.Lerp(1f, 1.25f, ld);    // airflow tears it up sooner
-        float alpha = Mathf.Lerp(0.05f, 0.16f, ld * (0.5f + 0.5f * rpm01)) * Mathf.Lerp(1f, 0.7f, v01);
-        float grey = Mathf.Lerp(0.93f, 0.68f, ld * rpm01);                           // white cold vapour at idle, greyer under load
-        float size = Mathf.Lerp(0.30f, 0.70f, ld) * Mathf.Lerp(1f, 1.2f, v01);
-        float exitV = Mathf.Lerp(1.0f, 5.5f, ld * rpm01 + 0.25f * rpm01);
+        float life = Mathf.Lerp(1.1f, 0.45f, v01) * Mathf.Lerp(1f, 1.1f, ld);    // airflow tears it up sooner
+        float alpha = Mathf.Lerp(0.05f, 0.08f, ld * (0.5f + 0.5f * rpm01)) * Mathf.Lerp(1f, 0.6f, v01);
+        float grey = Mathf.Lerp(0.96f, 0.88f, ld * rpm01);                          // near-white vapour, barely greyer under load
+        float size = Mathf.Lerp(0.22f, 0.38f, ld) * Mathf.Lerp(1f, 1.15f, v01);
+        float exitV = Mathf.Lerp(0.8f, 2.8f, ld * rpm01 + 0.25f * rpm01);
         for (int i = 0; i < smoke.Count; i++)
         {
             var ps = smoke[i]; if (ps == null) continue;
@@ -319,7 +333,7 @@ public class VehicleExhaust
             var em = ps.emission; em.rateOverTime = rate;
         }
         // ---- sustained WOT: faint dull-red glow inside the tip (no flame) ----
-        if (eng.heat > 0.05f)
+        if (flameEnabled && eng.heat > 0.05f)
         {
             emberNext -= dt;
             if (emberNext <= 0f)
@@ -343,41 +357,52 @@ public class VehicleExhaust
     public void ShowPop(PopKind kind, float inten, float dur, float vAbs, AudioSource popSrc, float popVol)
     {
         popsShown++; lastPop = kind; lastPopTime = Time.time;
+        if (!flameEnabled) return;   // 排气火焰 off: no flame, no flash, no pop sound
         float v01 = Mathf.Clamp01(vAbs / 60f);
-        // tongue length: 0.25-0.7 m at rest, stretched back by airflow at speed
-        float len = Mathf.Min(1.4f, (0.25f + 0.45f * inten) * (1f + 1.1f * v01));
+        // tongue length: 0.3-0.8 m at rest, stretched back by airflow at speed
+        float len = Mathf.Min(1.5f, (0.30f + 0.50f * inten) * (1f + 0.9f * v01));
         float spd = len / Mathf.Max(0.035f, dur);
-        // multi-tip cars: each tip fires, slightly uneven (real banks differ)
+        // Layered tongue per tip: blue-white core / blue mid / orange
+        // outer (real afterfire burns blue at the pipe, orange at the
+        // ragged tail). Multi-tip cars fire slightly unevenly.
+        var layerCol = new[] { new Color(1.25f, 1.45f, 1.9f), new Color(0.35f, 0.65f, 1.6f), new Color(1.7f, 0.75f, 0.18f) };
+        var layerSize = new[] { 0.075f, 0.13f, 0.20f };
+        var layerCnt = new[] { 2, 3, 3 };
         for (int i = 0; i < flame.Count; i++)
         {
             var ps = flame[i]; if (ps == null) continue;
             float ti = inten * Random.Range(0.75f, 1.05f);
-            int cnt = 4 + Mathf.RoundToInt(5f * ti);
-            for (int c = 0; c < cnt; c++)
+            for (int layer = 0; layer < 3; layer++)
             {
-                var ep = new ParticleSystem.EmitParams();
-                float f = (c + 1f) / cnt;
-                ep.velocity = new Vector3(Random.Range(-0.15f, 0.15f), Random.Range(-0.1f, 0.15f), 1f) * (spd * Mathf.Lerp(0.55f, 1.05f, f));
-                ep.startLifetime = Mathf.Max(0.12f, dur * 1.6f) * Random.Range(0.8f, 1.2f);
-                ep.startSize = Mathf.Lerp(0.20f, 0.42f, ti) * Mathf.Lerp(1.2f, 0.7f, f);
-                ep.startColor = Color.white;
-                ep.applyShapeToPosition = true;
-                ps.Emit(ep, 1);
+                int cnt = layerCnt[layer] + Mathf.RoundToInt(2f * ti);
+                for (int c = 0; c < cnt; c++)
+                {
+                    var ep = new ParticleSystem.EmitParams();
+                    float f = (c + 1f) / cnt;
+                    float spread = layer == 0 ? 0.05f : layer == 1 ? 0.12f : 0.22f;
+                    ep.velocity = new Vector3(Random.Range(-spread, spread), Random.Range(-spread * 0.7f, spread), 1f)
+                                  * (spd * Mathf.Lerp(0.5f, 1.05f, f) * (layer == 2 ? 0.85f : 1f));
+                    ep.startLifetime = dur * Random.Range(0.8f, 1.15f);
+                    ep.startSize = layerSize[layer] * Mathf.Lerp(0.8f, 1.25f, ti) * Mathf.Lerp(1.15f, 0.65f, f);
+                    ep.startColor = layerCol[layer];
+                    ep.applyShapeToPosition = true;
+                    ps.Emit(ep, 1);
+                }
             }
-            // unburnt-fuel puff: a darker smoke burst at the tip
+            // unburnt-fuel wisp: faint, small, short-lived (not a plume)
             if (i < smoke.Count && smoke[i] != null)
             {
                 var sp = new ParticleSystem.EmitParams();
-                sp.startColor = new Color(0.30f, 0.29f, 0.28f, 0.30f * inten);
-                sp.startSize = 0.35f + 0.4f * inten;
-                sp.startLifetime = 0.9f;
+                sp.startColor = new Color(0.55f, 0.54f, 0.53f, 0.10f * inten);
+                sp.startSize = 0.22f + 0.18f * inten;
+                sp.startLifetime = 0.55f;
                 sp.applyShapeToPosition = true;
                 smoke[i].Emit(sp, 1);
             }
         }
         if (flash != null)
         {
-            flashPeak = 2.2f + 3.0f * inten;
+            flashPeak = 3.0f + 4.5f * inten;
             flashDur = dur + 0.04f;
             flashT = 0f;
             flash.enabled = true; flash.intensity = flashPeak;
@@ -498,9 +523,9 @@ public class VehicleExhaust
             {
                 float u = (x + 0.5f) / size * 2f - 1f, v = (y + 0.5f) / size * 2f - 1f;
                 float r = Mathf.Sqrt(u * u * 1.6f + v * v);
-                float n = Fbm(u * 3f + 5f, v * 3f + 9f, 211);
-                float a = Mathf.Clamp01(1f - r * (0.85f + 0.5f * n));
-                a = a * a;
+                float n = Fbm(u * 3.5f + 5f, v * 3.5f + 9f, 211);
+                float a = Mathf.Clamp01(1f - r * (0.72f + 0.68f * n));   // ragged turbulent rim
+                a = a * a * (3f - 2f * a);
                 float core = Mathf.Clamp01(1f - r * 2.2f);
                 byte c = (byte)(255f * Mathf.Clamp01(0.75f + 0.25f * core));
                 px[y * size + x] = new Color32(c, c, c, (byte)(255f * a));

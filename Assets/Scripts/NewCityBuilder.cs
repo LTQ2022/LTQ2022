@@ -1403,6 +1403,8 @@ public partial class NewCityBuilder : MonoBehaviour
             ctx.WallQuad(new Vector3(x, 2.92f, z - 1.55f), 3.1f, 0.62f, 270f, "streetB");
         }
         ctx.BreakGroup(1, new Vector3(0f, 5.95f, 0f));
+        if (ctx.CurrentBreakable != null)
+            ctx.CurrentBreakable.armEnd = new Vector3(armDx * 2.9f, 6.09f, armDz * 2.9f);
         var top = new Vector3(x, 5.95f, z);
         var mid = new Vector3(x + armDx * 1.2f, 6.25f, z + armDz * 1.2f);
         var end = new Vector3(x + armDx * 2.3f, 6.15f, z + armDz * 2.3f);

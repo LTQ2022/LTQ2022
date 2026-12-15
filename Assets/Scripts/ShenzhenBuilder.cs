@@ -2060,6 +2060,7 @@ public static partial class ShenzhenBuilder
     {
         BeginBrkCapture(ImpactFeedback.PropKind.Lamp, b, yaw, poleTop);
         s_capInst.headAnchor = new Vector3(0f, poleTop, 0f);
+        s_capInst.armEnd = new Vector3(0f, poleTop + 0.3f, 2.65f);
     }
 
     static void EndLampCapture(Vector3 b, Vector3 side, Vector3 dir)

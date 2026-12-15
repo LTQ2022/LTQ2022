@@ -27,11 +27,22 @@ using PhysicsMaterialCombineAlias = UnityEngine.PhysicMaterialCombine;
 //     + housing with CoM at 40 % height, a hinged lamp head that swings
 //     and may tear off on landing, the luminaire flickers and goes dark;
 //     a flat base plate stays behind (built static by the builder).
+//   * tall poles (Lamp/LampSmall/SignPole/TrafficLight) do NOT take the
+//     free-body impulse (2026-12-14 真机反馈: the lamp flew metres
+//     through the air). The base shears and the pole TOPPLES about its
+//     base pivot: modest initial angular velocity scaled by impact,
+//     then gravity torque about the base accelerates the fall like a
+//     real falling pole (inverted-pendulum alpha = (g/Lc) sin(theta)).
+//     Base displacement is capped at 0.35 m even at very high speed;
+//     on ground contact the proxy goes dynamic with damped velocities
+//     and settles under friction. The car still pays the full shear +
+//     dynamic impulse in ImpactFeedback, so lamps are not free to
+//     plough through; below breakVn they stay rigid obstacles.
 //   * despawn: asleep 20 s, alive 30 s, or 150 m from the player -> the
 //     proxy is destroyed; the prop returns to its spot once the player
 //     is 300 m away (outside prop draw distance). At most MaxActive
 //     dynamic bodies (oldest prop proxy recycled first).
-//   * parked cars (fleet / parked M4) get a temporary Rigidbody on the
+//   * parked cars (fleet) get a temporary Rigidbody on the
 //     road plane (Y and roll/pitch frozen) with tyre friction applied
 //     here (0.5 g along its axis, 0.8 g sideways), and turn static
 //     again once stopped.
@@ -380,7 +391,56 @@ public static class Breakables
             hj.enableCollision = false;
             db.head = hrb;
         }
-        rb.AddForceAtPosition(impulse, point, ForceMode.Impulse);
+        bool tallPole = inst.kind == ImpactFeedback.PropKind.Lamp
+                        || inst.kind == ImpactFeedback.PropKind.LampSmall
+                        || inst.kind == ImpactFeedback.PropKind.SignPole
+                        || inst.kind == ImpactFeedback.PropKind.TrafficLight;
+        if (tallPole)
+        {
+            // Shear at the base, topple about the base pivot (see header).
+            // impulse here is the dynamic part only (shear already taken
+            // off the car); |J|/mass is the CoM speed the free body would
+            // have had, used purely to scale the initial tilt rate.
+            var dir = impulse; dir.y = 0f;
+            if (dir.sqrMagnitude < 1e-4f) { dir = point - inst.pivot; dir.y = 0f; }
+            dir = dir.sqrMagnitude > 1e-4f ? dir.normalized : Vector3.forward;
+            float vnProxy = impulse.magnitude / Mathf.Max(1f, spec.mass);
+            float hScale = Mathf.Clamp(Mathf.Sqrt(6f / Mathf.Max(1f, spec.height)), 0.8f, 1.6f);
+            float omega0 = Mathf.Clamp(0.16f + 0.06f * vnProxy, 0.22f, 0.95f) * hScale;
+            float comH = Mathf.Max(0.2f, inst.hasCom ? inst.comLocal.y : spec.height * spec.comFrac);
+            var inertia = ImpactFeedback.PropInertia(spec);
+            float iCom = (inertia.x + inertia.z) * 0.5f;
+            float iBase = iCom + spec.mass * comH * comH;
+            // Earliest ground contact: pole top, cantilever arm tip and
+            // lamp head projected into the topple plane (a mast arm
+            // hits ground at ~41 deg, long before the pole is flat --
+            // handing over only at pole-flat ploughed the arm under).
+            float contactAngle = 1.53f;
+            var probePts = new System.Collections.Generic.List<Vector3>
+                { new Vector3(0f, spec.height, 0f) };
+            if (inst.armEnd.sqrMagnitude > 1e-4f)
+            {
+                probePts.Add(inst.armEnd - new Vector3(0f, 0.55f, 0f));   // head bottom below arm
+                probePts.Add(new Vector3(-inst.armEnd.x, inst.armEnd.y - 0.55f, -inst.armEnd.z)); // double-arm lamps
+            }
+            if (hasHead) probePts.Add(inst.headAnchor + new Vector3(0f, 0.3f, 0f));
+            foreach (var pp in probePts)
+            {
+                var off = rot * pp;
+                float dAlong = Vector3.Dot(off, dir);
+                if (dAlong > 0.2f && off.y > 0.5f)
+                    contactAngle = Mathf.Min(contactAngle, Mathf.Atan2(off.y - 0.15f, dAlong));
+            }
+            contactAngle = Mathf.Clamp(contactAngle, 0.35f, 1.53f);
+            db.BeginTopple(dir, inst.pivot, rot, omega0,
+                           iBase / Mathf.Max(1f, spec.mass * comH),   // Lc, equivalent pendulum length
+                           spec.height, Mathf.Clamp((vnProxy - 6f) * 0.10f, 0f, 0.8f),
+                           contactAngle,
+                           inst.hasCom ? inst.comLocal : new Vector3(0f, comH, 0f));
+            Debug.Log("TOPPLE kind=" + inst.kind + " vnProxy=" + vnProxy.ToString("F1")
+                      + " omega0=" + omega0.ToString("F2") + " Lc=" + db.toppleLc.ToString("F1"));
+        }
+        else rb.AddForceAtPosition(impulse, point, ForceMode.Impulse);
         db.isLamp = inst.kind == ImpactFeedback.PropKind.Lamp || inst.kind == ImpactFeedback.PropKind.LampSmall
                     || inst.kind == ImpactFeedback.PropKind.TrafficLight;   // signal heads go dark too
         active.Add(db);
@@ -595,6 +655,44 @@ public class DebrisBody : MonoBehaviour
     public GameObject headGo;
     public bool carMode, released, isLamp;
     public float age, sleepT;
+    // Tall-pole topple about the base pivot (Breakables.Knock).
+    public bool toppling;
+    public Vector3 toppleDir, toppleAxis, toppleBase;
+    public Quaternion toppleRot0;
+    public float toppleAngle, toppleOmega, toppleLc, toppleHeight;
+    float toppleSlide, toppleSlideVel;
+    float toppleContactAngle = 1.53f;
+    Vector3 toppleComLocal, headOff0;
+    Quaternion headRot0;
+
+    public void BeginTopple(Vector3 dir, Vector3 basePos, Quaternion rot0,
+                            float omega0, float lc, float height, float slideVel,
+                            float contactAngle, Vector3 comLocal)
+    {
+        toppling = true;
+        toppleDir = dir;
+        toppleAxis = Vector3.Cross(Vector3.up, dir).normalized;
+        toppleBase = basePos;
+        toppleRot0 = rot0;
+        toppleAngle = 0f;
+        toppleOmega = omega0;
+        toppleLc = Mathf.Max(0.5f, lc);
+        toppleHeight = height;
+        toppleSlide = 0f;
+        toppleSlideVel = slideVel;
+        toppleContactAngle = contactAngle;
+        toppleComLocal = comLocal;
+        if (rb != null) { rb.isKinematic = true; rb.sleepThreshold = 0f; }
+        // Head rides kinematically with the pole during topple (a
+        // dynamic hinge against transform-set motion snaps/tears);
+        // it goes dynamic again at ground contact.
+        if (head != null && headGo != null)
+        {
+            head.isKinematic = true;
+            headOff0 = headGo.transform.position - basePos;
+            headRot0 = headGo.transform.rotation;
+        }
+    }
     public readonly List<MeshRenderer> emissive = new List<MeshRenderer>();
     public readonly List<Mesh> meshes = new List<Mesh>();
     public readonly List<Material> onMats = new List<Material>();   // lit material per emissive renderer
@@ -620,9 +718,65 @@ public class DebrisBody : MonoBehaviour
         }
     }
 
-    // Parked car pushed by the player: tyre friction on the road plane.
     void FixedUpdate()
     {
+        if (toppling && rb != null)
+        {
+            // Inverted pendulum about the sheared base: gravity torque
+            // accelerates the tilt, the base stays put (slide from a very
+            // hard hit is friction-killed and hard-capped at 0.35 m).
+            float tdt = Time.fixedDeltaTime;
+            float alpha = 9.81f / toppleLc * Mathf.Sin(toppleAngle);
+            toppleOmega += alpha * tdt;
+            toppleAngle += toppleOmega * tdt;
+            if (toppleSlideVel > 0f)
+            {
+                toppleSlide = Mathf.Min(0.35f, toppleSlide + toppleSlideVel * tdt);
+                toppleSlideVel = Mathf.Max(0f, toppleSlideVel - 1.6f * tdt);
+            }
+            var toppleQ = Quaternion.AngleAxis(toppleAngle * Mathf.Rad2Deg, toppleAxis);
+            var baseNow = toppleBase + toppleDir * toppleSlide;
+            rb.MovePosition(baseNow);
+            rb.MoveRotation(toppleQ * toppleRot0);
+            if (head != null && headGo != null)
+            {
+                head.MovePosition(baseNow + toppleQ * headOff0);
+                head.MoveRotation(toppleQ * headRot0);
+            }
+            float topH = toppleHeight * Mathf.Cos(toppleAngle);
+            if (toppleAngle >= toppleContactAngle || topH <= 0.18f)
+            {
+                // Ground contact: hand over to PhysX with damped
+                // velocities -- a small settle/bounce under friction,
+                // never a launch. Head hinge may tear off now (its
+                // breakForce is far above topple-phase hinge loads).
+                toppling = false;
+                rb.isKinematic = false;
+                rb.sleepThreshold = 0.005f;
+                // Keep a real share of the fall energy: CoM tangential
+                // velocity + 60% angular, friction/damping settle it.
+                var comOff = toppleQ * (toppleRot0 * toppleComLocal);
+                rb.SetVel(Vector3.Cross(toppleAxis, comOff) * toppleOmega * 0.6f
+                          + toppleDir * toppleSlideVel * 0.3f);
+                rb.angularVelocity = toppleAxis * toppleOmega * 0.6f;
+                if (head != null)
+                {
+                    head.isKinematic = false;
+                    head.SetVel(Vector3.Cross(toppleAxis, toppleQ * headOff0) * toppleOmega * 0.6f);
+                    head.angularVelocity = toppleAxis * toppleOmega * 0.6f;
+                }
+#if UNITY_6000_0_OR_NEWER
+                rb.linearDamping = 0.35f; rb.angularDamping = 0.8f;
+#else
+                rb.drag = 0.35f; rb.angularDrag = 0.8f;
+#endif
+                Debug.Log("TOPPLE_LAND kind=" + (inst != null ? inst.kind.ToString() : "?")
+                          + " omega=" + toppleOmega.ToString("F2")
+                          + " baseSlide=" + toppleSlide.ToString("F2"));
+            }
+            return;
+        }
+        // Parked car pushed by the player: tyre friction on the road plane.
         if (!carMode || rb == null || released) return;
         float dt = Time.fixedDeltaTime;
         var v = rb.GetVel(); v.y = 0f;
