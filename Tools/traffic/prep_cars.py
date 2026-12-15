@@ -141,20 +141,86 @@ def find_wheels(inst, extra_re=None):
     return wheels, cand
 
 
-def split_parts(inst, wheels, cand):
+def geo_wheels(inst):
+    """Wheels found by shape: tyres/rims are separate pieces of mesh that are round in the
+    side view, 0.5-1.0 m across, touching the ground and outboard. Works on merged meshes."""
+    allv = np.concatenate([i['v'] for i in inst])
+    W = allv[:, 0].max() - allv[:, 0].min()
+    comps = []   # (inst k, face idx array, lo, hi)
+    for k, i in enumerate(inst):
+        f = i['f']
+        cen = i['v'][f].mean(1)
+        low = np.where((cen[:, 1] < 1.1) & (np.abs(cen[:, 0]) > W * 0.2))[0]
+        if len(low) == 0:
+            continue
+        sub = f[low]
+        # connected components over shared vertex ids (union-find)
+        par = {}
+        def find(a):
+            while par.get(a, a) != a:
+                par[a] = par.get(par[a], par[a]); a = par[a]
+            return a
+        for t in sub:
+            ra, rb, rc = find(t[0]), find(t[1]), find(t[2])
+            par.setdefault(ra, ra)
+            if rb != ra: par[rb] = ra
+            if rc != ra and rc != rb: par[rc] = ra
+        roots = np.array([find(t[0]) for t in sub])
+        for r in np.unique(roots):
+            fi = low[roots == r]
+            if len(fi) < 8:
+                continue
+            V = i['v'][np.unique(f[fi])]
+            comps.append((k, fi, V.min(0), V.max(0)))
+    wheels, assign = {}, {}
+    for q, (sx, sz) in {'FL': (-1, 1), 'FR': (1, 1), 'RL': (-1, -1), 'RR': (1, -1)}.items():
+        best = None
+        for c in comps:
+            lo, hi = c[2], c[3]
+            cx, cz = (lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2
+            if np.sign(cx) != sx or np.sign(cz) != sz:
+                continue
+            dy, dz = hi[1] - lo[1], hi[2] - lo[2]
+            if not (0.45 < dy < 1.05 and 0.45 < dz < 1.05 and abs(dy - dz) < 0.2 * max(dy, dz) and lo[1] < 0.12):
+                continue
+            score = dy * (hi[0] - lo[0] + 0.05)
+            if best is None or score > best[0]:
+                best = (score, c)
+        if best is None:
+            return None, None
+        lo, hi = best[1][2], best[1][3]
+        r = max(hi[1] - lo[1], hi[2] - lo[2]) / 2
+        cen = np.array([(lo[0] + hi[0]) / 2, lo[1] + (hi[1] - lo[1]) / 2, (lo[2] + hi[2]) / 2])
+        wheels[q] = dict(c=cen, r=r, w=hi[0] - lo[0])
+        for c in comps:   # rim, spokes, nuts, discs: round pieces centred on the same axle
+            clo, chi = c[2], c[3]
+            cc = (clo + chi) / 2
+            dy, dz = chi[1] - clo[1], chi[2] - clo[2]
+            if np.hypot(cc[1] - cen[1], cc[2] - cen[2]) > 0.06 or abs(cc[0] - cen[0]) > 0.35:
+                continue
+            if max(dy, dz) > 0.25 and abs(dy - dz) > 0.25 * max(dy, dz):
+                continue   # not round (a caliper or a fender liner)
+            assign.setdefault(c[0], []).append((c[1], 'Wheel_' + q))
+    return wheels, assign
+
+
+def split_parts(inst, wheels, cand, assign=None):
     """faces -> part name, per instance"""
-    parts = []   # (partname, inst_index, face_mask)
+    parts = []
     for k, i in enumerate(inst):
         nf = len(i['f'])
-        assign = np.array(['Body'] * nf, dtype=object)
-        if wheels is not None and k in cand:
+        out = np.array(['Body'] * nf, dtype=object)
+        if assign is not None:
+            for fi, pn in assign.get(k, []):
+                out[fi] = pn
+        elif wheels is not None and k in cand:
             cen = i['v'][i['f']].mean(1)
             for q, w in wheels.items():
                 d = np.hypot(cen[:, 1] - w['c'][1], cen[:, 2] - w['c'][2])
                 m = (d < w['r'] * 1.08) & (np.abs(cen[:, 0] - w['c'][0]) < max(0.35, w['w']))
-                assign[m] = 'Wheel_' + q
-        for pn in np.unique(assign):
-            parts.append((pn, k, assign == pn))
+                out[m] = 'Wheel_' + q
+        for pn in np.unique(out):
+            parts.append((pn, k, out == pn))
     return parts
 
 
@@ -365,7 +431,49 @@ def write_text_meta(path, guid):
         f.write(f'fileFormatVersion: 2\nguid: {guid}\nTextScriptImporter:\n  externalObjects: {{}}\n  userData: \n  assetBundleName: \n  assetBundleVariant: \n')
 
 
-def export_materials(cid, mats, repo, cfg, texmax):
+LAMP_NAME_RE = re.compile(r'(light|lamp|lens|led|indicator|signal|blinker|turn|brake|stop|reverse|tail|head|drl|reflector)', re.I)
+
+
+def lamp_zones(inst, mats, mat_index, length):
+    """0 none, 1 head, 2 tail/brake, 3 indicator (amber), 4 reverse. By name/emission/colour + where the faces are."""
+    acc = {}
+    for i in inst:
+        k = mat_index[id(i['mat'])]
+        cen = i['v'][i['f']].mean(1)
+        a = acc.setdefault(k, [0.0, 0.0, 0.0, 0.0, 0])   # sum z, sum y, sum |x|, area-ish, faces
+        a[0] += cen[:, 2].sum(); a[1] += cen[:, 1].sum(); a[2] += np.abs(cen[:, 0]).sum(); a[4] += len(cen)
+    zones = [0] * len(mats)
+    for k, m in enumerate(mats):
+        if k not in acc or acc[k][4] == 0:
+            continue
+        name = mat_name(m)
+        if GLASS_RE.search(name) and re.search(r'(window|windshield|windscreen)', name, re.I):
+            continue
+        em = getattr(m, 'emissiveFactor', None)
+        emissive = em is not None and np.max(to_rgb01(em, 3)) > 0.05
+        if not (LAMP_NAME_RE.search(name) or emissive):
+            continue
+        if re.search(r'(interior|dash|cabin|gauge|screen|seat)', name, re.I):
+            continue
+        z = acc[k][0] / acc[k][4]; y = acc[k][1] / acc[k][4]
+        if y < 0.25 or y > 1.6:
+            continue
+        col = to_rgb01(getattr(m, 'baseColorFactor', None))[:3]
+        amber = col[0] > 0.6 and 0.25 < col[1] < 0.7 and col[2] < 0.3
+        red = col[0] > 0.35 and col[1] < 0.25 and col[2] < 0.25
+        nm = name.lower()
+        if 'indicator' in nm or 'turn' in nm or 'blinker' in nm or 'orange' in nm or amber:
+            zones[k] = 3 if abs(z) > 0.25 * length else 0
+        elif z > 0.3 * length:
+            zones[k] = 1
+        elif z < -0.3 * length:
+            zones[k] = 4 if ('reverse' in nm or 'backup' in nm) else 2
+        if zones[k] == 1 and red:
+            zones[k] = 0
+    return zones
+
+
+def export_materials(cid, mats, repo, cfg, texmax, zones=None):
     texdir = os.path.join(repo, 'Assets', 'TrafficTex')
     matdir = os.path.join(repo, 'Assets', 'Resources', 'Traffic', 'Mats')
     os.makedirs(texdir, exist_ok=True); os.makedirs(matdir, exist_ok=True)
@@ -438,7 +546,13 @@ def export_materials(cid, mats, repo, cfg, texmax):
             kws.append('_NORMALMAP')
         if mg:
             kws.append('_METALLICGLOSSMAP')
-        if np.max(em) > 0.01 or tex['_EmissionMap']:
+        if zones is not None and zones[k] > 0:
+            # lamp: emission driven at runtime (off until lit); keyword baked so the variant ships
+            kws.append('_EMISSION')
+            colors['_EmissionColor'] = [0, 0, 0, 1]
+            if cat == 1:
+                cat = 3
+        elif np.max(em) > 0.01 or tex['_EmissionMap']:
             kws.append('_EMISSION')
             colors['_EmissionColor'] = list(np.minimum(em if np.max(em) > 0.01 else np.ones(3), 1.0) * 0.8) + [1.0]
         else:
@@ -462,11 +576,11 @@ def write_bytes(path, info, parts_out, mats_out):
     b = io.BytesIO()
     def ws(s):
         e = s.encode('utf-8'); b.write(struct.pack('<H', len(e))); b.write(e)
-    b.write(b'TCAR'); b.write(struct.pack('<i', 2))
+    b.write(b'TCAR'); b.write(struct.pack('<i', 3))
     b.write(struct.pack('<5f', info['length'], info['width'], info['height'], info['wheelR'], info['wheelbase']))
     b.write(struct.pack('<i', len(mats_out)))
-    for mname, cat, orig in mats_out:
-        ws(mname); b.write(struct.pack('<B', cat)); ws(orig)
+    for mname, cat, orig, zone, side in mats_out:
+        ws(mname); b.write(struct.pack('<B', cat)); ws(orig); b.write(struct.pack('<Bb', zone, side))
     b.write(struct.pack('<i', len(parts_out)))
     for pname, pivot, subs in parts_out:
         ws(pname); b.write(struct.pack('<3f', *pivot))
@@ -508,7 +622,13 @@ def process(cfg, raw, repo):
     keep = [k for k in range(len(inst)) if abs(cents[k][0] - med[0]) < 1.3 * ext[0] and abs(cents[k][2] - med[2]) < 1.3 * ext[2]]
     inst = [inst[k] for k in keep]
     scale = canonicalise(inst, cfg['front'], cfg['length'])
-    wheels, cand = (None, []) if cfg.get('nowheels') else find_wheels(inst, cfg.get('wheel'))
+    assign = None
+    if cfg.get('geowheels'):
+        wheels, cand = None, []
+    else:
+        wheels, cand = find_wheels(inst, cfg.get('wheel'))
+    if wheels is None:
+        wheels, assign = geo_wheels(inst)
     allv = np.concatenate([i['v'] for i in inst])
     lo, hi = allv.min(0), allv.max(0)
     # unique materials
@@ -517,11 +637,26 @@ def process(cfg, raw, repo):
         key = id(i['mat'])
         if key not in mat_index:
             mat_index[key] = len(mats); mats.append(i['mat'])
-    mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024))
-    parts = split_parts(inst, wheels, cand)
+    zones = lamp_zones(inst, mats, mat_index, cfg['length'])
+    mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024), zones)
+    # lamp materials get a left and a right slot so indicators can blink per side
+    ext, ext_index = [], {}
+    for k, mo in enumerate(mats_out):
+        sides = (-1, 1) if zones[k] > 0 else (0,)
+        for sd in sides:
+            ext_index[(k, sd)] = len(ext); ext.append((mo[0], mo[1], mo[2], zones[k], sd))
+    parts = split_parts(inst, wheels, cand, assign)
     groups = {}
     for pname, k, mask in parts:
-        groups.setdefault(pname, {}).setdefault(mat_index[id(inst[k]['mat'])], []).append((k, mask))
+        mk = mat_index[id(inst[k]['mat'])]
+        if zones[mk] > 0:
+            cx = inst[k]['v'][inst[k]['f']].mean(1)[:, 0]
+            for sd in (-1, 1):
+                m2 = mask & ((cx < 0) if sd < 0 else (cx >= 0))
+                if m2.any():
+                    groups.setdefault(pname, {}).setdefault(ext_index[(mk, sd)], []).append((k, m2))
+        else:
+            groups.setdefault(pname, {}).setdefault(ext_index[(mk, 0)], []).append((k, mask))
     parts_out = []
     for pname in ['Body', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']:
         if pname not in groups:
@@ -548,11 +683,11 @@ def process(cfg, raw, repo):
     outdir = os.path.join(repo, 'Assets', 'Resources', 'Traffic', 'Cars')
     os.makedirs(outdir, exist_ok=True)
     bp = os.path.join(outdir, cid + '.bytes')
-    size = write_bytes(bp, info, parts_out, mats_out)
+    size = write_bytes(bp, info, parts_out, ext)
     write_text_meta(bp, guid_for(cid + '.bytes'))
     report = dict(id=cid, tris_in=n0, tris_out=n1, bytes=size, wheels=bool(wheels), info={k: round(v, 3) for k, v in info.items()},
                   paint=[m[2] for m in mats_out if m[1] == 1], glass=[m[2] for m in mats_out if m[1] == 2],
-                  wheel_parts=len(cand), mats=len(mats_out))
+                  wheel_parts=len(cand), mats=len(mats_out), lamps={z: [mats_out[k][2] for k in range(len(mats_out)) if zones[k] == z] for z in (1, 2, 3, 4)})
     return report, inst, wheels
 
 

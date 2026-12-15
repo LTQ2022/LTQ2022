@@ -45,6 +45,8 @@ public static class CarLibrary
         public float length, width, height, wheelR, wheelbase;
         public Material[] mats;
         public byte[] matCat;            // 0 generic, 1 paint, 2 glass, 3 light, 4 tyre
+        public byte[] matZone;           // lamps: 0 none, 1 head, 2 tail/brake, 3 indicator, 4 reverse
+        public sbyte[] matSide;          // lamps: -1 left, +1 right (car's own x)
         public readonly List<Part> parts = new List<Part>();
     }
 
@@ -127,14 +129,15 @@ public static class CarLibrary
         using (var br = new BinaryReader(new MemoryStream(data)))
         {
             if (new string(br.ReadChars(4)) != "TCAR") throw new Exception("bad magic");
-            br.ReadInt32();
+            if (br.ReadInt32() != 3) throw new Exception("old car format");
             m.length = br.ReadSingle(); m.width = br.ReadSingle(); m.height = br.ReadSingle();
             m.wheelR = br.ReadSingle(); m.wheelbase = br.ReadSingle();
             int nm = br.ReadInt32();
-            m.mats = new Material[nm]; m.matCat = new byte[nm];
+            m.mats = new Material[nm]; m.matCat = new byte[nm]; m.matZone = new byte[nm]; m.matSide = new sbyte[nm];
             for (int i = 0; i < nm; i++)
             {
                 string name = Str(br); m.matCat[i] = br.ReadByte(); Str(br);
+                m.matZone[i] = br.ReadByte(); m.matSide[i] = br.ReadSByte();
                 m.mats[i] = Resources.Load<Material>("Traffic/Mats/" + name);
                 if (m.mats[i] == null) { m.mats[i] = Fallback(); Debug.LogWarning("CARLIB missing material " + name); }
             }
@@ -226,6 +229,8 @@ public static class CarLibrary
         var m = GetModel(id);
         if (m == null) return null;
         var root = new GameObject("Car_" + id);
+        var info = root.AddComponent<CarInfo>();
+        info.id = id; info.model = m;
         var visual = new GameObject("visual");
         visual.transform.SetParent(root.transform, false);
         foreach (var p in m.parts)
@@ -247,11 +252,11 @@ public static class CarLibrary
             var mats = new Material[p.matIndex.Length];
             for (int i = 0; i < mats.Length; i++) mats[i] = m.mats[p.matIndex[i]];
             mr.sharedMaterials = mats;
+            for (int i = 0; i < mats.Length; i++)
+                if (m.matZone[p.matIndex[i]] != 0) info.lampSlots.Add(new CarInfo.LampSlot { r = mr, slot = i, zone = m.matZone[p.matIndex[i]], side = m.matSide[p.matIndex[i]], src = mats[i] });
             mr.lightProbeUsage = LightProbeUsage.Off;
             mr.reflectionProbeUsage = ReflectionProbeUsage.BlendProbes;
         }
-        var info = root.AddComponent<CarInfo>();
-        info.id = id; info.model = m;
         // collision: lower body box (bumper to bumper) + cabin box, real dims
         var bc = root.AddComponent<BoxCollider>();
         bc.center = new Vector3(0f, m.height * 0.32f, 0f);
@@ -262,6 +267,7 @@ public static class CarLibrary
         cc.center = new Vector3(0f, m.height * 0.77f, -m.length * 0.04f);
         cc.size = new Vector3(m.width * 0.70f, m.height * 0.42f, m.length * 0.48f);
         if (paint.HasValue && m.spec.paintable) SetPaint(root, paint.Value);
+        root.AddComponent<CarLamps>();
         return root;
     }
 
@@ -346,6 +352,8 @@ public class CarInfo : MonoBehaviour
     public string id;
     public CarLibrary.Model model;
     public Color paint = Color.white;
+    public struct LampSlot { public MeshRenderer r; public int slot; public byte zone; public sbyte side; public Material src; }
+    public readonly List<LampSlot> lampSlots = new List<LampSlot>();
     readonly Dictionary<Material, Material> sources = new Dictionary<Material, Material>();
     public void RememberSource(Material inst, Material src) { sources[inst] = src; }
     public Material SourceOf(Material inst) { Material s; return inst != null && sources.TryGetValue(inst, out s) ? s : null; }

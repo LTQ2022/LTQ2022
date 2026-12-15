@@ -110,7 +110,7 @@
   "tris": 70000,
   "paint": "^Doorpaint1Mtl$",
   "wheel": "Wheel0\\d+1Mtl",
-  "nowheels": true
+  "geowheels": true
  },
  {
   "id": "porsche_911gt3",
@@ -139,7 +139,7 @@
   "tris": 70000,
   "paint": "^Metallic_3$",
   "wheel": "Actires1Mtl|(^| )_(59|60|61|62)( |$)",
-  "nowheels": true
+  "geowheels": true
  },
  {
   "id": "rr_spectre",

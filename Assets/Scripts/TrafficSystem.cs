@@ -407,6 +407,11 @@ public class TrafficSystem : MonoBehaviour
         {
             lodTimer = 0.5f;
             foreach (var c in cars) c.UpdateLod(Flat(c.transform.position - pp));
+            // real headlight beams only on the few cars nearest the player (mobile budget)
+            bool night = CarLamps.IsNight;
+            cars.Sort((a, b) => (a == null || b == null) ? 0 : Flat(a.transform.position - pp).CompareTo(Flat(b.transform.position - pp)));
+            for (int i = 0; i < cars.Count; i++)
+                if (cars[i] != null && cars[i].lamps != null) cars[i].lamps.SetRealLights(night && i < CarLamps.RealLightBudget && Flat(cars[i].transform.position - pp) < 70f);
         }
     }
 
@@ -478,6 +483,19 @@ public class TrafficSystem : MonoBehaviour
             if (c.lat == 0f) c.indicator = 0;
         }
 
+        // lamps: brake lights, indicators before a turn (last 35 m) and during a lane change
+        if (c.lamps != null)
+        {
+            c.lamps.Brake = c.braking;
+            int ind = c.indicator;
+            if (ind == 0 && c.nextPath != null && p.isLane && p.length - c.s < 35f && c.nextPath.pts.Length > 2)
+            {
+                var d0 = Dir(p); var np0 = c.nextPath.pts; var d1 = (np0[np0.Length - 1] - np0[np0.Length - 2]).normalized;
+                float cr = d0.x * d1.z - d0.z * d1.x;
+                if (Vector3.Dot(d0, d1) < 0.5f) ind = cr > 0f ? -1 : 1;
+            }
+            c.lamps.Indicator = ind;
+        }
         c.s += c.v * dt;
         int guard = 0;
         while (c.s > c.path.length && guard++ < 4)
@@ -833,6 +851,7 @@ public class TrafficCar : MonoBehaviour
     internal bool sweepStatic, dead, dynamicMode, braking;
     internal int indicator;                 // -1 left / +1 right while changing lanes
     internal Rigidbody body;
+    internal CarLamps lamps;
     Renderer[] rends;
     Transform[] wheels;
     Transform wFL, wFR;
@@ -859,6 +878,7 @@ public class TrafficCar : MonoBehaviour
         body.interpolation = RigidbodyInterpolation.None;
         body.collisionDetectionMode = CollisionDetectionMode.ContinuousSpeculative;
         rends = GetComponentsInChildren<Renderer>();
+        lamps = GetComponent<CarLamps>();
         wheels = CarLibrary.Wheels(gameObject);
         var vis = transform.Find("visual");
         if (vis != null) { wFL = vis.Find("Wheel_FL"); wFR = vis.Find("Wheel_FR"); }
