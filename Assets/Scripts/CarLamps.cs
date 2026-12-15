@@ -9,6 +9,7 @@ using UnityEngine;
 //           spot lights on the cars close to the camera, max 6 cars)
 //   tail:   dim red at night; brake = bright red whenever the car brakes
 //   indicator: amber, 1.5 Hz (85 flashes/min, ECE R48), per side
+//   zone 7: red indicator, zone 8: US combined red brake/turn lamp
 //   reverse: white while reversing
 // Set Brake / Indicator / Reverse / Hazard from the driver (traffic AI or the
 // player). Night is automatic (sun below the horizon) unless NightOverride is set.
@@ -67,6 +68,12 @@ public class CarLamps : MonoBehaviour
                 case 1: e = night ? LowBeam : DRL; break;
                 case 2: e = Brake ? BrakeOn : night ? TailOn : Color.black; break;
                 case 3: e = (ls.side < 0 ? (key & 8) != 0 : (key & 16) != 0) ? Amber : Color.black; break;
+                case 7: e = (ls.side < 0 ? (key & 8) != 0 : (key & 16) != 0) ? BrakeOn : Color.black; break;
+                case 8:   // US-style: tail/brake lamp that also blinks red as the indicator
+                    bool ind = Hazard || (ls.side < 0 ? Indicator < 0 : Indicator > 0);
+                    if (ind) e = (ls.side < 0 ? (key & 8) != 0 : (key & 16) != 0) ? BrakeOn : Color.black;
+                    else e = Brake ? BrakeOn : night ? TailOn : Color.black;
+                    break;
                 case 4: e = Reverse ? ReverseOn : Color.black; break;
                 case 5: e = sr ? new Color(1f, 0.05f, 0.05f) * 4f : Color.black; break;
                 case 6: e = sb ? new Color(0.1f, 0.25f, 1f) * 4f : Color.black; break;

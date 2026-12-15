@@ -683,6 +683,10 @@ def write_bytes(path, info, parts_out, mats_out):
     return b.tell()
 
 
+_ip = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'indicators.json')
+INDICATORS = json.load(open(_ip)) if os.path.exists(_ip) else {}
+
+
 def process(cfg, raw, repo):
     cid = cfg['id']
     src = os.path.join(raw, cfg['uid'] + '.glb')
@@ -755,6 +759,58 @@ def process(cfg, raw, repo):
                             rest &= ~m2
             if rest.any():
                 groups.setdefault(pname, {}).setdefault(ext_slot(mk, 0, 0), []).append((k, rest))
+    # no turn signals on the model: cut them out of the model's own head / tail lamp lens,
+    # at the spot the real car has them (Tools/traffic/indicators.json, researched per car).
+    # Same faces, nothing added. Zone 3 amber, 7 red indicator, 8 US-style red brake+turn.
+    if not any(e[3] == 3 for e in ext) and 'Body' in groups:
+        body = groups['Body']
+        ind = INDICATORS.get(cid, {})
+        for z, key in ((1, 'front'), (2, 'rear')):
+            pos = ind.get(key, 'outer')
+            if pos in ('bumper', 'mirror'):
+                pos = 'outer'          # no lens there on this model: nearest part of the cluster
+            red = z == 2 and ind.get('rear_color') == 'red'
+            slots = [si for si in list(body.keys()) if ext[si][3] == z]
+            if not slots:
+                continue
+            if pos == 'whole':
+                if z == 2:
+                    for si in slots:
+                        mk_ = [kk for kk, vv in ext_index.items() if vv == si][0][0]
+                        body.setdefault(ext_slot(mk_, 8, ext[si][4]), []).extend(body.pop(si))
+                continue
+            ax = 1 if pos in ('lower', 'upper') else 0
+            for sd in (-1, 1):
+                ss = [si for si in slots if ext[si][4] == sd]
+                vals = [np.abs(inst[k]['v'][inst[k]['f'][m]].mean(1)[:, ax]) if ax == 0 else inst[k]['v'][inst[k]['f'][m]].mean(1)[:, 1]
+                        for si in ss for k, m in body[si]]
+                if not vals:
+                    continue
+                vals = np.concatenate(vals)
+                if len(vals) < 4:
+                    continue
+                v0, v1 = np.percentile(vals, 2), np.percentile(vals, 98)
+                if v1 - v0 < 0.04:
+                    continue
+                for si in ss:
+                    keep, move = [], []
+                    for k, m in body[si]:
+                        c = inst[k]['v'][inst[k]['f']].mean(1)
+                        a = np.abs(c[:, 0]) if ax == 0 else c[:, 1]
+                        sel = {'outer': a > v0 + 0.68 * (v1 - v0), 'inner': a < v0 + 0.32 * (v1 - v0),
+                               'lower': a < v0 + 0.32 * (v1 - v0), 'upper': a > v0 + 0.68 * (v1 - v0)}[pos]
+                        mo = m & sel
+                        if mo.any():
+                            move.append((k, mo))
+                        if (m & ~mo).any():
+                            keep.append((k, m & ~mo))
+                    if move:
+                        mk_ = [kk for kk, vv in ext_index.items() if vv == si][0][0]
+                        body.setdefault(ext_slot(mk_, 7 if red else 3, sd), []).extend(move)
+                        if keep:
+                            body[si] = keep
+                        else:
+                            del body[si]
     parts_out = []
     for pname in ['Body', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']:
         if pname not in groups:
