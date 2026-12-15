@@ -60,8 +60,22 @@ public static class GarageSystem
     static List<CarLibrary.Spec> GarageCars()
     {
         var l = new List<CarLibrary.Spec>();
+        // settings list: all 31 cars, luxury first, then street cars, then police / SWAT
+        foreach (var k in new[] { CarLibrary.Kind.Luxury, CarLibrary.Kind.Car, CarLibrary.Kind.Police, CarLibrary.Kind.Swat })
+            foreach (var s in CarLibrary.All) if (s.kind == k) l.Add(s);
+        return l;
+    }
+
+    static List<CarLibrary.Spec> ParkCars()
+    {
+        var l = new List<CarLibrary.Spec>();
         foreach (var s in CarLibrary.All) if (s.garage) l.Add(s);
         return l;
+    }
+
+    static string GroupName(CarLibrary.Kind k)
+    {
+        switch (k) { case CarLibrary.Kind.Luxury: return "豪车"; case CarLibrary.Kind.Car: return "普通车"; default: return "警车 / 特警"; }
     }
 
     // ---------------------------------------------------------------- parked at spawn
@@ -69,7 +83,7 @@ public static class GarageSystem
     {
         ClearParked();
         if (!GarageSettings.ParkAtSpawn) return new List<GameObject>(parked);
-        var specs = GarageCars();
+        var specs = ParkCars();
         // 深南大道 eastbound, outer kerb lane (15.25 m from the centre line); the
         // spawn lane is 8.25 m out, so the bays are 7.0 m to the right of it.
         var spawn = ShenzhenBuilder.CarSpawn;
@@ -164,7 +178,7 @@ public static class GarageSystem
         rowStyle.fontSize = Mathf.RoundToInt(14f * u); noteStyle.fontSize = Mathf.RoundToInt(12f * u); headStyle.fontSize = Mathf.RoundToInt(13f * u);
         float y0 = y;
         var cars = GarageCars();
-        GUI.Label(new Rect(x, y, w, 20f * u), "车库 · 点车名选中，选颜色后点“召唤”", headStyle);
+        GUI.Label(new Rect(x, y, w, 20f * u), "车库（31 辆）· 点车名选中，选颜色后点“召唤”", headStyle);
         y += 26f * u;
         // park-at-spawn toggle
         var tr = new Rect(x, y, w, 34f * u);
@@ -176,6 +190,12 @@ public static class GarageSystem
         for (int i = 0; i < cars.Count; i++)
         {
             var s = cars[i];
+            bool g0 = i == 0 || cars[i - 1].kind != s.kind;
+            if (g0 && !(s.kind == CarLibrary.Kind.Swat && i > 0 && cars[i - 1].kind == CarLibrary.Kind.Police))
+            {
+                GUI.Label(new Rect(x, y, w, 22f * u), GroupName(s.kind), headStyle);
+                y += 26f * u;
+            }
             var r = new Rect(x, y, w, 38f * u);
             LiquidGlassUI.DrawBar(r, LiquidGlassUI.Layer.Bar, selected == i ? 0.6f : 0f, 0f, 1f);
             if (GUI.Button(r, "", GUIStyle.none)) selected = selected == i ? -1 : i;
