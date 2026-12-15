@@ -3,8 +3,8 @@ using UnityEngine;
 
 // =====================================================================
 // 车灯 CarLamps (ai2-traffic) -- lights for every CarLibrary car.
-// The lamp lenses of each model (found offline by name/colour/position and
-// split left/right) light up like the real thing:
+// The lamp lenses of each model (found offline by name/colour/position, or
+// cut out of the shared body texture by colour under the lens; split left/right) light up like the real thing:
 //   head:   daytime running glow always; low beam at night (+ two real
 //           spot lights on the cars close to the camera, max 6 cars)
 //   tail:   dim red at night; brake = bright red whenever the car brakes
@@ -15,7 +15,7 @@ using UnityEngine;
 // =====================================================================
 public class CarLamps : MonoBehaviour
 {
-    public bool Brake, Reverse, Hazard;
+    public bool Brake, Reverse, Hazard, Strobe;   // Strobe: police red/blue light bar (zones 5/6)
     public int Indicator;                       // -1 left, 0 off, +1 right
     public static int NightOverride = -1;       // -1 auto, 0 day, 1 night
     public static int RealLightBudget = 6;
@@ -46,72 +46,6 @@ public class CarLamps : MonoBehaviour
 
     void Awake() { info = GetComponent<CarInfo>(); }
 
-    // ---- fallback lamps for models whose lenses are painted into the body texture ----
-    static Dictionary<string, float[]> spotsTxt;
-    static Mesh quad;
-
-    void Start()
-    {
-        if (info == null || info.model == null) return;
-        bool[] has = new bool[5];
-        foreach (var ls in info.lampSlots) has[ls.zone] = true;
-        if (has[1] && has[2] && has[3] && has[4]) return;
-        if (spotsTxt == null)
-        {
-            spotsTxt = new Dictionary<string, float[]>();
-            var ta = Resources.Load<TextAsset>("Traffic/lamps");
-            if (ta != null)
-                foreach (var line in ta.text.Split('\n'))
-                {
-                    var f = line.Trim().Split(' ');
-                    if (f.Length < 7) continue;
-                    var v = new float[6];
-                    for (int i = 0; i < 6; i++) float.TryParse(f[i + 1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v[i]);
-                    spotsTxt[f[0]] = v;
-                }
-        }
-        float[] p;
-        if (!spotsTxt.TryGetValue(info.id, out p)) return;
-        Material baseMat = null;
-        for (int i = 0; i < info.model.mats.Length; i++) if (info.model.mats[i] != null) { baseMat = info.model.mats[i]; break; }
-        if (baseMat == null) return;
-        var lens = new Material(baseMat) { name = "lamp_lens" };
-        foreach (var t in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_EmissionMap", "_OcclusionMap" }) if (lens.HasProperty(t)) lens.SetTexture(t, null);
-        lens.color = new Color(0.08f, 0.08f, 0.08f); lens.SetFloat("_Glossiness", 0.9f);
-        float hx = p[0], hy = p[1], hz = p[2], tx = p[3], ty = p[4], tz = p[5];
-        for (int sd = -1; sd <= 1; sd += 2)
-        {
-            if (!has[1]) AddLens(lens, 1, sd, new Vector3(sd * hx, hy, hz + 0.012f), true, 0.30f, 0.09f);
-            if (!has[2]) AddLens(lens, 2, sd, new Vector3(sd * tx, ty, tz - 0.012f), false, 0.28f, 0.08f);
-            if (!has[3]) { AddLens(lens, 3, sd, new Vector3(sd * (hx + 0.14f), hy - 0.02f, hz + 0.008f), true, 0.10f, 0.05f);
-                           AddLens(lens, 3, sd, new Vector3(sd * (tx + 0.13f), ty, tz - 0.008f), false, 0.09f, 0.05f); }
-            if (!has[4]) AddLens(lens, 4, sd, new Vector3(sd * Mathf.Max(0.2f, tx - 0.2f), ty - 0.09f, tz - 0.012f), false, 0.09f, 0.045f);
-        }
-        lastKey = int.MinValue;
-    }
-
-    void AddLens(Material lens, byte zone, int side, Vector3 pos, bool front, float w, float h)
-    {
-        if (quad == null)
-        {
-            quad = new Mesh { name = "lampQuad" };
-            quad.vertices = new[] { new Vector3(-0.5f, -0.5f, 0), new Vector3(0.5f, -0.5f, 0), new Vector3(0.5f, 0.5f, 0), new Vector3(-0.5f, 0.5f, 0) };
-            quad.normals = new[] { Vector3.forward, Vector3.forward, Vector3.forward, Vector3.forward };
-            quad.uv = new[] { Vector2.zero, Vector2.right, Vector2.one, Vector2.up };
-            quad.triangles = new[] { 0, 2, 1, 0, 3, 2 };
-            quad.RecalculateBounds();
-        }
-        var g = new GameObject("lamp" + zone);
-        g.transform.SetParent(transform, false);
-        g.transform.localPosition = pos;
-        g.transform.localRotation = front ? Quaternion.identity : Quaternion.Euler(0, 180, 0);
-        g.transform.localScale = new Vector3(w, h, 1);
-        g.AddComponent<MeshFilter>().sharedMesh = quad;
-        var mr = g.AddComponent<MeshRenderer>();
-        mr.sharedMaterial = lens; mr.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        info.lampSlots.Add(new CarInfo.LampSlot { r = mr, slot = 0, zone = zone, side = (sbyte)side, src = lens });
-    }
-
     void OnDestroy() { SetRealLights(false); }
 
     void LateUpdate()
@@ -119,7 +53,9 @@ public class CarLamps : MonoBehaviour
         if (info == null || info.lampSlots.Count == 0) return;
         bool night = IsNight;
         bool blink = (Time.time * 1.5f) % 1f < 0.5f;
-        int key = (night ? 1 : 0) | (Brake ? 2 : 0) | (Reverse ? 4 : 0) | ((Hazard || Indicator < 0) && blink ? 8 : 0) | ((Hazard || Indicator > 0) && blink ? 16 : 0);
+        float st = Time.time * 2.5f % 1f;
+        bool sr = Strobe && (st < 0.1f || (st > 0.18f && st < 0.28f)), sb = Strobe && ((st > 0.5f && st < 0.6f) || (st > 0.68f && st < 0.78f));
+        int key = (sr ? 32 : 0) | (sb ? 64 : 0) | (night ? 1 : 0) | (Brake ? 2 : 0) | (Reverse ? 4 : 0) | ((Hazard || Indicator < 0) && blink ? 8 : 0) | ((Hazard || Indicator > 0) && blink ? 16 : 0);
         if (key == lastKey) return;
         lastKey = key;
         foreach (var ls in info.lampSlots)
@@ -132,6 +68,8 @@ public class CarLamps : MonoBehaviour
                 case 2: e = Brake ? BrakeOn : night ? TailOn : Color.black; break;
                 case 3: e = (ls.side < 0 ? (key & 8) != 0 : (key & 16) != 0) ? Amber : Color.black; break;
                 case 4: e = Reverse ? ReverseOn : Color.black; break;
+                case 5: e = sr ? new Color(1f, 0.05f, 0.05f) * 4f : Color.black; break;
+                case 6: e = sb ? new Color(0.1f, 0.25f, 1f) * 4f : Color.black; break;
             }
             var mats = ls.r.sharedMaterials;
             if (ls.slot >= mats.Length) continue;
@@ -149,6 +87,8 @@ public class CarLamps : MonoBehaviour
         if (cache.TryGetValue(key, out m) && m != null) return m;
         m = new Material(src) { name = src.name + "_lit" };
         m.EnableKeyword("_EMISSION");
+        // the lens's own texture glows (lamps painted into the model's texture stay inside the model)
+        if (m.HasProperty("_MainTex") && m.GetTexture("_MainTex") != null && (m.GetTexture("_EmissionMap") == null)) m.SetTexture("_EmissionMap", m.GetTexture("_MainTex"));
         m.SetColor("_EmissionColor", e);
         m.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
         cache[key] = m;

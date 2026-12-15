@@ -4,12 +4,12 @@
 
 ## 文件
 - `Assets/Scripts/CarLibrary.cs` 车模加载（`Resources/Traffic/Cars/<id>.bytes` v3 + `Mats/*.mat` + `Assets/TrafficTex`），`Build(id, colour)`、`SetPaint`、`Wheels`。车名/真实参数在 `Resources/Traffic/catalog.txt`。
-- `Assets/Scripts/CarLamps.cs` 车灯：大灯/尾灯/刹车/转向/倒车，夜间自动；近处 6 辆有真实聚光灯。外部设 `Brake/Reverse/Indicator/Hazard`。模型自带灯罩的用模型的，没有的用 `lamps.txt` 位置补发光片。
+- `Assets/Scripts/CarLamps.cs` 车灯：大灯/尾灯/刹车/转向/倒车，夜间自动；近处 6 辆有真实聚光灯。外部设 `Brake/Reverse/Indicator/Hazard`。全部是模型自己的灯罩：有单独灯材质的直接用；灯画在车身贴图里的，离线按位置+贴图颜色把那几块面切出来单独发光，不额外加任何几何体。警灯同理（zone 5 红 / 6 蓝，`CarLamps.Strobe`）。
 - `Assets/Scripts/TrafficSystem.cs` 车流：人附近街区生成、信号灯、前方有车/人/玩家车停、换道、被撞变刚体、抢车、`Route()` A* 寻路、`FindSpawnPoint()`。
 - `Assets/Scripts/PedestrianSystem.cs` 人行道路人。
 - `Assets/Scripts/WantedSystem.cs` 通缉 0–5 星、警车/便衣/SWAT 追捕、警笛（程序合成）、警灯、甩掉、被捕。
 - `Assets/Scripts/GarageSystem.cs` 设置里的车库页：31 辆全列（豪车/普通/警车分组），选颜色、召唤；开局豪车停出生点路边（开关）。
-- `Tools/traffic/prep_cars.py` + `cars.json` 离线把 Sketchfab glb 转成 .bytes；`lamp_spots.py` 生成 lamps.txt。
+- `Tools/traffic/prep_cars.py` + `cars.json` 离线把 Sketchfab glb 转成 .bytes；
 
 ## GameMain 接入（Rabbit / 下一个 AI）
 1. 进深城：`TrafficSystem.EnsureFor(player)`；`PedestrianSystem.EnsureFor(player, 角色prefab[])`；`WantedSystem.EnsureFor(player)`；`GarageSystem.SpawnParked()`。切车/下车：各系统 `SetPlayer(t)`。离开：各 `Shutdown()`、`GarageSystem.ClearParked()`。

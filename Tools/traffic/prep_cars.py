@@ -473,6 +473,84 @@ def lamp_zones(inst, mats, mat_index, length):
     return zones
 
 
+def sample_tex(img, uv):
+    """albedo rgb at uv (n,2), wrap, gltf v flipped as trimesh gives it."""
+    a = np.asarray(img.convert('RGB'), np.float32) / 255.0
+    h, w = a.shape[:2]
+    x = (np.mod(uv[:, 0], 1.0) * (w - 1)).astype(int)
+    y = ((1.0 - np.mod(uv[:, 1], 1.0)) * (h - 1)).astype(int)
+    return a[y, x]
+
+
+def carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign):
+    """Lamps painted into a shared body texture: find the model's own lens faces
+    (by where they are, which way they face, and the texture colour under them) and
+    give them their own lamp slot. Nothing is added to the car; returns {inst: zone per face}."""
+    have = set(z for z in zones if z)
+    allv = np.concatenate([i['v'] for i in inst])
+    lo, hi = allv.min(0), allv.max(0)
+    L, W, H = hi[2] - lo[2], hi[0] - lo[0], hi[1] - lo[1]
+    police = cfg.get('kind') in ('police', 'swat') or cfg['id'].startswith(('police', 'swat'))
+    def spot(front, ylo, yhi):
+        band = allv[(np.abs(allv[:, 0]) > 0.22 * W) & (np.abs(allv[:, 0]) < 0.42 * W) & (allv[:, 1] > lo[1] + ylo * H) & (allv[:, 1] < lo[1] + yhi * H)]
+        if len(band) < 10:
+            return np.array([0.33 * W, 0.5 * H])
+        zz = band[:, 2]
+        sel = band[zz >= np.percentile(zz, 97)] if front else band[zz <= np.percentile(zz, 3)]
+        return np.array([np.median(np.abs(sel[:, 0])), np.median(sel[:, 1]) - lo[1]])
+    hs, ts = spot(True, 0.38, 0.62), spot(False, 0.45, 0.72)
+    out = {}
+    texcache = {}
+    for k, i in enumerate(inst):
+        mk = mat_index[id(i['mat'])]
+        if zones[mk]:
+            continue
+        m = i['mat']
+        f = i['f']; V = i['v']
+        tri = V[f]; c = tri.mean(1)
+        nrm = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        nrm /= np.maximum(1e-9, np.linalg.norm(nrm, axis=1))[:, None]
+        # colour under each face
+        fac = to_rgb01(getattr(m, 'baseColorFactor', None))[:3]
+        img = getattr(m, 'baseColorTexture', None)
+        if img is not None and i['uv'] is not None:
+            key = id(img)
+            if key not in texcache:
+                texcache[key] = img
+            col = sample_tex(img, i['uv'][f].mean(1)) * fac
+        else:
+            col = np.tile(fac, (len(f), 1))
+        r, g, b = col[:, 0], col[:, 1], col[:, 2]
+        lum = 0.3 * r + 0.59 * g + 0.11 * b
+        mx = col.max(1); mn = col.min(1); sat = (mx - mn) / np.maximum(mx, 1e-3)
+        red = (r > 0.3) & (r > 1.8 * g) & (r > 1.8 * b)
+        blue = (b > 0.3) & (b > 1.6 * r) & (b > 1.2 * g)
+        amber = (r > 0.55) & (g > 0.22) & (g < 0.7 * r) & (b < 0.35 * r)
+        white = (lum > 0.55) & (sat < 0.25)
+        ax = np.abs(c[:, 0]); y = c[:, 1] - lo[1]; z = c[:, 2]
+        lab = np.zeros(len(f), np.int8)
+        side_ok = (ax > 0.12 * W) & (ax < 0.5 * W) & (y > 0.25 * H) & (y < 0.75 * H)
+        front = side_ok & (z > hi[2] - 0.13 * L) & (nrm[:, 2] > 0.25)
+        rear = side_ok & (z < lo[2] + 0.12 * L) & (nrm[:, 2] < -0.25)
+        dh = np.hypot(ax - hs[0], y - hs[1]); dt = np.hypot(ax - ts[0], y - ts[1])
+        if 1 not in have:
+            lab[front & (dh < 0.2) & white] = 1
+        if 3 not in have:
+            lab[(front | rear) & amber] = 3
+        if 2 not in have:
+            lab[rear & red & (dt < 0.45)] = 2
+        if 4 not in have:
+            lab[rear & (dt < 0.13) & (lum > 0.88) & (sat < 0.15) & (lab == 0)] = 4
+        if police and not ({5, 6} & have):
+            roof = (y > 0.86 * H) & (np.abs(z - (lo[2] + hi[2]) / 2) < 0.35 * L) & (ax < 0.5 * W)
+            grille = (z > hi[2] - 0.1 * L) & (nrm[:, 2] > 0.3) & (y > 0.3 * H) & (y < 0.7 * H) & (sat > 0.6)
+            lab[(roof | grille) & red & (sat > 0.55)] = 5
+            lab[(roof | grille) & blue & (sat > 0.55)] = 6
+        if lab.any():
+            out[k] = lab
+    return out
+
+
 def export_materials(cid, mats, repo, cfg, texmax, zones=None):
     texdir = os.path.join(repo, 'Assets', 'TrafficTex')
     matdir = os.path.join(repo, 'Assets', 'Resources', 'Traffic', 'Mats')
@@ -641,22 +719,42 @@ def process(cfg, raw, repo):
     mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024), zones)
     # lamp materials get a left and a right slot so indicators can blink per side
     ext, ext_index = [], {}
-    for k, mo in enumerate(mats_out):
-        sides = (-1, 1) if zones[k] > 0 else (0,)
-        for sd in sides:
-            ext_index[(k, sd)] = len(ext); ext.append((mo[0], mo[1], mo[2], zones[k], sd))
+    def ext_slot(k, z, sd):
+        key = (k, z, sd)
+        if key not in ext_index:
+            mo = mats_out[k]
+            ext_index[key] = len(ext); ext.append((mo[0], mo[1], mo[2], z, sd))
+        return ext_index[key]
+    for k in range(len(mats_out)):
+        if zones[k] > 0:
+            ext_slot(k, zones[k], -1); ext_slot(k, zones[k], 1)
+        else:
+            ext_slot(k, 0, 0)
+    carve = carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign)
     parts = split_parts(inst, wheels, cand, assign)
     groups = {}
     for pname, k, mask in parts:
         mk = mat_index[id(inst[k]['mat'])]
+        cx = inst[k]['v'][inst[k]['f']].mean(1)[:, 0]
         if zones[mk] > 0:
-            cx = inst[k]['v'][inst[k]['f']].mean(1)[:, 0]
             for sd in (-1, 1):
                 m2 = mask & ((cx < 0) if sd < 0 else (cx >= 0))
                 if m2.any():
-                    groups.setdefault(pname, {}).setdefault(ext_index[(mk, sd)], []).append((k, m2))
+                    groups.setdefault(pname, {}).setdefault(ext_slot(mk, zones[mk], sd), []).append((k, m2))
         else:
-            groups.setdefault(pname, {}).setdefault(ext_index[(mk, 0)], []).append((k, mask))
+            lab = carve.get(k)
+            rest = mask.copy()
+            if lab is not None and pname == 'Body':
+                for z in np.unique(lab[mask]):
+                    if z == 0:
+                        continue
+                    for sd in (-1, 1):
+                        m2 = mask & (lab == z) & ((cx < 0) if sd < 0 else (cx >= 0))
+                        if m2.any():
+                            groups.setdefault(pname, {}).setdefault(ext_slot(mk, int(z), sd), []).append((k, m2))
+                            rest &= ~m2
+            if rest.any():
+                groups.setdefault(pname, {}).setdefault(ext_slot(mk, 0, 0), []).append((k, rest))
     parts_out = []
     for pname in ['Body', 'Wheel_FL', 'Wheel_FR', 'Wheel_RL', 'Wheel_RR']:
         if pname not in groups:
@@ -687,7 +785,7 @@ def process(cfg, raw, repo):
     write_text_meta(bp, guid_for(cid + '.bytes'))
     report = dict(id=cid, tris_in=n0, tris_out=n1, bytes=size, wheels=bool(wheels), info={k: round(v, 3) for k, v in info.items()},
                   paint=[m[2] for m in mats_out if m[1] == 1], glass=[m[2] for m in mats_out if m[1] == 2],
-                  wheel_parts=len(cand), mats=len(mats_out), lamps={z: [mats_out[k][2] for k in range(len(mats_out)) if zones[k] == z] for z in (1, 2, 3, 4)})
+                  wheel_parts=len(cand), mats=len(mats_out), lamps={z: sum(1 for e in ext if e[3] == z) for z in (1, 2, 3, 4, 5, 6)})
     return report, inst, wheels
 
 

@@ -15,7 +15,7 @@ using UnityEngine;
 // out of the way (ram physics via TrafficSystem.TryGetPushable).
 // Losing them: stay out of every unit's sight for 12 s + 4 s per star -> -1 star.
 // Busted: player car under 1.5 m/s with a unit within 7 m for 3 s -> OnBusted.
-// Sirens: light bar (red/blue strobe lights + emissive quads) + synthesized wail.
+// Sirens: the model's own light bar lenses strobe (CarLamps.Strobe) + red/blue light + synthesized wail.
 //
 // Rabbit wiring (GameMain):
 //   WantedSystem.EnsureFor(playerTransform)   (after TrafficSystem.EnsureFor)
@@ -250,7 +250,6 @@ public class PoliceUnit : MonoBehaviour
     List<Vector3> route;
     int ri;
     Light redL, blueL;
-    Renderer redQ, blueQ;
     AudioSource siren;
     Transform[] wheels = new Transform[4];
     static readonly Collider[] overlap = new Collider[8];
@@ -271,12 +270,10 @@ public class PoliceUnit : MonoBehaviour
         foreach (var t in GetComponentsInChildren<Transform>())
             for (int i = 0; i < 4; i++) if (t.name == wn[i]) wheels[i] = t;
 
-        // light bar: two strobing lights + emissive quads on the roof (SWAT: on the grille)
+        // light bar glow: two invisible strobing lights at the bar; the visible lenses are the model's own (CarLamps zones 5/6)
         float barY = swat ? H * 0.55f : H + 0.08f, barZ = swat ? L * 0.5f + 0.02f : -0.1f;
         redL = MakeLight(new Vector3(-0.35f, barY, barZ), new Color(1f, 0.05f, 0.05f));
         blueL = MakeLight(new Vector3(0.35f, barY, barZ), new Color(0.1f, 0.25f, 1f));
-        redQ = MakeBar(new Vector3(-0.32f, barY, barZ), new Color(1f, 0.05f, 0.05f));
-        blueQ = MakeBar(new Vector3(0.32f, barY, barZ), new Color(0.1f, 0.25f, 1f));
 
         siren = gameObject.AddComponent<AudioSource>();
         siren.clip = WantedSystem.SirenClip(); siren.loop = true; siren.spatialBlend = 1f;
@@ -291,22 +288,6 @@ public class PoliceUnit : MonoBehaviour
         var l = g.AddComponent<Light>(); l.type = LightType.Point; l.color = c; l.range = 18f; l.intensity = 0f;
         l.shadows = LightShadows.None; l.renderMode = LightRenderMode.ForceVertex;
         return l;
-    }
-
-    Renderer MakeBar(Vector3 lp, Color c)
-    {
-        var g = GameObject.CreatePrimitive(PrimitiveType.Cube);
-        Destroy(g.GetComponent<Collider>());
-        g.transform.SetParent(transform, false); g.transform.localPosition = lp;
-        g.transform.localScale = new Vector3(0.55f, 0.1f, 0.22f);
-        var r = g.GetComponent<Renderer>();
-        Material baseM = info != null && info.model != null && info.model.mats.Length > 0 ? info.model.mats[0] : r.sharedMaterial;
-        var m = new Material(baseM) { name = "lightbar" };
-        foreach (var t in new[] { "_MainTex", "_BumpMap", "_MetallicGlossMap", "_EmissionMap", "_OcclusionMap" }) if (m.HasProperty(t)) m.SetTexture(t, null);
-        m.color = c * 0.4f; m.EnableKeyword("_EMISSION"); m.SetColor("_EmissionColor", Color.black);
-        r.sharedMaterial = m; r.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
-        r.gameObject.name = "lightbar";
-        return r;
     }
 
     internal bool CanSee(Vector3 p)
@@ -325,8 +306,7 @@ public class PoliceUnit : MonoBehaviour
         bool r = (t < 0.1f) || (t > 0.18f && t < 0.28f), b = (t > 0.5f && t < 0.6f) || (t > 0.68f && t < 0.78f);
         bool on = Chasing;
         redL.intensity = on && r ? 6f : 0f; blueL.intensity = on && b ? 6f : 0f;
-        redQ.sharedMaterial.SetColor("_EmissionColor", on && r ? new Color(1f, 0.05f, 0.05f) * 4f : Color.black);
-        blueQ.sharedMaterial.SetColor("_EmissionColor", on && b ? new Color(0.1f, 0.25f, 1f) * 4f : Color.black);
+        if (lamps != null) lamps.Strobe = on;   // the model's own light bar lenses flash
         if (siren.isPlaying != on) { if (on) siren.Play(); else siren.Stop(); }
     }
 
