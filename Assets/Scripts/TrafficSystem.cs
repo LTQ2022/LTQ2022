@@ -749,6 +749,94 @@ public class TrafficSystem : MonoBehaviour
         return go;
     }
 
+    // ---------------------------------------------------------------- wanted-system helpers
+    public Transform Player { get { return player; } }
+
+    TrafficPath NearestLane(Vector3 p, float maxD)
+    {
+        if (!built) Build();
+        TrafficPath best = null; float bd = maxD;
+        foreach (var lp in lanePaths)
+        {
+            for (int i = 0; i + 1 < lp.pts.Length; i++)
+            {
+                float d = DistToSeg(p, lp.pts[i], lp.pts[i + 1]);
+                if (d < bd) { bd = d; best = lp; }
+            }
+        }
+        return best;
+    }
+
+    // a lane point between min and max metres from 'around', preferably out of the camera's view
+    public bool FindSpawnPoint(Vector3 around, float min, float max, Camera cam, out Vector3 pos, out Vector3 dir)
+    {
+        pos = around; dir = Vector3.forward;
+        if (!built) Build();
+        Vector3 fallbackP = Vector3.zero, fallbackD = Vector3.zero; bool haveFallback = false;
+        for (int tries = 0; tries < 60 && lanePaths.Count > 0; tries++)
+        {
+            var lp = lanePaths[UnityEngine.Random.Range(0, lanePaths.Count)];
+            float s = UnityEngine.Random.Range(0f, lp.length);
+            Vector3 p, t; lp.Eval(s, out p, out t);
+            float d = Flat(p - around);
+            if (d < min || d > max) continue;
+            bool seen = false;
+            if (cam != null)
+            {
+                var vp = cam.WorldToViewportPoint(p);
+                seen = vp.z > 0f && vp.x > -0.1f && vp.x < 1.1f && vp.y > -0.1f && vp.y < 1.1f &&
+                       !Physics.Linecast(cam.transform.position, p + Vector3.up, 1 << BuildingLayer, QueryTriggerInteraction.Ignore);
+            }
+            if (!seen) { pos = p; dir = t; return true; }
+            if (!haveFallback) { fallbackP = p; fallbackD = t; haveFallback = true; }
+        }
+        if (haveFallback) { pos = fallbackP; dir = fallbackD; return true; }
+        return false;
+    }
+
+    // road route from a to b over the lane graph (A*), as a list of points; null if none
+    public List<Vector3> Route(Vector3 a, Vector3 b, int maxExpand = 4000)
+    {
+        var start = NearestLane(a, 60f); var goal = NearestLane(b, 80f);
+        if (start == null || goal == null) return null;
+        var g = new Dictionary<TrafficPath, float>(); var prev = new Dictionary<TrafficPath, TrafficPath>();
+        var open = new List<KeyValuePair<float, TrafficPath>>();
+        g[start] = 0f; open.Add(new KeyValuePair<float, TrafficPath>(0f, start));
+        var closed = new HashSet<TrafficPath>();
+        int n = 0; bool found = start == goal;
+        while (open.Count > 0 && !found && n++ < maxExpand)
+        {
+            int bi = 0; for (int i = 1; i < open.Count; i++) if (open[i].Key < open[bi].Key) bi = i;
+            var cur = open[bi].Value; open.RemoveAt(bi);
+            if (!closed.Add(cur)) continue;
+            var nexts = new List<TrafficPath>(cur.next); nexts.AddRange(cur.neighbours);
+            foreach (var nx in nexts)
+            {
+                if (nx == null || closed.Contains(nx)) continue;
+                float ng = g[cur] + (cur.neighbours.Contains(nx) ? 6f : nx.length);
+                float og;
+                if (g.TryGetValue(nx, out og) && og <= ng) continue;
+                g[nx] = ng; prev[nx] = cur;
+                if (nx == goal) { found = true; break; }
+                open.Add(new KeyValuePair<float, TrafficPath>(ng + Flat(nx.pts[nx.pts.Length - 1] - b), nx));
+            }
+        }
+        if (!found) return null;
+        var chain = new List<TrafficPath>();
+        for (var c = goal; c != null; c = prev.ContainsKey(c) ? prev[c] : null) { chain.Add(c); if (c == start) break; }
+        chain.Reverse();
+        var pts = new List<Vector3>();
+        for (int k = 0; k < chain.Count; k++)
+        {
+            var cp = chain[k];
+            int i0 = 0, i1 = cp.pts.Length;
+            if (k == 0) { float sa = cp.Project(a); while (i0 + 1 < cp.pts.Length && cp.cum[i0 + 1] < sa) i0++; i0++; }
+            for (int i = Mathf.Min(i0, cp.pts.Length - 1); i < i1; i++) pts.Add(cp.pts[i]);
+        }
+        pts.Add(b);
+        return pts;
+    }
+
     // a police / swat unit for the wanted system, placed on the nearest lane at pos
     public TrafficCar SpawnUnit(string id, Vector3 nearPos)
     {
