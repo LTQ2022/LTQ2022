@@ -8,9 +8,9 @@
  },
  "mclaren_p1": {
   "front": "upper",
-  "rear": "outer",
+  "rear": "whole",
   "front_color": "amber",
-  "rear_color": "amber",
+  "rear_color": "red",
   "note": "front DRL blade; rear ends of thin LED strip, unverified"
  },
  "bugatti_chiron": {
@@ -20,20 +20,6 @@
   "rear_color": "amber",
   "note": "rear indicator in full-width 1.6m bar (Bugatti PR); ends assumed, unverified"
  },
- "aston_db11": {
-  "front": "upper",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "front DRL blade doubles; rear unverified"
- },
- "bentley_gt": {
-  "front": "outer",
-  "rear": "lower",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "unverified"
- },
  "lambo_urus": {
   "front": "upper",
   "rear": "upper",
@@ -41,68 +27,12 @@
   "rear_color": "amber",
   "note": "Y DRL doubles; rear unverified"
  },
- "nissan_gtr": {
-  "front": "outer",
-  "rear": "whole",
-  "front_color": "amber",
-  "rear_color": "red",
-  "note": "US: round lamps blink red; unverified"
- },
  "merc_g65": {
   "front": "upper",
   "rear": "upper",
   "front_color": "amber",
   "rear_color": "amber",
   "note": "front: fender-top pods above lamps; rear top segment, unverified"
- },
- "porsche_911gt3": {
-  "front": "upper",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "front 4-point DRL; rear ends of light bar, unverified"
- },
- "lexus_lfa": {
-  "front": "outer",
-  "rear": "inner",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "unverified"
- },
- "audi_r8": {
-  "front": "upper",
-  "rear": "lower",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "dynamic indicators, unverified"
- },
- "rr_spectre": {
-  "front": "upper",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "front in upper DRL; unverified"
- },
- "koenigsegg_jesko": {
-  "front": "outer",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "unverified"
- },
- "pagani_huayra": {
-  "front": "outer",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "unverified"
- },
- "ferrari_roma": {
-  "front": "upper",
-  "rear": "outer",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "front DRL slit doubles; rear unverified"
  },
  "police_fpiu": {
   "front": "outer",

@@ -1,19 +1,11 @@
 # id kind traffic_weight mass_kg power_kw top_kmh 0-100_s paintable garage display_name
 police_fpiu          police 1.0  2150 298 240 5.9  0 0 福特 警用拦截者SUV
-police_fpiu_unmarked police 0.4  2150 298 240 5.9  1 0 福特 警用拦截者SUV（便衣）
 swat_bearcat         swat   1.0  7700 224 130 20   0 0 伦科 BearCat 装甲车
 lambo_revuelto       luxury 0.25 1772 746 350 2.5  1 1 兰博基尼 Revuelto
 mclaren_p1           luxury 0.15 1490 673 350 2.8  1 1 迈凯伦 P1
 bugatti_chiron       luxury 0.10 1995 1103 420 2.4 1 1 布加迪 Chiron
-aston_db11           luxury 0.30 1760 447 322 3.9  1 1 阿斯顿·马丁 DB11
-bentley_gt           luxury 0.40 2165 404 318 4.0  1 1 宾利 欧陆GT V8
 lambo_urus           luxury 0.50 2197 478 305 3.6  1 1 兰博基尼 Urus
-nissan_gtr           luxury 0.30 1720 441 315 2.8  1 1 日产 GT-R Nismo
 merc_g65             luxury 0.60 2550 463 230 5.3  1 1 奔驰 AMG G65
-porsche_911gt3       luxury 0.50 1430 368 318 3.4  1 1 保时捷 911 GT3
-lexus_lfa            luxury 0.10 1480 412 325 3.7  1 1 雷克萨斯 LFA
-audi_r8              luxury 0.30 1595 456 331 3.1  1 1 奥迪 R8 V10
-rr_spectre           luxury 0.30 2890 430 250 4.5  1 1 劳斯莱斯 闪灵
-koenigsegg_jesko     luxury 0.08 1420 960 420 2.5  1 1 柯尼塞格 Jesko
-pagani_huayra        luxury 0.08 1350 541 383 2.8  1 1 帕加尼 Huayra
-ferrari_roma         luxury 0.30 1570 456 320 3.4  1 1 法拉利 Roma
+porsche_911ts        luxury 0.35 1600 427 330 2.9  1 1 保时捷 911 Turbo S
+tesla_model3         luxury 0.80 1836 380 262 3.1  1 1 特斯拉 Model 3 高性能版
+rr_cullinan          luxury 0.30 2753 420 250 5.2  1 1 劳斯莱斯 库里南

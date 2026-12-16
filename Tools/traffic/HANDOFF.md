@@ -25,3 +25,9 @@
 
 ## 用户要求（仍有效）
 真实物理；车流不全图、跟着人走；不要一堆一样的车；车不穿模、前方有车/人停；警车福特 SUV；所有车轮子会转、车灯要有；31 辆都进设置，能换色、召唤。
+
+## 2026-12-16 重做车模（给 Rabbit）
+- 车库豪车 8 辆：兰博基尼 Revuelto、布加迪 Chiron、迈凯伦 P1、保时捷 911 Turbo S、兰博基尼 Urus、奔驰 AMG G65、劳斯莱斯 库里南、特斯拉 Model 3 高性能版；警车：福特 PIU（新模型）+ BearCat。普通车全部删除，车流只刷豪车。
+- 像 M4 一样能开：GameMain.BuildFleet 末尾加 `PlayerFleetBridge.Entries()` 循环（代码注释里有原样代码）；驾驶时每帧 `PlayerFleetBridge.DriveLamps(...)`；换色 `CarLibrary.SetPaint(v.visual.gameObject, c)`。
+- 劳斯莱斯魅影/曜影轮毂不跟转：MakeVehicle 里 `v.RegisterWheels();` 后加 `WheelRimSync.Attach(v.visual);`。
+- 车流前轮角度改为按真实转弯半径算，直路自动回正（BearCat 角度不对已修）。

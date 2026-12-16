@@ -172,7 +172,7 @@ public class WantedSystem : MonoBehaviour
         {
             spawnT = 2.5f;
             bool swat = haveSwat < wantSwat;
-            string id = swat ? "swat_bearcat" : (Stars >= 3 && UnityEngine.Random.value < 0.3f ? "police_fpiu_unmarked" : "police_fpiu");
+            string id = swat ? "swat_bearcat" : "police_fpiu";   // unmarked FPIU removed 2026-12-16 (tail lamps never lit on that model)
             Spawn(id, swat);
         }
         foreach (var u in units)

@@ -1,21 +1,21 @@
 [
  {
   "id": "police_fpiu",
-  "uid": "3c00056ec42b4552804fe5f4e5af768f",
+  "uid": "f4fe6eab1dc945d088f45c6ecce59351",
   "kind": "police",
-  "length": 5.06,
+  "length": 5.05,
   "front": "+z",
-  "tris": 50000,
-  "paint": "^__none__$"
- },
- {
-  "id": "police_fpiu_unmarked",
-  "uid": "2f67f7473f404bcea14643d089ac0cf6",
-  "kind": "police",
-  "length": 5.06,
-  "front": "+z",
-  "tris": 50000,
-  "paint": "^Car_Paint$"
+  "tris": 60000,
+  "paint": "^__none__$",
+  "nocarve": true,
+  "zonemap": {
+   "Glass_03_": 2,
+   "Glass_02_5ba1": 1,
+   "Glass_02_[12]_": 6,
+   "wire_188075000": 3,
+   "wire_110012012": 2,
+   "Logos_wire_155000000": 5
+  }
  },
  {
   "id": "swat_bearcat",
@@ -54,25 +54,6 @@
   "paint": "^Body$"
  },
  {
-  "id": "aston_db11",
-  "uid": "0ce56f01b1ff40b3a4e36bc56873dbc7",
-  "kind": "luxury",
-  "length": 4.739,
-  "front": "+z",
-  "tris": 70000,
-  "paint": "^amdb11$",
-  "wheel": "Scene_-_Root|amdb11_wheel|amdb11_caliper"
- },
- {
-  "id": "bentley_gt",
-  "uid": "2bb8aff1bbc54e9c9e59557f0484162d",
-  "kind": "luxury",
-  "length": 4.85,
-  "front": "-z",
-  "tris": 70000,
-  "paint": "bumpfrontok0021"
- },
- {
   "id": "lambo_urus",
   "uid": "32964087f5d24c3e90482724ddfc2fef",
   "kind": "luxury",
@@ -81,15 +62,6 @@
   "tris": 70000,
   "paint": "^body$",
   "wheel": "wheellight"
- },
- {
-  "id": "nissan_gtr",
-  "uid": "3ada6685647f46d99f53e3d41251d2d4",
-  "kind": "luxury",
-  "length": 4.69,
-  "front": "+z",
-  "tris": 70000,
-  "paint": "^nismo_gtr_paint$"
  },
  {
   "id": "merc_g65",
@@ -103,69 +75,30 @@
   "geowheels": true
  },
  {
-  "id": "porsche_911gt3",
-  "uid": "78d5c47ab2554c2592b7e499179a0792",
+  "id": "porsche_911ts",
+  "uid": "fe573c66c5c64a1c82cfbd0162ccc7d5",
   "kind": "luxury",
-  "length": 4.545,
+  "length": 4.535,
   "front": "+z",
   "tris": 70000,
-  "paint": "^EXT_Carpaint\\.004$"
+  "paint": "^EXT_Carpaint$"
  },
  {
-  "id": "lexus_lfa",
-  "uid": "85c0da8336f04bd5871c735acf590d69",
+  "id": "tesla_model3",
+  "uid": "36c52f3f89f6439c90310f14e8ff33f2",
   "kind": "luxury",
-  "length": 4.505,
-  "front": "+z",
-  "tris": 70000,
-  "paint": "Paint_Material"
- },
- {
-  "id": "audi_r8",
-  "uid": "8dd1c237238244d1a2a49d764d321b87",
-  "kind": "luxury",
-  "length": 4.426,
+  "length": 4.72,
   "front": "+x",
-  "tris": 70000,
-  "paint": "^Metallic_3$",
-  "wheel": "Actires1Mtl|(^| )_(59|60|61|62)( |$)",
-  "geowheels": true
+  "tris": 60000,
+  "paint": "^Geohoodsub00021Mtl$"
  },
  {
-  "id": "rr_spectre",
-  "uid": "99fcb692e396433b96ead8b0b0ebc71f",
+  "id": "rr_cullinan",
+  "uid": "5360b33a199f4b5e8dbadcdbcb3ad1f6",
   "kind": "luxury",
-  "length": 5.475,
+  "length": 5.341,
   "front": "+z",
-  "tris": 70000,
-  "paint": "^object_22_22$"
- },
- {
-  "id": "koenigsegg_jesko",
-  "uid": "c657f51fb0db43e38fea172dfa385287",
-  "kind": "luxury",
-  "length": 4.61,
-  "front": "+z",
-  "tris": 70000,
-  "paint": "mm_ext1$"
- },
- {
-  "id": "pagani_huayra",
-  "uid": "c79e37e81fde4bd9ab195623cff06134",
-  "kind": "luxury",
-  "length": 4.605,
-  "front": "-x",
-  "tris": 70000,
-  "paint": "^Meshpart102Mtl$",
-  "wheel": "Rin1Mtl|Neumatico1Mtl"
- },
- {
-  "id": "ferrari_roma",
-  "uid": "cbc0c13c0fb54fc8bbfa79a9ff99e3aa",
-  "kind": "luxury",
-  "length": 4.656,
-  "front": "+z",
-  "tris": 70000,
-  "paint": "Paint_Material"
+  "tris": 90000,
+  "paint": "^qimian$"
  }
 ]

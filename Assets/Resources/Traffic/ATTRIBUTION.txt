@@ -2,21 +2,13 @@
 All are free downloads from Sketchfab under the licence shown; models were reduced in polygon count,
 re-oriented and converted to the game format. No changes imply endorsement by the authors.
 
-- Police car SUV by Larcenie Grant - CC Attribution - https://sketchfab.com/3d-models/3c00056ec42b4552804fe5f4e5af768f
-- Ford Police Interceptor Utility (2020) by geyges - Free Standard - https://sketchfab.com/3d-models/2f67f7473f404bcea14643d089ac0cf6
 - Lenco BearCat G3 by Stan - CC Attribution - https://sketchfab.com/3d-models/fc9d85ead28d4756ae7bc2a44c63d731
 - Free Lamborghini Revuelto by ALIEEEN - CC Attribution - https://sketchfab.com/3d-models/cf52245eb68f48daa909c7ad2a8deaa3
 - Mclaren P1 | www.vecarz.com by vecarz - CC Attribution - https://sketchfab.com/3d-models/adae2edc721e4ce7b31c1d06a581e30a
 - Free Bugatti Chiron by ALIEEEN - CC Attribution - https://sketchfab.com/3d-models/374890e62c5a44e9a739ca638b6e0a18
-- Aston Martin db11 by Black Snow - CC Attribution - https://sketchfab.com/3d-models/0ce56f01b1ff40b3a4e36bc56873dbc7
-- Bentley Continental GT V8 by Mona x Supercars - CC Attribution - https://sketchfab.com/3d-models/2bb8aff1bbc54e9c9e59557f0484162d
 - Lamborghini Urus 2018 by Kai Xiang - CC Attribution - https://sketchfab.com/3d-models/32964087f5d24c3e90482724ddfc2fef
-- Nissan GTR R35 Nismo by DRIVER-FIRE - CC Attribution - https://sketchfab.com/3d-models/3ada6685647f46d99f53e3d41251d2d4
 - Mercedes-AMG G 65 by Mona x Supercars - CC Attribution - https://sketchfab.com/3d-models/46e4138a69604e348058b91c58cd488f
-- Porsche 911 GT3 by ChevroletSS - CC Attribution - https://sketchfab.com/3d-models/78d5c47ab2554c2592b7e499179a0792
-- 2011 Lexus LFA by Dave Love SketchFab - CC Attribution - https://sketchfab.com/3d-models/85c0da8336f04bd5871c735acf590d69
-- 2021 Audi R8 V10 Performance Quattro (Type 4S) by DisneyCars - CC Attribution - https://sketchfab.com/3d-models/8dd1c237238244d1a2a49d764d321b87
-- 2026 Rolls-Royce Spectre by tonielpro520 - CC Attribution - https://sketchfab.com/3d-models/99fcb692e396433b96ead8b0b0ebc71f
-- 2020 Koenigsegg Jesko by Ddiaz Design - CC Attribution - https://sketchfab.com/3d-models/c657f51fb0db43e38fea172dfa385287
-- Pagani Huayra by Mona x Supercars - CC Attribution - https://sketchfab.com/3d-models/c79e37e81fde4bd9ab195623cff06134
-- 2020 Ferrari Roma by Ddiaz Design - CC Attribution - https://sketchfab.com/3d-models/cbc0c13c0fb54fc8bbfa79a9ff99e3aa
+- 2020 Ford Explorer Marked-Police by David_Holiday - CC Attribution - https://sketchfab.com/3d-models/f4fe6eab1dc945d088f45c6ecce59351
+- Porsche 911 Turbo S | TAKEOVER by takeover - CC Attribution - https://sketchfab.com/3d-models/fe573c66c5c64a1c82cfbd0162ccc7d5
+- 2024 Tesla Model 3 by RBLXSupercars (uploaded by brandonleong28) - CC Attribution - https://sketchfab.com/3d-models/36c52f3f89f6439c90310f14e8ff33f2
+- 2026 Rolls-Royce Cullinan by BMW'S Lost Proxy - CC Attribution - https://sketchfab.com/3d-models/5360b33a199f4b5e8dbadcdbcb3ad1f6

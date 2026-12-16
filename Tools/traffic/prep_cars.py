@@ -703,6 +703,10 @@ def process(cfg, raw, repo):
     ext = np.percentile(np.abs(np.concatenate([i['v'] for i in inst]) - med), 95, axis=0)
     keep = [k for k in range(len(inst)) if abs(cents[k][0] - med[0]) < 1.3 * ext[0] and abs(cents[k][2] - med[2]) < 1.3 * ext[2]]
     inst = [inst[k] for k in keep]
+    if cfg.get('zup'):   # model exported Z-up inside a Y-up glTF: stand it up first
+        for i in inst:
+            i['v'] = np.column_stack([i['v'][:, 0], i['v'][:, 2], -i['v'][:, 1]])
+            i['n'] = np.column_stack([i['n'][:, 0], i['n'][:, 2], -i['n'][:, 1]])
     scale = canonicalise(inst, cfg['front'], cfg['length'])
     assign = None
     if cfg.get('geowheels'):
@@ -720,6 +724,10 @@ def process(cfg, raw, repo):
         if key not in mat_index:
             mat_index[key] = len(mats); mats.append(i['mat'])
     zones = lamp_zones(inst, mats, mat_index, cfg['length'])
+    for rx, zz in (cfg.get('zonemap') or {}).items():   # per-car: which named material is which lamp
+        for k, m in enumerate(mats):
+            if re.search(rx, mat_name(m)):
+                zones[k] = int(zz)
     mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024), zones)
     # lamp materials get a left and a right slot so indicators can blink per side
     ext, ext_index = [], {}
@@ -734,7 +742,9 @@ def process(cfg, raw, repo):
             ext_slot(k, zones[k], -1); ext_slot(k, zones[k], 1)
         else:
             ext_slot(k, 0, 0)
-    carve = carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign)
+    # per-car override: lamp zones only from the model's own named lamp materials
+    # (carving guesses lenses out of a shared body texture and can land on paint)
+    carve = {} if cfg.get('nocarve') else carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign)
     parts = split_parts(inst, wheels, cand, assign)
     groups = {}
     for pname, k, mask in parts:
