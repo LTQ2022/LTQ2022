@@ -40,5 +40,12 @@
   "front_color": "amber",
   "rear_color": "red",
   "note": "F-550 headlamp amber; US red rear, unverified"
+ },
+ "lambo_urus": {
+  "front": "upper",
+  "rear": "upper",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "Y DRL doubles; rear unverified"
  }
 }

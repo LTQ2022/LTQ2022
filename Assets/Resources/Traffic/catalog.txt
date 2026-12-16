@@ -8,3 +8,4 @@ merc_g65             luxury 0.60 2550 463 230 5.3  1 1 奔驰 AMG G65
 porsche_911ts        luxury 0.35 1600 427 330 2.9  1 1 保时捷 911 Turbo S
 tesla_model3         luxury 0.80 1836 380 262 3.1  1 1 特斯拉 Model 3 高性能版
 rr_cullinan          luxury 0.30 2753 420 250 5.2  1 1 劳斯莱斯 库里南
+lambo_urus           luxury 0.50 2197 478 305 3.6  1 1 兰博基尼 Urus
