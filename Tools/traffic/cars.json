@@ -72,7 +72,23 @@
   "tris": 70000,
   "paint": "^Doorpaint1Mtl$",
   "wheel": "Wheel0\\d+1Mtl",
-  "geowheels": true
+  "geowheels": true,
+  "nolamp": "^(Grille1Mtl|Suspension1Mtl)$",
+  "dropzone": {
+   "^Handle1Mtl$": {
+    "zones": [
+     1,
+     4
+    ],
+    "xmax": 0.56
+   },
+   "^Trunkrearlight1Mtl$": {
+    "zones": [
+     1
+    ],
+    "xmax": 0.56
+   }
+  }
  },
  {
   "id": "porsche_911ts",

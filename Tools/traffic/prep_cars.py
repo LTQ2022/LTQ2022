@@ -505,6 +505,8 @@ def carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign):
         mk = mat_index[id(i['mat'])]
         if zones[mk]:
             continue
+        if cfg.get('nolamp') and re.search(cfg['nolamp'], mat_name(i['mat'])):
+            continue   # per-car: parts that are never lamps (grille, handles, glass ...)
         m = i['mat']
         f = i['f']; V = i['v']
         tri = V[f]; c = tri.mean(1)
@@ -741,6 +743,10 @@ def process(cfg, raw, repo):
         for k, m in enumerate(mats):
             if re.search(rx, mat_name(m)):
                 zones[k] = int(zz)
+    if cfg.get('nolamp'):
+        for k, m in enumerate(mats):
+            if re.search(cfg['nolamp'], mat_name(m)):
+                zones[k] = 0
     mats_out = export_materials(cid, mats, repo, cfg, cfg.get('texmax', 1024), zones)
     # lamp materials get a left and a right slot so indicators can blink per side
     ext, ext_index = [], {}
@@ -758,6 +764,15 @@ def process(cfg, raw, repo):
     # per-car override: lamp zones only from the model's own named lamp materials
     # (carving guesses lenses out of a shared body texture and can land on paint)
     carve = {} if cfg.get('nocarve') else carve_lamps(inst, mats, mat_index, zones, cfg, wheels, assign)
+    _av = np.concatenate([q['v'] for q in inst]); _hw = (_av[:, 0].max() - _av[:, 0].min()) / 2
+    for rx, bad in (cfg.get('dropzone') or {}).items():   # per-car: carved zones that are wrong on a part
+        xmax = 9.0
+        if isinstance(bad, dict):
+            xmax = bad.get('xmax', 9.0); bad = bad['zones']   # only faces nearer the centre line than xmax*half-width
+        for k, zf in carve.items():
+            if re.search(rx, mat_name(inst[k]['mat'])):
+                cx = np.abs(inst[k]['v'][inst[k]['f']].mean(1)[:, 0]) / _hw
+                zf[np.isin(zf, bad) & (cx < xmax)] = 0
     parts = split_parts(inst, wheels, cand, assign)
     groups = {}
     for pname, k, mask in parts:
