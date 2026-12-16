@@ -601,6 +601,12 @@ def export_materials(cid, mats, repo, cfg, texmax, zones=None):
         em = to_rgb01(getattr(m, 'emissiveFactor', None), 3) if getattr(m, 'emissiveFactor', None) is not None else np.zeros(3)
         et = getattr(m, 'emissiveTexture', None)
         tex['_EmissionMap'] = put(et, 'e') if et is not None else None
+        if cfg.get('lampglow') and zones is not None and zones[k] > 0 and bt is not None and re.search(cfg['lampglow'], mat_name(m)):
+            # per-car: lens texture too dark to glow (smoked light bar) -> every reddish texel glows fully
+            a = np.asarray(bt.convert('RGB'), np.float32) / 255.0
+            red = (a[:, :, 0] > 0.12) & (a[:, :, 0] > 1.4 * a[:, :, 1]) & (a[:, :, 0] > 1.4 * a[:, :, 2])
+            e = np.where(red[:, :, None], np.array([1.0, 1.0, 1.0]), a * 0.5)
+            tex['_EmissionMap'] = put(Image.fromarray((e * 255).astype(np.uint8), 'RGB'), 'e')
 
         kws, floats, ints, colors = [], {}, {}, {}
         queue, tag = -1, ''
