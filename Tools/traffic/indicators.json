@@ -1,32 +1,121 @@
 {
-  "lambo_revuelto": {"front": "upper", "rear": "inner", "front_color": "amber", "rear_color": "amber", "note": "front: horizontal arm of Y DRL; rear: separate 3 elements beside Y, rear unverified"},
-  "mclaren_p1": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "front DRL blade; rear ends of thin LED strip, unverified"},
-  "bugatti_chiron": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "rear indicator in full-width 1.6m bar (Bugatti PR); ends assumed, unverified"},
-  "aston_db11": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "front DRL blade doubles; rear unverified"},
-  "bentley_gt": {"front": "outer", "rear": "lower", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "lambo_urus": {"front": "upper", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "Y DRL doubles; rear unverified"},
-  "nissan_gtr": {"front": "outer", "rear": "whole", "front_color": "amber", "rear_color": "red", "note": "US: round lamps blink red; unverified"},
-  "merc_g65": {"front": "upper", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "front: fender-top pods above lamps; rear top segment, unverified"},
-  "porsche_911gt3": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "front 4-point DRL; rear ends of light bar, unverified"},
-  "lexus_lfa": {"front": "outer", "rear": "inner", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "audi_r8": {"front": "upper", "rear": "lower", "front_color": "amber", "rear_color": "amber", "note": "dynamic indicators, unverified"},
-  "rr_spectre": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "front in upper DRL; unverified"},
-  "koenigsegg_jesko": {"front": "outer", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "pagani_huayra": {"front": "outer", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "ferrari_roma": {"front": "upper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "front DRL slit doubles; rear unverified"},
-  "toyota_camry": {"front": "outer", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "amber WY21W bulb in tail lamp (manual)"},
-  "tesla_model3": {"front": "inner", "rear": "whole", "front_color": "amber", "rear_color": "red", "note": "US red combined; EU amber, unverified"},
-  "toyota_corolla": {"front": "outer", "rear": "inner", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "toyota_rav4": {"front": "lower", "rear": "bumper", "front_color": "amber", "rear_color": "amber", "note": "rear signals low in bumper"},
-  "byd_atto3": {"front": "lower", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "honda_crv": {"front": "outer", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "audi_a6": {"front": "lower", "rear": "lower", "front_color": "amber", "rear_color": "amber", "note": "dynamic strips, unverified"},
-  "kia_k5": {"front": "bumper", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "base trims bumper; Style trims in headlamp"},
-  "merc_eclass": {"front": "upper", "rear": "inner", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "vw_golf8": {"front": "lower", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "toyota_crown": {"front": "lower", "rear": "outer", "front_color": "amber", "rear_color": "amber", "note": "unverified"},
-  "merc_sprinter": {"front": "outer", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "vertical pillar lamps; US red, unverified"},
-  "toyota_hiace": {"front": "outer", "rear": "upper", "front_color": "amber", "rear_color": "amber", "note": "vertical rear lamps, unverified"},
-  "police_fpiu": {"front": "outer", "rear": "whole", "front_color": "amber", "rear_color": "red", "note": "US red combined brake/turn"},
-  "swat_bearcat": {"front": "outer", "rear": "whole", "front_color": "amber", "rear_color": "red", "note": "F-550 headlamp amber; US red rear, unverified"}
+ "lambo_revuelto": {
+  "front": "upper",
+  "rear": "inner",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front: horizontal arm of Y DRL; rear: separate 3 elements beside Y, rear unverified"
+ },
+ "mclaren_p1": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front DRL blade; rear ends of thin LED strip, unverified"
+ },
+ "bugatti_chiron": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "rear indicator in full-width 1.6m bar (Bugatti PR); ends assumed, unverified"
+ },
+ "aston_db11": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front DRL blade doubles; rear unverified"
+ },
+ "bentley_gt": {
+  "front": "outer",
+  "rear": "lower",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "unverified"
+ },
+ "lambo_urus": {
+  "front": "upper",
+  "rear": "upper",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "Y DRL doubles; rear unverified"
+ },
+ "nissan_gtr": {
+  "front": "outer",
+  "rear": "whole",
+  "front_color": "amber",
+  "rear_color": "red",
+  "note": "US: round lamps blink red; unverified"
+ },
+ "merc_g65": {
+  "front": "upper",
+  "rear": "upper",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front: fender-top pods above lamps; rear top segment, unverified"
+ },
+ "porsche_911gt3": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front 4-point DRL; rear ends of light bar, unverified"
+ },
+ "lexus_lfa": {
+  "front": "outer",
+  "rear": "inner",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "unverified"
+ },
+ "audi_r8": {
+  "front": "upper",
+  "rear": "lower",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "dynamic indicators, unverified"
+ },
+ "rr_spectre": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front in upper DRL; unverified"
+ },
+ "koenigsegg_jesko": {
+  "front": "outer",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "unverified"
+ },
+ "pagani_huayra": {
+  "front": "outer",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "unverified"
+ },
+ "ferrari_roma": {
+  "front": "upper",
+  "rear": "outer",
+  "front_color": "amber",
+  "rear_color": "amber",
+  "note": "front DRL slit doubles; rear unverified"
+ },
+ "police_fpiu": {
+  "front": "outer",
+  "rear": "whole",
+  "front_color": "amber",
+  "rear_color": "red",
+  "note": "US red combined brake/turn"
+ },
+ "swat_bearcat": {
+  "front": "outer",
+  "rear": "whole",
+  "front_color": "amber",
+  "rear_color": "red",
+  "note": "F-550 headlamp amber; US red rear, unverified"
+ }
 }
