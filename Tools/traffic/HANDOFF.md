@@ -31,3 +31,9 @@
 - 像 M4 一样能开：GameMain.BuildFleet 末尾加 `PlayerFleetBridge.Entries()` 循环（代码注释里有原样代码）；驾驶时每帧 `PlayerFleetBridge.DriveLamps(...)`；换色 `CarLibrary.SetPaint(v.visual.gameObject, c)`。
 - 劳斯莱斯魅影/曜影轮毂不跟转：MakeVehicle 里 `v.RegisterWheels();` 后加 `WheelRimSync.Attach(v.visual);`。
 - 车流前轮角度改为按真实转弯半径算，直路自动回正（BearCat 角度不对已修）。
+
+### 12-16 晚 更新（ai2-traffic）
+- 车库/车流豪车 8 辆：Revuelto、P1、Chiron、911 Turbo S(991)、Urus、G65、Model 3、Cullinan；警车 FPIU + BearCat。
+- 修：P1 前脸白块、Model 3 引擎盖黑点、G65 格栅误亮/车头倒车灯。
+- M4 检视开门：Unity 版一直没有（ClipLibrary 只有 wraith/dawn，m4.fbx 有 Door_L/Door_R 节点无动画），需 Rabbit 在 Fleet.SetInspect 里做程序开关门。
+- 仍需 Rabbit 接：PlayerFleetBridge 循环 + 每帧 DriveLamps、MakeVehicle 后 WheelRimSync.Attach、设置里车库车与换色。未真机验。
