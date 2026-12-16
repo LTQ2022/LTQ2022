@@ -573,8 +573,9 @@ public class TrafficSystem : MonoBehaviour
         // body yaw follows the path tangent with a little lag (no snapping at curve joints)
         var want = tan.sqrMagnitude > 1e-6f ? Quaternion.LookRotation(tan, Vector3.up) : c.transform.rotation;
         var rot = Quaternion.RotateTowards(c.transform.rotation, want, 120f * dt);
+        float yawStep = Mathf.DeltaAngle(c.transform.eulerAngles.y, rot.eulerAngles.y);
         c.transform.SetPositionAndRotation(pos, rot);
-        c.SpinWheels(c.v * dt, c.SteerAngle(tan));
+        c.SpinWheels(c.v * dt, c.SteerAngle(yawStep, c.v * dt, dt));
     }
 
     // a rammed car: free rigid body, skids to a stop on its tyres, then rejoins traffic
@@ -1031,11 +1032,23 @@ public class TrafficCar : MonoBehaviour
         return best;
     }
 
-    internal float SteerAngle(Vector3 tan)
+    float steerNow;
+    // Real front-wheel angle from the path the body actually drives (bicycle model:
+    // delta = atan(wheelbase * curvature)), eased like a steering rack, back to 0 on a
+    // straight (wheels re-centre after the corner). Lock limit per car: big trucks / the
+    // BearCat (F-550 chassis) turn less than a sports car.
+    internal float SteerAngle(float yawStepDeg, float dist, float dt)
     {
-        // bicycle model from the path curvature the car is following
-        float yawErr = Vector3.SignedAngle(transform.forward, tan, Vector3.up);
-        return Mathf.Clamp(yawErr * 3f, -35f, 35f);
+        float target = 0f;
+        if (dist > 1e-4f)
+        {
+            float curv = yawStepDeg * Mathf.Deg2Rad / dist;
+            target = Mathf.Atan(wheelbase * curv) * Mathf.Rad2Deg;
+        }
+        float lockDeg = wheelbase > 3.0f ? 30f : 34f;
+        target = Mathf.Clamp(target, -lockDeg, lockDeg);
+        steerNow = Mathf.MoveTowards(steerNow, target, 90f * Mathf.Max(dt, 1e-4f));
+        return steerNow;
     }
 
     internal void SpinWheels(float dist, float steerDeg)
