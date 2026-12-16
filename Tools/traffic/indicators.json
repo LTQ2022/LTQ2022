@@ -20,13 +20,6 @@
   "rear_color": "amber",
   "note": "rear indicator in full-width 1.6m bar (Bugatti PR); ends assumed, unverified"
  },
- "lambo_urus": {
-  "front": "upper",
-  "rear": "upper",
-  "front_color": "amber",
-  "rear_color": "amber",
-  "note": "Y DRL doubles; rear unverified"
- },
  "merc_g65": {
   "front": "upper",
   "rear": "upper",

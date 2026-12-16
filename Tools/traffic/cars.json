@@ -54,16 +54,6 @@
   "paint": "^Body$"
  },
  {
-  "id": "lambo_urus",
-  "uid": "32964087f5d24c3e90482724ddfc2fef",
-  "kind": "luxury",
-  "length": 5.112,
-  "front": "-z",
-  "tris": 70000,
-  "paint": "^body$",
-  "wheel": "wheellight"
- },
- {
   "id": "merc_g65",
   "uid": "46e4138a69604e348058b91c58cd488f",
   "kind": "luxury",
@@ -90,7 +80,19 @@
   "length": 4.72,
   "front": "+x",
   "tris": 60000,
-  "paint": "^Geohoodsub00021Mtl$"
+  "paint": "^Geohoodsub00021Mtl$",
+  "dropfaces": [
+   {
+    "mat": "^Georimblurlfsub01Mtl$",
+    "box": [
+     0.6,
+     1.01,
+     0.42,
+     1.01,
+     0.8
+    ]
+   }
+  ]
  },
  {
   "id": "rr_cullinan",

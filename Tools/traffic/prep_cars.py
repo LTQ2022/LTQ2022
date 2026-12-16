@@ -708,6 +708,19 @@ def process(cfg, raw, repo):
             i['v'] = np.column_stack([i['v'][:, 0], i['v'][:, 2], -i['v'][:, 1]])
             i['n'] = np.column_stack([i['n'][:, 0], i['n'][:, 2], -i['n'][:, 1]])
     scale = canonicalise(inst, cfg['front'], cfg['length'])
+
+    # per-car: remove hidden inner faces that poke through the skin (z-fighting specks).
+    # box = fractions of length (z, 0 = rear), height (y) and half-width (|x|)
+    for rule in cfg.get('dropfaces', []):
+        allv = np.concatenate([q['v'] for q in inst]); lo, hi = allv.min(0), allv.max(0)
+        for q in inst:
+            if not re.search(rule['mat'], mat_name(q['mat'])): continue
+            C = q['v'][q['f']].mean(1)
+            fz = (C[:, 2] - lo[2]) / (hi[2] - lo[2]); fy = (C[:, 1] - lo[1]) / (hi[1] - lo[1])
+            fx = np.abs(C[:, 0]) / ((hi[0] - lo[0]) / 2)
+            z0, z1, y0, y1, x1 = rule['box']
+            kill = (fz > z0) & (fz < z1) & (fy > y0) & (fy < y1) & (fx < x1)
+            q['f'] = q['f'][~kill]
     assign = None
     if cfg.get('geowheels'):
         wheels, cand = None, []

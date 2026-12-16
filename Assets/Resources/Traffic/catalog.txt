@@ -4,7 +4,6 @@ swat_bearcat         swat   1.0  7700 224 130 20   0 0 伦科 BearCat 装甲车
 lambo_revuelto       luxury 0.25 1772 746 350 2.5  1 1 兰博基尼 Revuelto
 mclaren_p1           luxury 0.15 1490 673 350 2.8  1 1 迈凯伦 P1
 bugatti_chiron       luxury 0.10 1995 1103 420 2.4 1 1 布加迪 Chiron
-lambo_urus           luxury 0.50 2197 478 305 3.6  1 1 兰博基尼 Urus
 merc_g65             luxury 0.60 2550 463 230 5.3  1 1 奔驰 AMG G65
 porsche_911ts        luxury 0.35 1600 427 330 2.9  1 1 保时捷 911 Turbo S
 tesla_model3         luxury 0.80 1836 380 262 3.1  1 1 特斯拉 Model 3 高性能版
